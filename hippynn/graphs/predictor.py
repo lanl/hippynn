@@ -41,9 +41,10 @@ class Predictor:
         """
 
         outputs = [search_by_name(inputs, o) if isinstance(o, str) else o for o in outputs]
+        outputs = [o.main_output for o in outputs] # Make sure not to directly include a MultiNode as an output.
         outputs = list(set(outputs))  # Remove any redundancies -- they will screw up the output name map.
 
-        outputs = [o for o in outputs if o._index_state is not IdxType.Scalar]
+        outputs = [o for o in outputs if o.index_state is not IdxType.Scalar]
 
         self.out_names = [o.name for o in outputs]
         self.out_dbnames = [o.db_name for o in outputs]
@@ -82,7 +83,8 @@ class Predictor:
         return cls(inputs, outputs, **kwargs)
 
     def to(self, *args, **kwargs):
-        return self.graph.to(*args, **kwargs)
+        self.graph.to(*args, **kwargs) # returns graph
+        return self
 
     @property
     def inputs(self):
@@ -115,7 +117,7 @@ class Predictor:
 
         self.outputs.append(node)
         self.out_names.append(source.name)
-        self.out_dbnames.append(source.bname)
+        self.out_dbnames.append(source.db_name)
 
     def wrap_outputs(self, out_dict):
         for (node, tensor), dbname, name in zip(out_dict.copy().items(), self.out_dbnames, self.out_names):
@@ -185,8 +187,9 @@ class Predictor:
         Note: kwargs are passed to self.__call__, e.g. the ``batch_size`` parameter.
         """
         results = {}
+        input_names = [x.db_name for x in self.graph.input_nodes]
+
         for split_name, split_arrdict in db.splits.items():
-            input_names = [x.db_name for x in self.graph.input_nodes]
             dict_inputs = {k: split_arrdict[k] for k in input_names}
             results[split_name] = self(**dict_inputs, **kwargs)
         return results

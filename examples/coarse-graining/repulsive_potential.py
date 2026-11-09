@@ -6,9 +6,8 @@ import numpy as np
 import torch
 
 from hippynn.graphs import IdxType
-from hippynn.graphs.nodes.base import ExpandParents, find_unique_relative
+from hippynn.graphs.nodes.base import ExpandParents, AutoModule, find_unique_relative
 from hippynn.graphs.nodes.base.multi import MultiNode
-from hippynn.graphs.nodes.base.definition_helpers import AutoKw
 from hippynn.graphs.nodes.inputs import SpeciesNode, PositionsNode
 from hippynn.graphs.nodes.tags import PairIndexer, AtomIndexer
 from hippynn.layers import pairs
@@ -44,13 +43,13 @@ class RepulsivePotential(torch.nn.Module):
         mol_energy = self.summer(pair_energies, mol_index, n_molecules, pair_first)
         return mol_energy, atom_energies
 
-class RepulsivePotentialNode(ExpandParents, AutoKw, MultiNode):
-    _input_names = "pair_dist", "pair_first", "mol_index", "n_molecules", "n_atoms_max"
-    _output_names = "mol_energy", "atom_energies",
-    _auto_module_class = RepulsivePotential
-    _output_index_states = IdxType.Molecules, IdxType.Atoms,
+class RepulsivePotentialNode(ExpandParents, AutoModule, MultiNode):
+    input_names = "pair_dist", "pair_first", "mol_index", "n_molecules", "n_atoms_max"
+    output_names = "mol_energy", "atom_energies",
+    auto_module_class = RepulsivePotential
+    output_index_states = IdxType.Systems, IdxType.Atoms,
 
-    @_parent_expander.match(PairIndexer, AtomIndexer)
+    @parent_expander.match(PairIndexer, AtomIndexer)
     def expansion(self, pairfinder, pidxer, **kwargs):
         return pairfinder.pair_dist, pairfinder.pair_first, pidxer.mol_index, pidxer.n_molecules, pidxer.n_atoms_max
 
@@ -97,21 +96,21 @@ class RepulsivePotentialBySpecies(torch.nn.Module):
         mol_energy = self.summer(pair_energies, mol_index, n_molecules, pair_first)
         return mol_energy, atom_energies,
 
-class RepulsivePotentialBySpeciesNode(ExpandParents, AutoKw, MultiNode):
-    _input_names = "pair_dist", "pair_first", "pair_second", "mol_index", "n_molecules", "n_atoms_max", "spec"
-    _output_names = "mol_energy", "atom_energies",
-    _auto_module_class = RepulsivePotentialBySpecies
-    _output_index_states = IdxType.Molecules, IdxType.Atoms,
+class RepulsivePotentialBySpeciesNode(ExpandParents, AutoModule, MultiNode):
+    input_names = "pair_dist", "pair_first", "pair_second", "mol_index", "n_molecules", "n_atoms_max", "spec"
+    output_names = "mol_energy", "atom_energies",
+    auto_module_class = RepulsivePotentialBySpecies
+    output_index_states = IdxType.Systems, IdxType.Atoms,
 
-    @_parent_expander.match(PairIndexer, AtomIndexer)
-    @_parent_expander.match(PairIndexer, AtomIndexer, SpeciesNode)
+    @parent_expander.match(PairIndexer, AtomIndexer)
+    @parent_expander.match(PairIndexer, AtomIndexer, SpeciesNode)
     def expansion(self, pairfinder, pidxer, species=None, **kwargs):
         if species is None:
             species = find_unique_relative(pairfinder, SpeciesNode)
         return pairfinder.pair_dist, pairfinder.pair_first, pairfinder.pair_second, pidxer.mol_index, pidxer.n_molecules, pidxer.n_atoms_max, species.main_output
     
-    @_parent_expander.match(PositionsNode)
-    @_parent_expander.match(PositionsNode, SpeciesNode)
+    @parent_expander.match(PositionsNode)
+    @parent_expander.match(PositionsNode, SpeciesNode)
     def expansion(self, positions, species=None, **kwargs):
         pairfinder = find_unique_relative(positions, PairIndexer)
         pidxer = find_unique_relative(positions, AtomIndexer)
@@ -119,7 +118,7 @@ class RepulsivePotentialBySpeciesNode(ExpandParents, AutoKw, MultiNode):
             species = find_unique_relative(pairfinder, SpeciesNode)
         return pairfinder.pair_dist, pairfinder.pair_first, pairfinder.pair_second, pidxer.mol_index, pidxer.n_molecules, pidxer.n_atoms_max, species.main_output
     
-    _parent_expander.require_idx_states(None, None, None, None, None, None, IdxType.Atoms)
+    parent_expander.require_idx_states(None, None, None, None, None, None, IdxType.Atoms)
 
     def __init__(self, name, parents, taper_point, strength, dr, perc, module="auto"):
         self.module_kwargs = {

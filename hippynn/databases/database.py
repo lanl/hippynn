@@ -1,8 +1,8 @@
 """
-Base database functionality from dictionary of numpy arrays
+Base database functionality from dictionary of pytorch tensors
 """
 
-from typing import Union
+from typing import Union, Optional
 import warnings
 import numpy as np
 import torch
@@ -27,7 +27,7 @@ class Database:
         arr_dict: dict[str, torch.Tensor],
         inputs: list[str],
         targets: list[str],
-        seed: [int, torch.Generator],
+        seed: list[int, torch.Generator],
         test_size: Union[float, int] = None,
         valid_size: Union[float, int] = None,
         num_workers: int = 0,
@@ -47,8 +47,10 @@ class Database:
         :param valid_size: fraction of data to use in train split
         :param num_workers: passed to pytorch dataloaders
         :param pin_memory: passed to pytorch dataloaders
-        :param allow_unfound: If true, skip checking if the needed inputs and targets are found.
-           This allows setting inputs=None and/or targets=None.
+        :param allow_unfound: If true, skip validating the needed inputs and targets are found.
+            This allows setting inputs=None and/or targets=None.
+            If True, the code will attempt to load all arrays.
+            If False, the code should only open the needed arrays. 
         :param auto_split: If true, look for keys like "split_*" to make initial splits from. See write_npz() method.
         :param device: if set, move the dataset to this device after splitting.
         :param dataloader_kwargs: dictionary, passed to pytorch dataloaders in addition to num_workers, pin_memory.
@@ -338,8 +340,8 @@ class Database:
 
                 if mask_name in split:
                     # Check that the mask is correct and in the dict
-                    old_mask = dict_to_add_to[sprime][mask_name]
-                    if (old_mask != mask).all():
+                    old_mask = torch.as_tensor(dict_to_add_to[sprime][mask_name])
+                    if (old_mask != mask).any():
                         raise ValueError(f"Mask in database did not match existing split structure: {mask_name} ")
                 else:
                     # if not present, write it.
@@ -501,10 +503,9 @@ class Database:
                 raise RuntimeError("species_key must be given to trim an atom-normalized quantity")
 
             n_atoms = (self.arr_dict[species_key] > 0).sum(dim=1)
-            # Transposes broadcast the result rightwards instead of leftwards.
-            # numpy transpose on higher-order arrays reverses all dimensions.
-            prop = (prop.T / n_atoms).T
-            stat_prop = (stat_prop.T / n_atoms).T
+            # Temporarily swap the batch axis to the end so it broadcasts against n_atoms, then swap back.
+            prop = prop.swapdims(0, -1).div(n_atoms).swapdims(0, -1)
+            stat_prop = stat_prop.swapdims(0, -1).div(n_atoms).swapdims(0, -1)
 
         mean = stat_prop.mean()
         std = stat_prop.std()
@@ -540,20 +541,26 @@ class Database:
         :param key: The property key in the dataset to check for high values
         :param atomwise: True if the property is defined per atom in axis 1, otherwise property is treated as whole-system value
         :param norm_per_atom: True if the property should be normalized by atom counts
-        :param species_key: Which array represents the atom presence; required if per_atom is True
+        :param species_key: Which array represents the atom presence; required if per_atom is True. If None, auto-detected.
         :param cut: If values > mu + cut, the system is removed. The step done first.
         :param std_factor: If (value-mu)/std > std_fact, the system is trimmed. This step done second.
         :param norm_axis: if not None, the property array is normed on the axis. Useful for vector properties like force.
         :return:
         """
+        if species_key is None and (atomwise or norm_per_atom):
+            from .utils import auto_detect_key
+
+            species_key = auto_detect_key(self.arr_dict.keys(), 'species', required=False)
+
         print(f"Cutting on variable: {key}")
         if cut is not None:
             prop, mean, std = self._array_stat_helper(key, species_key, atomwise, norm_per_atom, norm_axis)
 
             large_property_mask = torch.abs(prop - mean) > cut
-            # Scan over all non-batch indices.
+            # Scan over all non-batch indices. torch.sum with dim=() reduces over ALL axes, not none,
+            # so the reduction must be skipped when there are no non-batch axes to collapse.
             non_batch_axes = tuple(range(1, prop.ndim))
-            drop_mask = torch.sum(large_property_mask, dim=non_batch_axes) > 0
+            drop_mask = torch.sum(large_property_mask, dim=non_batch_axes) > 0 if non_batch_axes else large_property_mask
             indices = self.arr_dict["indices"][drop_mask]
             if drop_mask.any():
                 print(f"Removed {drop_mask.to(int).sum()} outlier systems in variable {key} due to static cut.")
@@ -562,9 +569,10 @@ class Database:
         if std_factor is not None:
             prop, mean, std = self._array_stat_helper(key, species_key, atomwise, norm_per_atom, norm_axis)
             large_property_mask = torch.abs(prop - mean) / std > std_factor
-            # Scan over all non-batch indices.
+            # Scan over all non-batch indices. torch.sum with dim=() reduces over ALL axes, not none,
+            # so the reduction must be skipped when there are no non-batch axes to collapse.
             non_batch_axes = tuple(range(1, prop.ndim))
-            drop_mask = torch.sum(large_property_mask, dim=non_batch_axes) > 0
+            drop_mask = torch.sum(large_property_mask, dim=non_batch_axes) > 0 if non_batch_axes else large_property_mask
             indices = self.arr_dict["indices"][drop_mask]
             if drop_mask.any():
                 print(f"Removed {drop_mask.to(int).sum()} outlier systems in variable {key} due to std. factor.")
@@ -599,7 +607,7 @@ class Database:
         self,
         file: str,
         record_split_masks: bool = True,
-        compressed: bool = True,
+        compress: bool = True,
         overwrite: bool = False,
         split_prefix: Union[str, None] = None,
         return_only: bool = False,
@@ -650,7 +658,7 @@ class Database:
             if file.exists() and not overwrite:
                 raise FileExistsError(f"File exists: {file}")
 
-        if compressed:
+        if compress:
             np.savez_compressed(file, **arr_dict)
         else:
             np.savez(file, **arr_dict)
@@ -753,7 +761,7 @@ class Database:
         device = devices.pop()
         return device
 
-    def make_database_cache(self, file: str = "./hippynn_db_cache.npz", overwrite: bool = False, **override_kwargs) -> "Database":
+    def make_database_cache(self, file: str = "./hippynn_db_cache.npz", overwrite: bool = False, compress=True, **override_kwargs) -> "Database":
         """
         Cache the database as-is, and re-open it.
 
@@ -796,10 +804,32 @@ class Database:
             print("Writing Cached database to", file)
 
         self.write_npz(
-            file=file, record_split_masks=True, overwrite=overwrite, return_only=False  # allows inheriting of splits from this db.
+            file=file, record_split_masks=True, overwrite=overwrite, compress=compress, return_only=False  # allows inheriting of splits from this db.
         )
         # now reload cached file.
         return NPZDatabase(**arguments)
+
+    def align(self, inputs: Optional[list[str]] = None, targets: Optional[list[str]]=None) -> None:
+        
+        if inputs is not None:
+            db_input_set = set(self.inputs)
+            input_set = set(inputs)
+            if db_input_set != input_set:
+                raise ValueError(
+                    "Database not input sets. "
+                    f"Database has {db_input_set} vs required: {input_set}"
+                )
+            self.inputs = inputs
+
+        if targets is not None:
+            target_set = set(targets)
+            db_target_set = set(self.targets)
+            if db_target_set != target_set:
+                raise ValueError(
+                    "Database and provided targets have incompatible target sets. "
+                    f"Database has {db_target_set} vs required: {target_set}"
+                )
+            self.targets = targets
 
 
 def compute_index_mask(indices: torch.Tensor, index_pool: torch.Tensor) -> torch.Tensor:
@@ -809,9 +839,8 @@ def compute_index_mask(indices: torch.Tensor, index_pool: torch.Tensor) -> torch
     :param index_pool:
     :return:
     """
-    index_set = set(index_pool.tolist())
-    if not all(i.item() in index_set for i in indices):
-        raise ValueError("Provided indices not in database")
+    if not torch.isin(indices, index_pool).all().item():
+        raise ValueError("Some provided indices not in database.")
 
     uniques, counts = torch.unique(indices, return_counts=True)
     if uniques.numel() != indices.numel():
@@ -842,7 +871,7 @@ def prettyprint_arrays(arr_dict: dict[str: torch.Tensor]):
     printline()
     for key, value in arr_dict.items():
         if isinstance(value, torch.Tensor):
-            value = value.numpy()
+            value = value.detach().cpu().numpy()
         printrow(key, repr(value.dtype), repr(value.shape))
     printline()
 

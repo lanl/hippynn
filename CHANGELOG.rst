@@ -1,18 +1,49 @@
 Breaking changes:
 -----------------
 
-- Alterations to data after loading as a hippynn Database but prior to 
+- ``calculate_min_dists`` signature changed: ``dist_hard_max`` is now the second
+  positional argument, and ``species_name``/``positions_name`` are now optional
+  keyword arguments that are auto-detected if omitted. ``cell_name`` now also
+  accepts ``True`` / ``False`` to control auto-detection of periodic boundaries, 
+  and uses ``device_fallback`` if no device is supplied.
+- Alterations to data after loading as a hippynn Database but prior to
   splitting the data (eg. as in the examples ani_aluminum_example\*.py, 
-  ani1x_training.py, and \*SNAPExample.py) must be performed using 
+  ani1x_training.py, and \*SNAPExample.py) are be performed using 
   PyTorch rather than NumPy. 
 - The hippynn Database object and any functions which return this object 
   now accept only an int or a torch.Generator for the ``seed`` argument. 
 - The arguments on the MD objects LangevinDynamics and ASELangevinDynamics
   have changed slightly. 
+- Refactoring of core node logic has changed the names for many attributes. 
+  Most old names are still available and backwards compatibility with loading
+  previously trained models is still being maintained, although
+  you will likely see warnings when loading said models.
+- ``calculate_rdf`` and ``calculate_adf`` in the ``molecular_dynamics`` subpackage
+  now require the ``cells`` argument, since periodic boundary conditions are
+  required. Passing ``cells=None`` raises a ``ValueError``.
+- ``AutoKw`` and ``AutoNoKw`` are merged into ``AutoModule``, and
+  ``definition_helpers`` is renamed to ``parent_expander``. The old names still
+  import from ``hippynn.graphs.nodes.base`` with a deprecation warning.
+- The ``hard_dist_cutoff`` argument of the open-boundary pair indexer is renamed
+  to ``dist_hard_max``, matching the graph nodes. The old keyword is still
+  accepted but does not emit a deprecation warning.
+- ``ValueNode`` moved from ``nodes/base/base.py`` to its own
+  ``nodes/base/value.py``. Import it from ``hippynn.graphs.nodes.base`` as before.
 
 New Features:
 -------------
 
+- Added ``hippynn.databases.utils`` with tools to load databases from multiple
+  formats (``load_database``), auto-detect relevant keys (``auto_detect_key``:
+  species, coordinates, cell, etc.), and write databases to ``.extxyz``
+  (``write_extxyz``).
+- Added ``hippynn.databases.metadatabase`` to generate and inspect metadata
+  (e.g. species combinations) from npz/h5 databases, with new examples.
+- Auto-key-detection is now used throughout: ``PyAniFileDB``/``PyAniDirectoryDB``,
+  ``Database`` outlier-trimming, and ``calculate_min_dists`` no longer require
+  hardcoded/explicit key names.
+- Added new linear-scaling neighbor list capability, allowing training
+  to very large systems.
 - Added new network type, HIP-HOP-NN.
 - Added capability to use LAMMPS-MLIAP comm features to remove the need
   for extensive halo regions when using multiple interaction layers.
@@ -25,6 +56,20 @@ New Features:
   AA data to use in training CG model, capability to use a species-pair-specific 
   repulsive potential, extended processing of data from CG MD, and a notebook 
   for visualizing the repulsive potentials. 
+- Additional examples for pytorch lightning and simple inference
+- Efficient Hessian training using matrix probing techniques.
+- New profiling tool for easily capturing the CPU/GPU efficiency of your experiment.
+- Additional example for multi-fidelity training
+- Additional example for knowledge distillation
+- Added classical charge equilibration methods and associated examples
+- Added graph serialization: ``savegraph`` and ``loadgraph`` save and restore a
+  full ``GraphModule`` in pkl, pt, json, or yml format, and warn when the saved
+  protocol version does not match the current one.
+- Added the ``SerializableNode`` mixin, which lets node classes declare the
+  attributes stored in their serialized records. ``InputNode`` and ``AutoModule``
+  use it.
+
+
 
 Improvements:
 -------------
@@ -37,11 +82,25 @@ Improvements:
   or ``ase.io.iread``).
 
 
+
 Bug Fixes:
 ----------
-- Fix issue with friction coefficient being calculated incorrectly in 
+- Fixed dtype bug in ``OneHotSpecies`` species indexing.
+- Fixed ``Database`` split-mask comparison (tensor cast, ``.any()`` instead of
+  ``.all()``) and a ``torch.sum`` reduction bug when trimming outliers on
+  scalar per-system properties.
+- Fix issue with friction coefficient being calculated incorrectly in
   LangevinDynamics.
 - Fix issue with optional dependencies being required by molecular dynamics subpackage
+- Fix bug in Predictor.add_output
+- Fix ``calculate_rdf`` normalization. RDFs were normalized by the number of pairs
+  inside the cutoff sphere rather than by N_j N_k / V. Species-pair RDFs
+  between different species also double counted pairs.
+- Fix a single ``(3, 3)`` cell being tiled to the wrong shape in ``calculate_rdf``
+  and ``calculate_adf``.
+- Fix ``extract_trajectory_data`` modifying a shared default ``mda_universe_kwargs``
+  between calls, raising an error for files without velocities or forces, and
+  silently ignoring non-orthorhombic cell angles (now a ``ValueError``).
 
 
 0.1.0

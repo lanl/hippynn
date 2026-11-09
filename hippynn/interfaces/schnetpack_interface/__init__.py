@@ -13,7 +13,7 @@ import torch
 
 from schnetpack import Properties
 
-from ...graphs.nodes.base import SingleNode, AutoKw
+from ...graphs.nodes.base import SingleNode, AutoModule
 from ...graphs.nodes.networks import Network
 from ...graphs.indextypes import IdxType
 
@@ -46,16 +46,13 @@ class SchNetWrapper(torch.nn.Module):
         return outputs
 
 
-class SchNetNode(AutoKw, Network, SingleNode):
-    _input_names = "species", "positions", "nonblank"
-    _index_state = IdxType.Atoms
-    _auto_module_class = SchNetWrapper
+class SchNetNode(AutoModule, Network, SingleNode):
+    input_names = "species", "positions", "nonblank"
+    index_state = IdxType.Atoms
+    auto_module_class = SchNetWrapper
 
     def __init__(self, name, parents, module="auto", module_kwargs=None):
-        if module == "auto":
-            self.module_kwargs = module_kwargs
-            module = self.auto_module()
-        super().__init__(name, parents, module=module)
+        super().__init__(name, parents, module=module, module_kwargs=module_kwargs)
 
 
 def create_schnetpack_inputs(z_arr, r_arr, nonblank):

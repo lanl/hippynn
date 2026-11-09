@@ -4,7 +4,7 @@ Misc. helpful functions which are not part of the library organization per se.
 """
 # Dev Note: functions placed here should not have any dependency on internal
 # hippynn packages. This is the place for misc. pytorch/numpy/pure-python code.
-import sys, os, traceback
+import sys, os, pathlib, traceback, warnings, functools
 import collections
 import contextlib
 
@@ -104,6 +104,52 @@ def active_directory(dirname, create=None):
         os.chdir(return_dir)
 
 
+@contextlib.contextmanager
+def open_if_needed(file, mode="r"):
+    """
+    Context manager yielding an open file object.
+
+    If `file` is already an open file object, it is yielded as-is (`mode` is ignored, and it is
+    not closed on exit); otherwise `file` is treated as a filename, opened with `mode`, and closed
+    on exit.
+
+    :param file: filename or an already-open file object
+    :param mode: passed to ``open()`` if `file` is a filename
+    """
+    if isinstance(file, str):
+        with open(file, mode) as fh:
+            yield fh
+    else:
+        yield file
+
+
+def infer_filetype(file, filetype, filetypes, aliases=None):
+    """
+    Resolve the file format to use: `filetype` if given, else inferred from `file`'s extension.
+
+    :param file: filename (`str`) or an already-open file object; the format is only inferred
+        when this is a string.
+    :param filetype: explicit format to use; returned as-is if not None.
+    :param filetypes: allowed format strings; the inferred (possibly alias-resolved) extension
+        must be one of these.
+    :param aliases: optional mapping from alternate extension spellings to a canonical entry in
+        `filetypes` (e.g. ``{"yaml": "yml"}``).
+    """
+    if filetype is not None:
+        return filetype
+    if isinstance(file, str):
+        suffix = pathlib.Path(file).suffix.lstrip(".").lower()
+        suffix = (aliases or {}).get(suffix, suffix)
+        if suffix in filetypes:
+            return suffix
+    raise ValueError(f"Could not infer a filetype from {file!r}; pass `filetype` explicitly, one of {filetypes}.")
+
+
+# TODO: several other places in the library infer a file format from a filename's extension
+# (e.g. checkpoint/database loading) - look for call sites that could be migrated to use this
+# helper instead of reimplementing the same pattern.
+
+
 def progress_bar(iterable, *args, **kwargs):
     """
     Wrap an iterable in a progress bar according to hippynn's current progress bar settings.
@@ -121,6 +167,7 @@ def progress_bar(iterable, *args, **kwargs):
         return settings.PROGRESS(iterable, *args, **kwargs)
 
 
+
 def param_print(module):
     count = 0
     for pname, p in module.named_parameters():
@@ -131,7 +178,12 @@ def param_print(module):
 
 
 def device_fallback():
-    device = (torch.cuda.is_available() and torch.device(torch.cuda.current_device())) or torch.device("cpu")
+    if torch.cuda.is_available():
+        device = torch.device(torch.cuda.current_device())
+    elif hasattr(torch, "get_default_device"):
+        device = torch.get_default_device()
+    else:
+        device = torch.device("cpu")
     print("Device was not specified. Attempting to default to device:", device)
     device = torch.device(device.type)
     return device
@@ -266,3 +318,23 @@ except AttributeError:
         """
         pass
 
+
+class SetStateMixin:
+    """So that you can safely call super().__setstate__()."""
+    def __setstate__(self, state: dict):
+        parent_setstate = getattr(super(), "__setstate__", None)
+        if parent_setstate is not None:
+            parent_setstate(state)
+        else:
+            self.__dict__.update(state)
+
+class GetAttrMixin:
+    """So that you can safely call super().__getattr__()."""
+    def __getattr__(self, name):
+        parent_getattr = getattr(super(), "__getattr__", None)
+        if parent_getattr is not None:
+            return parent_getattr(name)
+        else:
+            raise AttributeError(
+               f"{type(self).__name__!r} object has no attribute {name!r}"
+            )

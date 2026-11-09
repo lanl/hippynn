@@ -7,7 +7,7 @@ from ..indextypes import IdxType
 
 
 class Encoder:
-    _output_names = "encoding", "nonblank"
+    output_names = "encoding", "nonblank"
     species_set = NotImplemented
 
 
@@ -20,8 +20,16 @@ class Network:
 
 
 class PairIndexer:
-    _output_names = "pair_dist", "pair_first", "pair_second", "pair_coord"
-    _output_index_states = (IdxType.Pair,) * len(_output_names)
+    output_names = "pair_dist", "pair_first", "pair_second", "pair_coord"
+    output_index_states = (IdxType.Pairs,) * len(output_names)
+
+    @property
+    def dist_hard_max(self):
+        return self.torch_module.dist_hard_max
+
+    @dist_hard_max.setter
+    def dist_hard_max(self, value):
+        self.torch_module.dist_hard_max = value
 
 
 class PairCache:

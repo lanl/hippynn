@@ -4,16 +4,15 @@ Graph Operations ("gops") that process or transform a set of nodes.
 import collections
 import copy
 
-from .nodes.base import InputNode, MultiNode
-from .nodes.base.algebra import ValueNode
+from .nodes.base import InputNode, MultiNode, Node, ValueNode
 from .nodes.base.node_functions import NodeNotFound, NodeOperationError
 from .indextypes import soft_index_type_coercion
 
 from . import get_connected_nodes, find_unique_relative
 from ..tools import is_equal_state_dict
+from typing import Collection, List
 
-
-def get_subgraph(required_nodes):
+def get_subgraph(required_nodes: Collection[Node])->List[Node]:
     """
     Get the subgraph associated with some target (required) nodes.
 
@@ -23,8 +22,7 @@ def get_subgraph(required_nodes):
     """
 
     required_nodes = list(set(required_nodes))
-
-    subgraph_nodes = required_nodes + [p for node in required_nodes for p in node.get_all_parents()]
+    subgraph_nodes = required_nodes + [p for node in required_nodes for p in node.get_ancestors()]
 
     subgraph_nodes = subgraph_nodes + [c for mn in subgraph_nodes if isinstance(mn, MultiNode) for c in mn.children]
     # ^-- a note on this:
@@ -32,7 +30,6 @@ def get_subgraph(required_nodes):
     # The API using dot syntax will break.
     # Adding these to a GraphModule is not expensive - it adds a bit of unwrapping time.
 
-    # return list(set(subgraph_nodes))
     return list(set(subgraph_nodes))
 
 
@@ -42,9 +39,9 @@ def compute_evaluation_order(all_nodes):
 
     :param all_nodes: The nodes to compute
 
-    :return:  outputs_list, inputs_list
-        Outputs list is the node to evaluate next, which is fed the inputs in the
-        corresponding entry of inputs_list
+    :return: outputs_list
+        The nodes to evaluate, in an order where each node's parents already precede it
+        (an input to a node is either an `InputNode` or already earlier in the list).
 
     """
 
@@ -52,7 +49,6 @@ def compute_evaluation_order(all_nodes):
     # It's computationally inefficient, but it's very easy to implement.
     # The strategy is greedy and brute-force --  it won't scale to large numbers of nodes."""
 
-    evaluation_inputs_list = []
     evaluation_outputs_list = []
     # need to sort to get stable results between runs/processes.
     unsatisfied_nodes = list(sorted(all_nodes, key=lambda node: node.name))
@@ -72,7 +68,6 @@ def compute_evaluation_order(all_nodes):
                 satisfied_nodes.add(considered_node)
                 # Input nodes need not be considered; their values are given to `forward()`
                 if not isinstance(considered_node, InputNode):
-                    evaluation_inputs_list.append(parents)
                     evaluation_outputs_list.append(considered_node)
                 break  # This break is necessary to make the `else` clause work;
                 # if we find a node, we break and the `else` statement won't be hit.
@@ -81,24 +76,23 @@ def compute_evaluation_order(all_nodes):
             # If we made it through all the unsatisfied nodes, something must be wrong.
             raise ValueError("Graph inputs do not seem to specify outputs! Iteration: {}".format(n))
 
-    check_evaluation_order(evaluation_outputs_list, evaluation_inputs_list)
-    return evaluation_outputs_list, evaluation_inputs_list
+    check_evaluation_order(evaluation_outputs_list)
+    return evaluation_outputs_list
 
 
-def check_evaluation_order(evaluation_outputs_list, evaluation_inputs_list):
+def check_evaluation_order(evaluation_outputs_list):
     """
     Validate an evaluation order.
 
     :param evaluation_outputs_list:
-    :param evaluation_inputs_list:
     :return:
     """
     pseudo_evaluated = list()
-    for out_node, inputs_for_node in zip(evaluation_outputs_list, evaluation_inputs_list):
-        for in_node in inputs_for_node:
+    for out_node in evaluation_outputs_list:
+        for in_node in out_node.parents:
             if in_node not in pseudo_evaluated:
                 if not isinstance(in_node, InputNode):
-                    raise AssertionError("Nodes are not ordered correctly.")
+                    raise GraphInconsistency("Nodes are not ordered correctly.")
                 else:
                     pseudo_evaluated.append(in_node)
         pseudo_evaluated.append(out_node)
@@ -164,7 +158,6 @@ def copy_subgraph(required_nodes, assume_inputed, tag=None):
         if all(p not in n.parents for n in new_subgraph if n not in assume_inputed)
     )
 
-    # print(get_connected_nodes(new_required)) # Prior debug... change to logging?
     return new_required, new_subgraph
 
 
@@ -201,7 +194,7 @@ def check_link_consistency(node_set):
     )
 
 
-def replace_node(old_node, new_node, disconnect_old=False):
+def replace_node(old_node: Node, new_node: Node, disconnect_old=False):
     """
     :param old_node: Node to replace
     :param new_node: Node to insert
@@ -226,7 +219,7 @@ def replace_node(old_node, new_node, disconnect_old=False):
     :return: None
     """
 
-    new_node_requires = set(new_node.get_all_parents())
+    new_node_requires = set(new_node.get_ancestors())
 
     if disconnect_old:
         if old_node in new_node_requires:
@@ -252,7 +245,7 @@ def replace_node(old_node, new_node, disconnect_old=False):
         # If new node is a multinode, this will ensure we swap the main output in
         new_node = new_node.main_output
         # Convert index state if possible.
-        new_node = soft_index_type_coercion(new_node, old_node._index_state)
+        new_node = soft_index_type_coercion(new_node, old_node.index_state)
 
         # Find children that need replacing
         swap_children = set(old_node.children) - set(new_node_requires)
@@ -274,7 +267,7 @@ def _determine_multinode_child_match(old_node: MultiNode, new_node: MultiNode):
 
     try:
         # Try name-based matching first.
-        matches = {getattr(old_node, name): getattr(new_node, name) for name in new_node._output_names}
+        matches = {getattr(old_node, name): getattr(new_node, name) for name in new_node.output_names}
     except AttributeError:
         # If name-based matching does not work, just match by order.
         matches = {co: cn for co, cn in zip(old_node.children, new_node.children)}
@@ -387,14 +380,12 @@ def merge_children(start_nodes):
 
         # Extra code to handle merging of pair indexers.
         # Even if we clean up the pair indexer with an extra state we would still need logic to merge them.
-        # TODO: Clean up hard_dist_cutoff vs dist_hard max and make it impossible for the node and
-        # TODO module to disagree.
         if isinstance(first, PairIndexer):
-            max_r = first.torch_module.hard_dist_cutoff
+            max_r = first.torch_module.dist_hard_max
             max_r_node = first
             swap_first_in = False
             for other_node in rest:
-                this_r = other_node.torch_module.hard_dist_cutoff
+                this_r = other_node.torch_module.dist_hard_max
                 if this_r > max_r:
                     max_r_node = other_node
                     max_r = this_r
@@ -462,7 +453,7 @@ def vacuum_outputs(node_list, species_set):
         # further specialize if encoder is OneHotEncoder
         if isinstance(encoder, OneHotEncoder):
             species_encoding = torch.eye(n_species, dtype=torch.int64)
-            # Unsqueeze adds atom-wise axis for MolAtom index type.
+            # Unsqueeze adds atom-wise axis for sysatom index type.
             replace_node_with_constant(encoder.encoding, species_encoding.unsqueeze(1), name="vacuum_encoding")
             replace_node_with_constant(pad_idxer.indexed_features, species_encoding, name="vacuum_indexed_features")
 
@@ -513,10 +504,13 @@ def swap_pairfinders(node_or_nodes, new_pairfinder, new_node_name=None, cell_nod
 
     new_node_name = (new_node_name or old_pf.name)
 
-    try:
-        new_pf = new_pairfinder(new_node_name, parents=(positions, species), **module_kwargs)
-    except RuntimeError:
-        cell = (cell_node or find_unique_relative(old_pf, CellNode))
-        new_pf = new_pairfinder(new_node_name, parents=(positions, species, cell), **module_kwargs)
+    if cell_node:
+        new_pf = new_pairfinder(new_node_name, parents=(positions, species, cell_node), **module_kwargs)
+    else:
+        try:
+            new_pf = new_pairfinder(new_node_name, parents=(positions, species), **module_kwargs)
+        except TypeError:
+            cell_node = find_unique_relative(old_pf, CellNode)
+            new_pf = new_pairfinder(new_node_name, parents=(positions, species, cell_node), **module_kwargs)
     
     replace_node(old_pf, new_pf, disconnect_old=True)

@@ -44,8 +44,8 @@ from .databases import Database, NPZDatabase, DirectoryDatabase
 
 # Training/testing routines
 from . import experiment
-from .experiment import setup_and_train, train_model, setup_training,\
-    test_model, load_model_from_cwd, load_checkpoint, load_checkpoint_from_cwd
+from .experiment import setup_and_train, setup_and_profile, train_model, setup_training,\
+    test_model, load_model_from_cwd, load_checkpoint, load_checkpoint_from_cwd, SetupParams
 
 # Optional imports are dealt with in submodule
 from . import molecular_dynamics
@@ -76,7 +76,8 @@ else:
 
 # Submodules that require lammps
 try:
-    import lammps
+    import lammps # lammps python module is installed 
+    import lammps.mliap # lammps MLIAP-python support is enabled.
 except ImportError:
     pass
 else:
@@ -87,6 +88,19 @@ else:
         import warnings
         warnings.warn(f"Lammps interface was not importable due to exception: :{eee}")
         del eee, warnings
+
+# Submodules that require cattrs
+try:
+    import cattrs
+except ImportError:
+    pass
+else:
+    del cattrs
+    # Graph (de)serialization - imported last so that Node subclasses defined by any of the
+    # optional interfaces above are already registered before the serializer's registry
+    # validation runs.
+    from . import serializer
+    from .serializer import savegraph, loadgraph
 
 # The order is adjusted to put functions after objects in the documentation.
 _dir = dir()
