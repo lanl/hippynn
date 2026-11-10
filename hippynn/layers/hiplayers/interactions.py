@@ -1,6 +1,6 @@
 import torch
 from ... import custom_kernels
-from .invariants import HopInvariantLayer
+from .tensors import HopInvariantLayer
 import warnings
 
 

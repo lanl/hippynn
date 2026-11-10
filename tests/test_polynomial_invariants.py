@@ -1,86 +1,96 @@
 import pytest
 import torch
 
-from hippynn.layers.hiplayers.tensors import HopInvariantLayerTorch
-from hippynn.layers.hiplayers.invariants import HopInvariantLayer, compute_invariant_polynomial_collection
+from hippynn import custom_kernels, settings
+from hippynn.custom_kernels import CUSTOM_KERNELS_AVAILABLE
+from hippynn.custom_kernels.polynomials.hop_polynomials import hop_polynomials, polynomial_derivative
+from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invariants
+from hippynn.custom_kernels.registry import PolynomialKernels
+from hippynn.layers.hiplayers.tensors import HopInvariantLayer, cmaps
 
-def test_polynomial_invariants():
+CUDA_STATUSES = [False]
+if torch.cuda.is_available():
+    CUDA_STATUSES.append(True)
 
-    n_point = 3
-    torch.manual_seed(0)
+POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
+TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton"]))
 
+KERNEL_PARAMETRIZATION = []
+for kname in TEST_KERNELS:
+    skip = kname not in POLYNOMIAL_KERNELS_AVAILABLE
+    marks = pytest.mark.skipif(skip, reason=f"hop_invariants implementation {kname!r} not available")
+    KERNEL_PARAMETRIZATION.append(pytest.param(kname, marks=marks))
+
+LN_MAX = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
+
+
+def evaluate_polynomials(x, coefs, terms, sizes, n_input):
+    monomials = torch.where(terms >= 0, x[:, terms.clamp(min=0)], torch.ones_like(x[:, :1, None])).prod(dim=2)
+    polynomial_ids = torch.repeat_interleave(torch.arange(len(sizes)), sizes)
+    return x.new_zeros(x.shape[0], len(sizes)).index_add_(1, polynomial_ids, monomials * coefs)
+
+
+def make_features(l_max, cuda_status, n_point=7, dtype=torch.float64):
+    device = torch.device("cuda" if cuda_status else "cpu")
+    gen = torch.Generator().manual_seed(0)
+    return torch.randn(n_point, (l_max + 1) ** 2, generator=gen, dtype=dtype).to(device).requires_grad_(True)
+
+
+def get_bases(features):
+    return [c.to(features.device, features.dtype) for c in cmaps.values()]
+
+
+@pytest.mark.parametrize("l_max,n_max", LN_MAX)
+def test_hop_polynomials(l_max, n_max):
+    x = make_features(l_max, False)
+    expected = calc_invariants(l_max, n_max, x, get_bases(x))
+    polynomials = hop_polynomials(l_max, n_max, cmaps)
+    torch.testing.assert_close(evaluate_polynomials(x, *polynomials), expected)
+
+    grad_output = torch.randn_like(expected)
+    (expected_grad,) = torch.autograd.grad(expected, x, grad_output)
+    derivative = polynomial_derivative(*polynomials)
+    torch.testing.assert_close(evaluate_polynomials(torch.cat([x, grad_output], dim=1), *derivative), expected_grad)
+
+
+@pytest.mark.parametrize("cuda_status", CUDA_STATUSES)
+@pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
+@pytest.mark.parametrize("l_max,n_max", LN_MAX)
+def test_hop_invariants_correct(implementation, cuda_status, l_max, n_max):
+    hop_invariants = PolynomialKernels.get_implementation(implementation).hop_invariants
+    x = make_features(l_max, cuda_status)
+    torch.testing.assert_close(hop_invariants(l_max, n_max, x, get_bases(x)), calc_invariants(l_max, n_max, x, get_bases(x)))
+
+
+@pytest.mark.parametrize("cuda_status", CUDA_STATUSES)
+@pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
+def test_hop_invariants_gradients(implementation, cuda_status):
+    hop_invariants = PolynomialKernels.get_implementation(implementation).hop_invariants
+    x = make_features(3, cuda_status, n_point=3)
+    fn = lambda x: hop_invariants(3, 4, x, get_bases(x))
+    assert torch.autograd.gradcheck(fn, (x,))
+    assert torch.autograd.gradgradcheck(fn, (x,))
+
+
+@pytest.mark.parametrize("use_polynomial_invariants", [True, False])
+def test_hop_invariants_follows_settings(use_polynomial_invariants):
+    old_active, old_setting = custom_kernels.CUSTOM_KERNELS_ACTIVE, settings.USE_POLYNOMIAL_INVARIANTS
     try:
-        import triton
-        triton_available = True
-    except:
-        triton_available = False
+        settings.USE_POLYNOMIAL_INVARIANTS = use_polynomial_invariants
+        for active in CUSTOM_KERNELS_AVAILABLE:
+            custom_kernels.set_custom_kernels(active)
+            enabled = use_polynomial_invariants and active in POLYNOMIAL_KERNELS_AVAILABLE
+            expected = PolynomialKernels.get_implementation(active if enabled else "pytorch").hop_invariants
+            assert custom_kernels.hop_invariants is expected
+    finally:
+        settings.USE_POLYNOMIAL_INVARIANTS = old_setting
+        custom_kernels.set_custom_kernels(old_active)
 
-    if triton_available and torch.cuda.is_available():
 
-        from hippynn.custom_kernels.poly_triton import EvaluatePolynomials
-
-        for l_max in range(4):
-            for n_max in range(1,5):
-
-                n_tensor_comp = (l_max+1)**2
-                tensor_features = torch.randn((n_point, n_tensor_comp), requires_grad=True, device='cuda')
-
-                polyCollection = compute_invariant_polynomial_collection(n_max, l_max)
-                polyCollection.set_device('cuda')
-                invars_poly = EvaluatePolynomials.apply(tensor_features, polyCollection)
-
-                torchInvariantLayer = HopInvariantLayerTorch(n_max, l_max)
-                torchInvariantLayer = torchInvariantLayer.to('cuda')
-                invars_torch = torchInvariantLayer(tensor_features)
-
-                # during this check we need tensor features to be float32 because the 
-                # old HopInvariantLayerTorch only supports float32
-
-                assert torch.allclose(invars_poly, invars_torch, rtol=1e-4, atol=1e-4)
-
-                tensor_features = tensor_features.to(torch.float64)
-
-                assert torch.autograd.gradcheck(EvaluatePolynomials.apply, (tensor_features, polyCollection))
-                assert torch.autograd.gradgradcheck(EvaluatePolynomials.apply, (tensor_features, polyCollection))
-
-def test_invariants_wrapper():
-
-    n_point = 3
-    torch.manual_seed(0)
-
-    if torch.cuda.is_available():
-        device = 'cuda'
-    else:
-        device = 'cpu'
-
-    try:
-        import triton
-        triton_available = True
-    except:
-        triton_available = False
-
-    for l_max in range(4):
-        for n_max in range(1,5):
-
-            n_tensor_comp = (l_max+1)**2
-            tensor_features = torch.randn((n_point, n_tensor_comp), requires_grad=True, device=device)
-
-            invariantLayer = HopInvariantLayer(n_max, l_max)
-            invariantLayer = invariantLayer.to(device)
-            invars_poly = invariantLayer(tensor_features)
-
-            torchInvariantLayer = HopInvariantLayerTorch(n_max, l_max)
-            torchInvariantLayer = torchInvariantLayer.to(device)
-            invars_torch = torchInvariantLayer(tensor_features)
-
-            assert torch.allclose(invars_poly, invars_torch, rtol=1e-4, atol=1e-4)
-
-            # during this check we need tensor features to be float32 because the 
-            # old HopInvariantLayerTorch only supports float32
-            # Thus, we can only gradcheck if triton is available
-
-            if triton_available and torch.cuda.is_available():
-                tensor_features = tensor_features.to(torch.float64)
-
-                assert torch.autograd.gradcheck(invariantLayer, (tensor_features,))
-                assert torch.autograd.gradgradcheck(invariantLayer, (tensor_features,))
+@pytest.mark.parametrize("cuda_status", CUDA_STATUSES)
+def test_hop_invariant_layer(cuda_status):
+    device = torch.device("cuda" if cuda_status else "cpu")
+    layer = HopInvariantLayer(n_max=4, l_max=3).to(device)
+    assert list(layer.state_dict().keys()) == [f"cmaps.{l}" for l in range(4)]
+    x = make_features(3, cuda_status, dtype=torch.get_default_dtype())
+    torch.testing.assert_close(layer(x), calc_invariants(3, 4, x, get_bases(x)))

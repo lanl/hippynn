@@ -103,3 +103,14 @@ class TensorMessagePassingKernels(KernelRegistry):
         """
         self.tensor_envsum = tensor_envsum_impl
         self.register(impl_name)
+
+
+class PolynomialKernels(KernelRegistry):
+    def __init__(self, impl_name: str, hop_invariants_impl):
+        """
+        :param impl_name: name for implementation, matching its MessagePassingKernels implementation.
+        :param hop_invariants_impl: autograd-capable hop_invariants implementation,
+            see :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.hop_invariants`
+        """
+        self.hop_invariants = hop_invariants_impl
+        self.register(impl_name)
