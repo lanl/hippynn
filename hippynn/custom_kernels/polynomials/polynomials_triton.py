@@ -18,8 +18,7 @@ if not hasattr(tl, "gather"):
     warnings.warn(msg, stacklevel=2)
     raise ImportError(msg)
 
-# hop_invariants with l_max at most this use the pytorch implementation, which is faster for these few invariants.
-PYTORCH_L_MAX = 1
+PYTORCH_L_MAX = 1  #: hop_invariants uses pytorch up to this l_max, which is faster for these few invariants.
 
 
 def get_autotune_config():
