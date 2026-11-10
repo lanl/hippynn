@@ -108,8 +108,7 @@ class EvaluatePolynomials(torch.autograd.Function):
         ctx.level = level
 
         if len(levels) == level:
-            coefs, terms, sizes, n_input = levels[-1]
-            levels.append(pad_terms(*polynomial_derivative(coefs, terms, sizes, n_input)))
+            levels.append(polynomial_derivative(*levels[-1]))
         coefs, terms, sizes, n_input = levels[level]
         n_points, _ = x.shape
         (n_polynomials,) = sizes.shape
@@ -139,32 +138,25 @@ class EvaluatePolynomials(torch.autograd.Function):
         return grad_x, None, None
 
 
-def pad_terms(coefs, terms, sizes, n_input):
-    # Pad the degree to a power of 2 for the kernel.
-    degree = terms.shape[1]
-    terms = F.pad(terms, (0, triton.next_power_of_2(degree) - degree), value=-1).contiguous()
-    return coefs, terms, sizes, n_input
-
-
 _POLYNOMIAL_CACHE = {}
-
-
-def get_polynomial_levels(l_max, n_max, C, device, dtype):
-    # Polynomials depend on the bases C, which are constant, so they are cached by their storage
-    # (like resort_pairs_cached, this assumes the bases are not overwritten in place).
-    key = l_max, n_max, device, dtype, *(c.data_ptr() for c in C)
-    if key not in _POLYNOMIAL_CACHE:
-        coefs, terms, sizes, n_input = hop_polynomials(l_max, n_max, dict(enumerate(C)))
-        polynomials = coefs.to(device, dtype), terms.to(device, torch.int32), sizes.to(device, torch.int32), n_input
-        _POLYNOMIAL_CACHE[key] = [pad_terms(*polynomials)]
-    return _POLYNOMIAL_CACHE[key]
 
 
 def hop_invariants(l_max, n_max, tensor_features, C):
     if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
-    levels = get_polynomial_levels(l_max, n_max, C, tensor_features.device, tensor_features.dtype)
-    return EvaluatePolynomials.apply(tensor_features, levels, 0)
+
+    # Polynomials depend on the bases C, which are constant, so they are cached by their storage
+    # (like resort_pairs_cached, this assumes the bases are not overwritten in place).
+    device, dtype = tensor_features.device, tensor_features.dtype
+    key = l_max, n_max, device, dtype, *(c.data_ptr() for c in C)
+    if key not in _POLYNOMIAL_CACHE:
+        coefs, terms, sizes, n_input = hop_polynomials(l_max, n_max, dict(enumerate(C)))
+        # Pad the degree to a power of 2 for the kernel; derivatives keep the same degree.
+        degree = terms.shape[1]
+        terms = F.pad(terms, (0, triton.next_power_of_2(degree) - degree), value=-1).contiguous()
+        polynomials = coefs.to(device, dtype), terms.to(device, torch.int32), sizes.to(device, torch.int32), n_input
+        _POLYNOMIAL_CACHE[key] = [polynomials]
+    return EvaluatePolynomials.apply(tensor_features, _POLYNOMIAL_CACHE[key], 0)
 
 
 triton_polynomial_kernels = PolynomialKernels("triton", hop_invariants)
