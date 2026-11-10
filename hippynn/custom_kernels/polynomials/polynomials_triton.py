@@ -33,7 +33,7 @@ def prod(x, y):
     return x * y
 
 
-@triton.autotune(configs=get_autotune_config(), key=["n_monomials", "input_size", "degree"])
+@triton.autotune(configs=get_autotune_config(), key=["n_monomials", "input_size", "degree", "point_bucket"])
 @triton.jit
 def evaluate_polynomials_kernel(
     input_ptr,
@@ -45,12 +45,14 @@ def evaluate_polynomials_kernel(
     n_monomials: tl.constexpr,
     input_size: tl.constexpr,
     n_points,
+    point_bucket,
     degree: tl.constexpr,
     POINT_BLOCK_SIZE: tl.constexpr,
     MONOMIAL_BLOCK_SIZE: tl.constexpr,
     dtype: tl.constexpr = tl.float32,
 ):
     # input_size and degree are the (power of 2) number of columns of input and terms.
+    # point_bucket is unused, it only separates autotuning of n_points by factors of 4.
     monomial_ids = tl.arange(0, MONOMIAL_BLOCK_SIZE)[None, :, None]
 
     # Each program evaluates all polynomials on a block of points.
@@ -119,10 +121,12 @@ class EvaluatePolynomials(torch.autograd.Function):
         if x.dtype == torch.float64:
             dtype = tl.float64
 
+        point_bucket = 4 ** (n_points.bit_length() // 2)
         grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]),)
         with _lock_device(x):
             evaluate_polynomials_kernel[grid](
-                x, coefs, terms, sizes, output, n_polynomials, n_monomials, input_size, n_points, degree, dtype=dtype
+                x, coefs, terms, sizes, output,
+                n_polynomials, n_monomials, input_size, n_points, point_bucket, degree, dtype=dtype,
             )
         return output
 
