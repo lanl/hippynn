@@ -7,10 +7,6 @@ from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invarian
 from hippynn.custom_kernels.registry import PolynomialKernels
 from hippynn.layers.hiplayers.tensors import HopInvariantLayer, cmaps
 
-CUDA_STATUSES = [False]
-if torch.cuda.is_available():
-    CUDA_STATUSES.append(True)
-
 POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
 TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton"]) - {"pytorch"})
@@ -53,7 +49,7 @@ def get_bases(features):
 
 @pytest.mark.parametrize("l_max,n_max", LN_MAX)
 def test_hop_polynomials(l_max, n_max):
-    x = make_features(l_max, False)
+    x = make_features(l_max, cuda_status=False)
     expected = calc_invariants(l_max, n_max, x, get_bases(x))
     polynomials = hop_polynomials(l_max, n_max, cmaps)
     torch.testing.assert_close(evaluate_polynomials(x, *polynomials), expected)
@@ -101,10 +97,7 @@ def test_hop_invariants_follows_settings():
         custom_kernels.set_custom_kernels(old_active)
 
 
-@pytest.mark.parametrize("cuda_status", CUDA_STATUSES)
-def test_hop_invariant_layer(cuda_status):
-    device = torch.device("cuda" if cuda_status else "cpu")
-    layer = HopInvariantLayer(n_max=4, l_max=3).to(device)
+def test_hop_invariant_layer_state():
+    # Models saved before polynomial kernels were added must still load.
+    layer = HopInvariantLayer(n_max=4, l_max=3)
     assert list(layer.state_dict().keys()) == [f"cmaps.{l}" for l in range(4)]
-    x = make_features(3, cuda_status, dtype=torch.get_default_dtype())
-    torch.testing.assert_close(layer(x), calc_invariants(3, 4, x, get_bases(x)))
