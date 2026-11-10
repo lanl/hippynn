@@ -149,9 +149,11 @@ class InteractLayerVec(InteractLayer):
         rhats = coord_pairs / dist_pairs.unsqueeze(1)
         tensors_stacked = torch.concatenate([torch.ones_like(dist_pairs).unsqueeze(1), rhats], dim=1)
 
-        # Message passing, stack sensitivities to coalesce custom kernel call.
+        # Message passing, stack tensors to coalesce custom kernel call.
         # shape (n_atoms, n_nu + 3*n_nu, n_feat)
-        env_features_stacked = custom_kernels.tensor_envsum(tensors_stacked, sense_vals, in_features, pair_first, pair_second)
+        env_features_stacked = custom_kernels.tensor_envsum(
+            tensors_stacked, sense_vals, in_features, pair_first, pair_second
+        )
         # shape (n_atoms, 4, n_nu, n_feat)
         env_features_stacked = env_features_stacked.reshape(-1, 4, self.n_dist, self.nf_in)
 
@@ -208,9 +210,11 @@ class InteractLayerQuad(InteractLayerVec):
         rhatsqflat = rhatsquad.reshape(-1, 9)[:, self.upper_ind]  # Upper-diagonal part
         tensors_stacked = torch.concatenate([torch.ones_like(dist_pairs).unsqueeze(1), rhats, rhatsqflat], dim=1)
 
-        # Message passing, stack sensitivities to coalesce custom kernel call.
+        # Message passing, stack tensors to coalesce custom kernel call.
         # shape (n_atoms, n_nu + 3*n_nu + 5*n_nu, n_feat)
-        env_features_stacked = custom_kernels.tensor_envsum(tensors_stacked, sense_vals, in_features, pair_first, pair_second)
+        env_features_stacked = custom_kernels.tensor_envsum(
+            tensors_stacked, sense_vals, in_features, pair_first, pair_second
+        )
         # shape (n_atoms, 9, n_nu, n_feat)
         env_features_stacked = env_features_stacked.reshape(-1, 9, self.n_dist, self.nf_in)
 
@@ -325,7 +329,7 @@ class HOPInteractionLayer(InteractLayer):
         features_out_selfpart = self.selfint(in_features)
 
         n_atoms_real = in_features.shape[0]
-        n_pair, n_tensor_comp = tensor_rhats.shape
+        n_tensor_comp = tensor_rhats.shape[1]
 
         # set up sensitivity for message passing
         sense_scalar = self.sensitivity(dist_pairs)

@@ -176,7 +176,6 @@ Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dy
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
 
 
-
 Tensor message passing and polynomial invariants
 ------------------------------------------------
 
@@ -205,7 +204,7 @@ so this is also differentiable to any order. It requires ``triton>=3.3``,
 and is controlled by the ``USE_POLYNOMIAL_INVARIANTS`` setting.
 For ``l_max<=1`` there are few invariants and the pytorch version is faster, so it is used instead
 (see ``PYTORCH_L_MAX`` in :mod:`hippynn.custom_kernels.polynomials.polynomials_triton`).
-Its speed can be compared with the pytorch version, using the invariants of ``n_max=4`` at each ``l_max``,
+The speed of the triton version can be compared with the pytorch version, using the invariants of ``n_max=4`` at each ``l_max``,
 by running ``python -m hippynn.custom_kernels.polynomials.test_speed_polynomials``.
 
 Both settings are read when :func:`~hippynn.custom_kernels.set_custom_kernels` is called.
