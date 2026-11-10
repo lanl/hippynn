@@ -24,6 +24,15 @@ for kname in TEST_KERNELS:
 LN_MAX = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
 
 
+@pytest.fixture(autouse=True)
+def evaluate_all_polynomials(monkeypatch):
+    # Test polynomial evaluation even where the triton implementation defers to pytorch.
+    if "triton" in POLYNOMIAL_KERNELS_AVAILABLE:
+        from hippynn.custom_kernels.polynomials import polynomials_triton
+
+        monkeypatch.setattr(polynomials_triton, "PYTORCH_L_MAX", -1)
+
+
 def evaluate_polynomials(x, coefs, terms, sizes, n_input):
     monomials = torch.where(terms >= 0, x[:, terms.clamp(min=0)], torch.ones_like(x[:, :1, None])).prod(dim=2)
     polynomial_ids = torch.repeat_interleave(torch.arange(len(sizes)), sizes)

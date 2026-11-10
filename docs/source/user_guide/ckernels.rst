@@ -203,6 +203,8 @@ The triton version represents each invariant as a polynomial in the components o
 and evaluates all of them in one kernel. The derivative of a polynomial is again a polynomial,
 so this is also differentiable to any order. It requires ``triton>=3.3``,
 and is controlled by the ``USE_POLYNOMIAL_INVARIANTS`` setting.
+For ``l_max<=1`` there are few invariants and the pytorch version is faster, so it is used instead
+(see ``PYTORCH_L_MAX`` in :mod:`hippynn.custom_kernels.polynomials.polynomials_triton`).
 Its speed can be compared with the pytorch version, using the invariants of ``n_max=4`` at each ``l_max``,
 by running ``python -m hippynn.custom_kernels.polynomials.test_speed_polynomials``.
 

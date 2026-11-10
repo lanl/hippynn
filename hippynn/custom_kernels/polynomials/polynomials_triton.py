@@ -18,6 +18,9 @@ if not hasattr(tl, "gather"):
     warnings.warn(msg, stacklevel=2)
     raise ImportError(msg)
 
+# hop_invariants with l_max at most this use the pytorch implementation, which is faster for these few invariants.
+PYTORCH_L_MAX = 1
+
 
 def get_autotune_config():
     return [
@@ -159,7 +162,7 @@ def get_polynomial_levels(l_max, n_max, C, device, dtype):
 
 
 def hop_invariants(l_max, n_max, tensor_features, C):
-    if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0:
+    if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
     levels = get_polynomial_levels(l_max, n_max, C, tensor_features.device, tensor_features.dtype)
     return EvaluatePolynomials.apply(tensor_features, levels, 0)
