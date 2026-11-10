@@ -92,3 +92,14 @@ class MessagePassingKernels(KernelRegistry):
         self.featsum = featsum
 
         self.register(impl_name)
+
+
+class TensorMessagePassingKernels(KernelRegistry):
+    def __init__(self, impl_name: str, tensor_envsum_impl):
+        """
+        :param impl_name: name for implementation, matching its MessagePassingKernels implementation.
+        :param tensor_envsum_impl: autograd-capable tensor_envsum implementation,
+            see :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum`
+        """
+        self.tensor_envsum = tensor_envsum_impl
+        self.register(impl_name)
