@@ -80,18 +80,13 @@ The following settings are available:
      - bool
      - True
      - yes
-   * - USE_POLYNOMIAL_INVARIANTS
-     - If True, evaluate the invariants by computing their corresponding polynomials and evaluating them using the triton kernel designed for evaluating polynomials (if triton and cuda are avaiable).
-     - true, false
-     - true
-     - yes
    * - USE_TENSOR_MESSAGE_PASSING
-     - If True, evaluate the message passing step for HIP-HOP-NN and HIP-NN-TS by calling a single fused triton kernel that handles the entire message passing step (if triton and cuda are available).
+     - Use the fused tensor message passing kernel for HIP-NN-TS and HIP-HOP-NN when the active custom kernel implementation provides one. For more info see :doc:`/user_guide/ckernels`.
      - true, false
      - true
-     - yes
-   * - TENSOR_MESSAGE_PASSING_GRAD_ONLY
-     - If True, and USE_TENSOR_MESSAGE_PASSING is also True, the message passing step for HIP-HOP-NN will only used the fused triton kernel for gradient computation (if triton and cuda are available), and not the foreward pass. This is used for ablation testing.
+     - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
+   * - USE_POLYNOMIAL_INVARIANTS
+     - Use the polynomial kernel for HIP-HOP-NN invariants when the active custom kernel implementation provides one. For more info see :doc:`/user_guide/ckernels`.
      - true, false
-     - false
-     - yes
+     - true
+     - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
