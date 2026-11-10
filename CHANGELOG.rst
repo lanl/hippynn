@@ -29,6 +29,10 @@ Breaking changes:
   accepted but does not emit a deprecation warning.
 - ``ValueNode`` moved from ``nodes/base/base.py`` to its own
   ``nodes/base/value.py``. Import it from ``hippynn.graphs.nodes.base`` as before.
+- The envsum custom kernel modules (``env_pytorch``, ``env_triton``, ``test_env``, etc.)
+  moved to the ``hippynn.custom_kernels.env`` subpackage, and ``calc_invariants`` moved to
+  ``hippynn.custom_kernels.polynomials.polynomials_pytorch``. ``calc_invariants`` can
+  still be imported from ``hippynn.layers.hiplayers.tensors``.
 
 New Features:
 -------------
