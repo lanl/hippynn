@@ -3,8 +3,51 @@ import warnings
 from hippynn.custom_kernels.autograd_wrapper import wrap_envops
 
 
-class MessagePassingKernels:
-    _registered_implementations = {}  # Registry for custom kernel implementations.
+class KernelRegistry:
+    """
+    Base class for a family of custom kernel operations.
+    Each subclass keeps its own registry of implementations by name.
+    """
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls._registered_implementations = {}  # Registry for custom kernel implementations.
+
+    def register(self, impl_name: str):
+        impl_name = impl_name.lower()
+        if impl_name in self._registered_implementations:
+            raise ValueError(f"Already have implementation of kernels named {impl_name}!")
+        else:
+            self._registered_implementations[impl_name] = self
+
+    @classmethod
+    def get_implementation(cls, impl_name):
+        """
+
+        :param impl_name:
+        :return:
+        :raises CustomKernelError if implementation is not available or known.
+        """
+        from . import CustomKernelError
+        try:
+            impl = cls._registered_implementations[impl_name.lower()]
+        except KeyError:
+            raise CustomKernelError(f"Unavailable custom kernel implementation: {impl_name}")
+        return impl
+
+    @classmethod
+    def get_available_implementations(self, hidden=False):
+        """
+        Return the available implementations of the custom kernels.
+
+        :param hidden: Show all implementations, even those which have no improved performance characteristics.
+        :return:
+        """
+        
+        return [k for k in self._registered_implementations.keys() if hidden or not k.startswith("_")]
+
+
+class MessagePassingKernels(KernelRegistry):
     def __new__(cls, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True,
                  compiler=None):
         """
@@ -48,34 +91,4 @@ class MessagePassingKernels:
         self.sensesum = sensesum
         self.featsum = featsum
 
-        impl_name = impl_name.lower()
-        if impl_name in self._registered_implementations:
-            raise ValueError(f"Already have implementation of kernels named {impl_name}!")
-        else:
-            self._registered_implementations[impl_name] = self
-
-    @classmethod
-    def get_implementation(cls, impl_name):
-        """
-
-        :param impl_name:
-        :return:
-        :raises CustomKernelError if implementation is not available or known.
-        """
-        from . import CustomKernelError
-        try:
-            impl = cls._registered_implementations[impl_name.lower()]
-        except KeyError:
-            raise CustomKernelError(f"Unavailable custom kernel implementation: {impl_name}")
-        return impl
-
-    @classmethod
-    def get_available_implementations(self, hidden=False):
-        """
-        Return the available implementations of the custom kernels.
-
-        :param hidden: Show all implementations, even those which have no improved performance characteristics.
-        :return:
-        """
-        
-        return [k for k in self._registered_implementations.keys() if hidden or not k.startswith("_")]
+        self.register(impl_name)
