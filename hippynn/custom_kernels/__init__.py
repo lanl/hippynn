@@ -42,6 +42,9 @@ For more information, see :doc:`/user_guide/ckernels`
 # If your custom kernel has constraints on what devices or hardware configurations are possible,
 # the have your module raise an ImportError. You may also want to use
 # warnings.warn to warn the user of why the implementation is not available.
+# Implementations of other kernel families (TensorMessagePassingKernels, PolynomialKernels)
+# are registered under the same name, and are used when that name is active; otherwise
+# set_custom_kernels uses the pytorch implementation of that family.
 import warnings
 from typing import Union
 import torch

@@ -68,6 +68,10 @@ New Features:
 - Added the ``SerializableNode`` mixin, which lets node classes declare the
   attributes stored in their serialized records. ``InputNode`` and ``AutoModule``
   use it.
+- Added triton kernels for HIP-NN-TS and HIP-HOP-NN: a fused tensor message passing
+  kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
+  invariants (``custom_kernels.hop_invariants``), controlled by the
+  ``USE_TENSOR_MESSAGE_PASSING`` and ``USE_POLYNOMIAL_INVARIANTS`` settings.
 
 
 
