@@ -46,7 +46,7 @@ import warnings
 from typing import Union
 import torch
 from .registry import MessagePassingKernels
-from . import env_pytorch
+from .env import env_pytorch
 from .message_passing_torch import torchMessagePassingHop, torchMessagePassingQuad, torchMessagePassingVec
 from .. import settings
 
@@ -69,13 +69,13 @@ def populate_custom_kernel_availability():
     # Look for CPU-capable kernels.
     try:
         import numba
-        from . import env_numba
-        from . import env_atomic
+        from .env import env_numba
+        from .env import env_atomic
     except ImportError:
         pass
 
     try:
-        from . import env_sparse
+        from .env import env_sparse
     except ImportError:
         pass
 
@@ -83,14 +83,14 @@ def populate_custom_kernel_availability():
     if torch.cuda.is_available():
         try:
             import cupy
-            from . import env_cupy
+            from .env import env_cupy
         except ImportError:
             pass
 
         try:
             import triton
             # Note: Device capability check is located in env_triton now.
-            from . import env_triton
+            from .env import env_triton
         except ImportError:
             pass
 
@@ -193,9 +193,9 @@ try_custom_kernels = settings.USE_CUSTOM_KERNELS
 
 CUSTOM_KERNELS_ACTIVE = None  #: Which custom kernel implementation is currently active.
 
-envsum = None  #: See :func:`hippynn.custom_kernels.env_pytorch.envsum` for more information.
-sensesum = None  #: See :func:`hippynn.custom_kernels.env_pytorch.sensesum` for more information.
-featsum = None  #: See :func:`hippynn.custom_kernels.env_pytorch.featsum` for more information.
+envsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.envsum` for more information.
+sensesum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.sensesum` for more information.
+featsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.featsum` for more information.
 kernel_active = "pytorch"
 
 try:

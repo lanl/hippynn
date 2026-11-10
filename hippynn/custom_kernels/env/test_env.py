@@ -9,9 +9,9 @@ import numpy as np
 import torch
 
 from . import env_pytorch
-from .utils import clear_pair_cache
+from ..utils import clear_pair_cache
 
-from .registry import MessagePassingKernels
+from ..registry import MessagePassingKernels
 
 try:
     from . import env_numba

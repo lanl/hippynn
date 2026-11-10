@@ -5,8 +5,8 @@ import warnings
 import torch
 import triton
 import triton.language as tl
-from .utils import resort_pairs_cached
-from .registry import MessagePassingKernels
+from ..utils import resort_pairs_cached
+from ..registry import MessagePassingKernels
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
 try:
