@@ -43,7 +43,7 @@ class KernelRegistry:
         :param hidden: Show all implementations, even those which have no improved performance characteristics.
         :return:
         """
-        
+
         return [k for k in self._registered_implementations.keys() if hidden or not k.startswith("_")]
 
 
@@ -110,7 +110,7 @@ class PolynomialKernels(KernelRegistry):
         """
         :param impl_name: name for implementation, matching its MessagePassingKernels implementation.
         :param hop_invariants_impl: autograd-capable hop_invariants implementation,
-            see :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.hop_invariants`
+            see :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`
         """
         self.hop_invariants = hop_invariants_impl
         self.register(impl_name)
