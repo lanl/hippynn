@@ -105,13 +105,6 @@ def populate_custom_kernel_availability():
     return CUSTOM_KERNELS_AVAILABLE
 
 
-def _get_family_implementation(family, active, enabled):
-    # Fall back to the pytorch implementation of a kernel family that does not implement the active name.
-    if not enabled or active not in family.get_available_implementations(hidden=True):
-        active = "pytorch"
-    return family.get_implementation(active)
-
-
 def set_custom_kernels(active: Union[bool, str] = True) -> str:
     """
     Activate or deactivate custom kernels for interaction.
@@ -182,10 +175,13 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     envsum = kernel_implementation.envsum
     sensesum = kernel_implementation.sensesum
     featsum = kernel_implementation.featsum
-    tensor_kernels = _get_family_implementation(TensorMessagePassingKernels, active, settings.USE_TENSOR_MESSAGE_PASSING)
-    tensor_envsum = tensor_kernels.tensor_envsum
-    polynomial_kernels = _get_family_implementation(PolynomialKernels, active, settings.USE_POLYNOMIAL_INVARIANTS)
-    hop_invariants = polynomial_kernels.hop_invariants
+    # Tensor and polynomial kernels use pytorch if disabled, or if they have no implementation of the active name.
+    tensor_impls = TensorMessagePassingKernels.get_available_implementations(hidden=True)
+    tensor_impl = active if settings.USE_TENSOR_MESSAGE_PASSING and active in tensor_impls else "pytorch"
+    tensor_envsum = TensorMessagePassingKernels.get_implementation(tensor_impl).tensor_envsum
+    polynomial_impls = PolynomialKernels.get_available_implementations(hidden=True)
+    polynomial_impl = active if settings.USE_POLYNOMIAL_INVARIANTS and active in polynomial_impls else "pytorch"
+    hop_invariants = PolynomialKernels.get_implementation(polynomial_impl).hop_invariants
     CUSTOM_KERNELS_ACTIVE = active
 
     return active
