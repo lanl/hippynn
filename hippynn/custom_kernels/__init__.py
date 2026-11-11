@@ -175,8 +175,8 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     envsum = kernel_implementation.envsum
     sensesum = kernel_implementation.sensesum
     featsum = kernel_implementation.featsum
-    tensor_envsum = TensorMessagePassingKernels.select_implementation(active, settings.USE_TENSOR_MESSAGE_PASSING).tensor_envsum
-    hop_invariants = PolynomialKernels.select_implementation(active, settings.USE_POLYNOMIAL_INVARIANTS).hop_invariants
+    tensor_envsum = TensorMessagePassingKernels.select_implementation(active).tensor_envsum
+    hop_invariants = PolynomialKernels.select_implementation(active).hop_invariants
     CUSTOM_KERNELS_ACTIVE = active
 
     return active

@@ -1,5 +1,6 @@
 import warnings
 
+from hippynn import settings
 from hippynn.custom_kernels.autograd_wrapper import wrap_envops
 
 
@@ -10,6 +11,7 @@ class KernelRegistry:
     """
 
     ops = ()  # Names of the operations provided by each implementation of this family.
+    setting = None  # Name of the boolean setting enabling this family; if False, the pytorch implementation is selected.
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -60,11 +62,12 @@ class KernelRegistry:
         return [k for k in cls._registered_implementations.keys() if hidden or not k.startswith("_")]
 
     @classmethod
-    def select_implementation(cls, active, enabled=True):
+    def select_implementation(cls, active):
         """
         Return the implementation named `active`, or the pytorch implementation if this family
-        is not enabled or does not implement `active`.
+        is disabled by its setting or does not implement `active`.
         """
+        enabled = cls.setting is None or getattr(settings, cls.setting)
         if not enabled or active not in cls._registered_implementations:
             active = "pytorch"
         return cls.get_implementation(active)
@@ -123,9 +126,11 @@ class TensorMessagePassingKernels(KernelRegistry):
     """Implementations of :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum`."""
 
     ops = ("tensor_envsum",)
+    setting = "USE_TENSOR_MESSAGE_PASSING"
 
 
 class PolynomialKernels(KernelRegistry):
     """Implementations of :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`."""
 
     ops = ("hop_invariants",)
+    setting = "USE_POLYNOMIAL_INVARIANTS"
