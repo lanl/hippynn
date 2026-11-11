@@ -82,18 +82,21 @@ def test_hop_invariants_gradients(implementation):
 
 @pytest.mark.skipif("triton" not in POLYNOMIAL_KERNELS_AVAILABLE, reason="triton hop_invariants not available")
 def test_hop_invariants_follows_settings():
-    old_active, old_setting = custom_kernels.CUSTOM_KERNELS_ACTIVE, settings.USE_POLYNOMIAL_INVARIANTS
+    old_active, old_setting = custom_kernels.CUSTOM_KERNELS_ACTIVE, settings.USE_POLYNOMIAL_KERNELS
     triton_impl, pytorch_impl = (PolynomialKernels.get_implementation(k).hop_invariants for k in ("triton", "pytorch"))
     try:
         custom_kernels.set_custom_kernels("triton")
         assert custom_kernels.hop_invariants is triton_impl
         custom_kernels.set_custom_kernels("pytorch")
         assert custom_kernels.hop_invariants is pytorch_impl
-        settings.USE_POLYNOMIAL_INVARIANTS = False
+        settings.USE_POLYNOMIAL_KERNELS = "triton"
+        custom_kernels.set_custom_kernels("pytorch")
+        assert custom_kernels.hop_invariants is triton_impl
+        settings.USE_POLYNOMIAL_KERNELS = False
         custom_kernels.set_custom_kernels("triton")
         assert custom_kernels.hop_invariants is pytorch_impl
     finally:
-        settings.USE_POLYNOMIAL_INVARIANTS = old_setting
+        settings.USE_POLYNOMIAL_KERNELS = old_setting
         custom_kernels.set_custom_kernels(old_active)
 
 

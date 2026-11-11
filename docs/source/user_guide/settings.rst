@@ -80,13 +80,18 @@ The following settings are available:
      - bool
      - True
      - yes
-   * - USE_TENSOR_MESSAGE_PASSING
-     - Use the fused tensor message passing kernel for HIP-NN-TS and HIP-HOP-NN when the active custom kernel implementation provides one. For more info see :doc:`/user_guide/ckernels`.
-     - true, false
-     - true
+   * - USE_ENV_KERNELS
+     - Override USE_CUSTOM_KERNELS for the envsum, sensesum and featsum kernels. Auto uses the implementation of USE_CUSTOM_KERNELS. For more info see :doc:`/user_guide/ckernels`.
+     - auto, true, false, pytorch, numba, cupy, triton
+     - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
-   * - USE_POLYNOMIAL_INVARIANTS
-     - Use the polynomial kernel for HIP-HOP-NN invariants when the active custom kernel implementation provides one. For more info see :doc:`/user_guide/ckernels`.
-     - true, false
-     - true
+   * - USE_TENSOR_ENV_KERNELS
+     - Override USE_CUSTOM_KERNELS for the tensor_envsum kernel of HIP-NN-TS and HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
+     - auto, true, false, pytorch, triton
+     - auto
+     - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
+   * - USE_POLYNOMIAL_KERNELS
+     - Override USE_CUSTOM_KERNELS for the hop_invariants kernel of HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
+     - auto, true, false, pytorch, triton
+     - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`

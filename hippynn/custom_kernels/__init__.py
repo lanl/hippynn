@@ -116,9 +116,9 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         - :func:`hippynn.custom_kernels.tensor_envsum`
         - :func:`hippynn.custom_kernels.hop_invariants`
 
-    Tensor and polynomial kernels use the implementation of the same name if it is available and
-    ``settings.USE_TENSOR_MESSAGE_PASSING`` or ``settings.USE_POLYNOMIAL_INVARIANTS`` respectively
-    is true, and otherwise use their pytorch implementation.
+    `active` selects the implementation of all kernel families, unless overridden by the setting of a family
+    (``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_POLYNOMIAL_KERNELS``), which take the same values.
+    These default to "auto", which uses `active` if the family implements it, and otherwise pytorch.
 
     Special non-implementation-name values are:
         - True: - Use the best GPU kernel from recommended implementations, error if none are available.
@@ -171,10 +171,11 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
 
     # Ok, finally set the implementation. Note that get_implementation
     # will error with type CustomKernelError if not found.
-    kernel_implementation = MessagePassingKernels.get_implementation(active)
-    envsum = kernel_implementation.envsum
-    sensesum = kernel_implementation.sensesum
-    featsum = kernel_implementation.featsum
+    MessagePassingKernels.get_implementation(active)  # Error even if USE_ENV_KERNELS overrides active.
+    env_kernels = MessagePassingKernels.select_implementation(active)
+    envsum = env_kernels.envsum
+    sensesum = env_kernels.sensesum
+    featsum = env_kernels.featsum
     tensor_envsum = TensorMessagePassingKernels.select_implementation(active).tensor_envsum
     hop_invariants = PolynomialKernels.select_implementation(active).hop_invariants
     CUSTOM_KERNELS_ACTIVE = active

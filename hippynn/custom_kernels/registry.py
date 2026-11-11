@@ -11,7 +11,7 @@ class KernelRegistry:
     """
 
     ops = ()  # Names of the operations provided by each implementation of this family.
-    setting = None  # Name of the boolean setting enabling this family; if False, the pytorch implementation is selected.
+    setting = None  # Name of the setting selecting the implementation of this family, required; see select_implementation.
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -64,17 +64,31 @@ class KernelRegistry:
     @classmethod
     def select_implementation(cls, active):
         """
-        Return the implementation named `active`, or the pytorch implementation if this family
-        is disabled by its setting or does not implement `active`.
+        Return the implementation selected by the setting of this family, which takes the same values as USE_CUSTOM_KERNELS.
+        "auto" inherits `active`, using the pytorch implementation if this family does not implement it.
+
+        :param active: implementation selected for all custom kernels.
+        :return:
+        :raises CustomKernelError if the selected implementation is not available.
         """
-        enabled = cls.setting is None or getattr(settings, cls.setting)
-        if not enabled or active not in cls._registered_implementations:
-            active = "pytorch"
-        return cls.get_implementation(active)
+        from . import CustomKernelError, _RECOMMENDED_CUSTOM_KERNELS
+
+        impl_name = getattr(settings, cls.setting)
+        if impl_name is False:
+            impl_name = "pytorch"
+        elif impl_name is True:
+            recommended = [k for k in _RECOMMENDED_CUSTOM_KERNELS if k in cls._registered_implementations]
+            if not recommended:
+                raise CustomKernelError(f"Recommended {cls.__name__} are not available, but they were required by {cls.setting}")
+            impl_name = recommended[0]
+        elif impl_name == "auto":
+            impl_name = active if active in cls._registered_implementations else "pytorch"
+        return cls.get_implementation(impl_name)
 
 
 class MessagePassingKernels(KernelRegistry):
     ops = ("envsum", "sensesum", "featsum")
+    setting = "USE_ENV_KERNELS"
 
     def __new__(cls, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True,
                  compiler=None):
@@ -126,11 +140,11 @@ class TensorMessagePassingKernels(KernelRegistry):
     """Implementations of :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum`."""
 
     ops = ("tensor_envsum",)
-    setting = "USE_TENSOR_MESSAGE_PASSING"
+    setting = "USE_TENSOR_ENV_KERNELS"
 
 
 class PolynomialKernels(KernelRegistry):
     """Implementations of :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`."""
 
     ops = ("hop_invariants",)
-    setting = "USE_POLYNOMIAL_INVARIANTS"
+    setting = "USE_POLYNOMIAL_KERNELS"

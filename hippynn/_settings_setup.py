@@ -144,8 +144,9 @@ DEFAULT_SETTINGS = {
     "PYTORCH_GPU_MEM_FRAC": (1.0, float),
     "COMM_FEATURES_LAMMPS": (True, bool_or_strtobool),
     "DEPRECATION_WARNINGS": ("simple", deprecation_handler),
-    "USE_TENSOR_MESSAGE_PASSING": (True, bool_or_strtobool),
-    "USE_POLYNOMIAL_INVARIANTS": (True, bool_or_strtobool),
+    "USE_ENV_KERNELS": ("auto", kernel_handler),
+    "USE_TENSOR_ENV_KERNELS": ("auto", kernel_handler),
+    "USE_POLYNOMIAL_KERNELS": ("auto", kernel_handler),
 }
 
 INITIAL_SETTINGS = {k: handler(default) for k, (default, handler) in DEFAULT_SETTINGS.items()}
