@@ -9,9 +9,22 @@ class KernelRegistry:
     Each subclass keeps its own registry of implementations by name.
     """
 
+    ops = ()  # Names of the operations provided by each implementation of this family.
+
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
         cls._registered_implementations = {}  # Registry for custom kernel implementations.
+
+    def __init__(self, impl_name: str, *impls):
+        """
+        :param impl_name: name for implementation, matching its MessagePassingKernels implementation.
+        :param impls: autograd-capable implementations of each operation in ``ops``.
+        """
+        if len(impls) != len(self.ops):
+            raise TypeError(f"{type(self).__name__} requires implementations of {self.ops}")
+        for op, impl in zip(self.ops, impls):
+            setattr(self, op, impl)
+        self.register(impl_name)
 
     def register(self, impl_name: str):
         impl_name = impl_name.lower()
@@ -36,7 +49,7 @@ class KernelRegistry:
         return impl
 
     @classmethod
-    def get_available_implementations(self, hidden=False):
+    def get_available_implementations(cls, hidden=False):
         """
         Return the available implementations of the custom kernels.
 
@@ -44,10 +57,22 @@ class KernelRegistry:
         :return:
         """
 
-        return [k for k in self._registered_implementations.keys() if hidden or not k.startswith("_")]
+        return [k for k in cls._registered_implementations.keys() if hidden or not k.startswith("_")]
+
+    @classmethod
+    def select_implementation(cls, active, enabled=True):
+        """
+        Return the implementation named `active`, or the pytorch implementation if this family
+        is not enabled or does not implement `active`.
+        """
+        if not enabled or active not in cls._registered_implementations:
+            active = "pytorch"
+        return cls.get_implementation(active)
 
 
 class MessagePassingKernels(KernelRegistry):
+    ops = ("envsum", "sensesum", "featsum")
+
     def __new__(cls, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True,
                  compiler=None):
         """
@@ -95,22 +120,12 @@ class MessagePassingKernels(KernelRegistry):
 
 
 class TensorMessagePassingKernels(KernelRegistry):
-    def __init__(self, impl_name: str, tensor_envsum_impl):
-        """
-        :param impl_name: name for implementation, matching its MessagePassingKernels implementation.
-        :param tensor_envsum_impl: autograd-capable tensor_envsum implementation,
-            see :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum`
-        """
-        self.tensor_envsum = tensor_envsum_impl
-        self.register(impl_name)
+    """Implementations of :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum`."""
+
+    ops = ("tensor_envsum",)
 
 
 class PolynomialKernels(KernelRegistry):
-    def __init__(self, impl_name: str, hop_invariants_impl):
-        """
-        :param impl_name: name for implementation, matching its MessagePassingKernels implementation.
-        :param hop_invariants_impl: autograd-capable hop_invariants implementation,
-            see :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`
-        """
-        self.hop_invariants = hop_invariants_impl
-        self.register(impl_name)
+    """Implementations of :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`."""
+
+    ops = ("hop_invariants",)
