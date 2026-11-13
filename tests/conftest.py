@@ -10,6 +10,7 @@ MODEL_DIR = Path(__file__).parents[2] / "collected_models"
 
 
 skip_if_no_models = pytest.mark.skipif(not MODEL_DIR.exists(), reason="test model resources not found")
+requires_cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
 
 
 ignore_relocation = pytest.mark.filterwarnings("ignore:.*HIPPYNN_DEPRECATION_WARNINGS=ignore*.")

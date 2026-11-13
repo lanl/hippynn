@@ -4,6 +4,8 @@ import torch
 from hippynn.custom_kernels.env.env_pytorch import envsum
 from hippynn.custom_kernels.registry import TensorMessagePassingKernels
 
+from conftest import requires_cuda
+
 CUDA_STATUSES = [False]
 if torch.cuda.is_available():
     CUDA_STATUSES.append(True)
@@ -46,7 +48,7 @@ def test_tensor_envsum_correct(implementation, cuda_status, sizes):
     torch.testing.assert_close(tensor_envsum(*inputs), outer_product_envsum(*inputs))
 
 
-@pytest.mark.skipif(not torch.cuda.is_available(), reason="implementations use pytorch on CPU")
+@requires_cuda
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
 def test_tensor_envsum_gradients(implementation):
     tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
@@ -54,4 +56,3 @@ def test_tensor_envsum_gradients(implementation):
     fn = lambda t, s, f: tensor_envsum(t, s, f, pair_first, pair_second)
     assert torch.autograd.gradcheck(fn, (tensors, sense, features))
     assert torch.autograd.gradgradcheck(fn, (tensors, sense, features))
-

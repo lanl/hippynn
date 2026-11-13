@@ -6,6 +6,8 @@ from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invarian
 from hippynn.custom_kernels.registry import PolynomialKernels
 from hippynn.layers.hiplayers.tensors import cmaps
 
+from conftest import requires_cuda
+
 POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
 TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton"]) - {"pytorch"})
@@ -17,8 +19,6 @@ for kname in TEST_KERNELS:
     KERNEL_PARAMETRIZATION.append(pytest.param(kname, marks=marks))
 
 LN_MAX = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
-
-requires_cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="implementations use pytorch on CPU")
 
 
 @pytest.fixture(autouse=True)
