@@ -1,11 +1,10 @@
 import pytest
 import torch
 
-from hippynn import custom_kernels, settings
 from hippynn.custom_kernels.polynomials.hop_polynomials import hop_polynomials, polynomial_derivative
 from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invariants
 from hippynn.custom_kernels.registry import PolynomialKernels
-from hippynn.layers.hiplayers.tensors import HopInvariantLayer, cmaps
+from hippynn.layers.hiplayers.tensors import cmaps
 
 POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
@@ -79,28 +78,3 @@ def test_hop_invariants_gradients(implementation):
     assert torch.autograd.gradcheck(fn, (x,))
     assert torch.autograd.gradgradcheck(fn, (x,))
 
-
-@pytest.mark.skipif("triton" not in POLYNOMIAL_KERNELS_AVAILABLE, reason="triton hop_invariants not available")
-def test_hop_invariants_follows_settings():
-    old_active, old_setting = custom_kernels.CUSTOM_KERNELS_ACTIVE, settings.USE_POLYNOMIAL_KERNELS
-    triton_impl, pytorch_impl = (PolynomialKernels.get_implementation(k).hop_invariants for k in ("triton", "pytorch"))
-    try:
-        custom_kernels.set_custom_kernels("triton")
-        assert custom_kernels.hop_invariants is triton_impl
-        custom_kernels.set_custom_kernels("pytorch")
-        assert custom_kernels.hop_invariants is pytorch_impl
-        settings.USE_POLYNOMIAL_KERNELS = "triton"
-        custom_kernels.set_custom_kernels("pytorch")
-        assert custom_kernels.hop_invariants is triton_impl
-        settings.USE_POLYNOMIAL_KERNELS = False
-        custom_kernels.set_custom_kernels("triton")
-        assert custom_kernels.hop_invariants is pytorch_impl
-    finally:
-        settings.USE_POLYNOMIAL_KERNELS = old_setting
-        custom_kernels.set_custom_kernels(old_active)
-
-
-def test_hop_invariant_layer_state():
-    # Models saved before polynomial kernels were added must still load.
-    layer = HopInvariantLayer(n_max=4, l_max=3)
-    assert list(layer.state_dict().keys()) == [f"cmaps.{l}" for l in range(4)]

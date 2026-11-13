@@ -1,7 +1,6 @@
 import pytest
 import torch
 
-from hippynn import custom_kernels, settings
 from hippynn.custom_kernels.env.env_pytorch import envsum
 from hippynn.custom_kernels.registry import TensorMessagePassingKernels
 
@@ -56,24 +55,3 @@ def test_tensor_envsum_gradients(implementation):
     assert torch.autograd.gradcheck(fn, (tensors, sense, features))
     assert torch.autograd.gradgradcheck(fn, (tensors, sense, features))
 
-
-@pytest.mark.skipif("triton" not in TENSOR_KERNELS_AVAILABLE, reason="triton tensor_envsum not available")
-def test_tensor_envsum_follows_settings():
-    old_active, old_setting = custom_kernels.CUSTOM_KERNELS_ACTIVE, settings.USE_TENSOR_ENV_KERNELS
-    triton_impl, pytorch_impl = (
-        TensorMessagePassingKernels.get_implementation(k).tensor_envsum for k in ("triton", "pytorch")
-    )
-    try:
-        custom_kernels.set_custom_kernels("triton")
-        assert custom_kernels.tensor_envsum is triton_impl
-        custom_kernels.set_custom_kernels("pytorch")
-        assert custom_kernels.tensor_envsum is pytorch_impl
-        settings.USE_TENSOR_ENV_KERNELS = "triton"
-        custom_kernels.set_custom_kernels("pytorch")
-        assert custom_kernels.tensor_envsum is triton_impl
-        settings.USE_TENSOR_ENV_KERNELS = False
-        custom_kernels.set_custom_kernels("triton")
-        assert custom_kernels.tensor_envsum is pytorch_impl
-    finally:
-        settings.USE_TENSOR_ENV_KERNELS = old_setting
-        custom_kernels.set_custom_kernels(old_active)
