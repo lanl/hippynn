@@ -21,9 +21,9 @@ for kname in TEST_KERNELS:
 LN_MAX = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
 
 
-@pytest.fixture(autouse=True)
-def evaluate_all_polynomials(monkeypatch):
-    # Test polynomial evaluation even where the triton implementation defers to pytorch.
+@pytest.fixture
+def triton_at_all_l_max(monkeypatch):
+    """The triton implementation uses pytorch for l_max <= PYTORCH_L_MAX, where it is faster; test the kernel there too."""
     if "triton" in POLYNOMIAL_KERNELS_AVAILABLE:
         from hippynn.custom_kernels.polynomials import polynomials_triton
 
@@ -48,6 +48,7 @@ def get_bases(features):
 
 @pytest.mark.parametrize("l_max,n_max", LN_MAX)
 def test_hop_polynomials(l_max, n_max):
+    # Unlike the tests of the implementations, this runs without CUDA, and checks the derivatives at every l_max and n_max.
     x = make_features(l_max, cuda_status=False)
     expected = calc_invariants(l_max, n_max, x, get_bases(x))
     polynomials = hop_polynomials(l_max, n_max, cmaps)
@@ -62,7 +63,7 @@ def test_hop_polynomials(l_max, n_max):
 @requires_cuda
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
 @pytest.mark.parametrize("l_max,n_max", LN_MAX)
-def test_hop_invariants_correct(implementation, l_max, n_max):
+def test_hop_invariants_correct(implementation, l_max, n_max, triton_at_all_l_max):
     hop_invariants = PolynomialKernels.get_implementation(implementation).hop_invariants
     x = make_features(l_max, cuda_status=True)
     C = get_bases(x)
@@ -77,4 +78,3 @@ def test_hop_invariants_gradients(implementation):
     fn = lambda x: hop_invariants(3, 4, x, get_bases(x))
     assert torch.autograd.gradcheck(fn, (x,))
     assert torch.autograd.gradgradcheck(fn, (x,))
-
