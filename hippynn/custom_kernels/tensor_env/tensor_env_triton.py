@@ -1,13 +1,14 @@
 """
 triton implementation of tensor_envsum, which fuses the outer product of pair tensors and sensitivities into envsum.
 
-The kernel evaluates products of four operands: env (E), pair tensors (T), sensitivities (s), and features (z).
+The kernel evaluates products of four operands: env E[i,t,nu,b], pair tensors T[ij,t], sensitivities s[ij,nu],
+and features z[j,b], where ij is a pair of atoms i and j, t indexes tensor components, nu sensitivities, and b features.
 Output k is the product of all operands except operand k, contracted down to the shape of operand k:
 
-- 0: Tsz, shape (n_atoms, n_tensor, n_nu, n_feat), summed over pairs. This is tensor_envsum.
-- 1: Esz, shape (n_pairs, n_tensor)
-- 2: ETz, shape (n_pairs, n_nu)
-- 3: ETs, shape (n_atoms, n_feat), summed over pairs.
+- 0: Tsz[i,t,nu,b] = sum_j T[ij,t] s[ij,nu] z[j,b]. This is tensor_envsum.
+- 1: Esz[ij,t] = sum_{nu,b} E[i,t,nu,b] s[ij,nu] z[j,b]
+- 2: ETz[ij,nu] = sum_{t,b} E[i,t,nu,b] T[ij,t] z[j,b]
+- 3: ETs[j,b] = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] s[ij,nu]
 
 Because of this structure the gradient of every output is again a set of outputs of the same kernel,
 so the operation is differentiable to any order.
@@ -218,8 +219,21 @@ class TensorProducts(torch.autograd.Function):
         *operands, pair_second, atom_ids, atom_starts = ctx.saved_tensors
         needs_grad = ctx.needs_input_grad[:4]
 
-        # Output k does not depend on operand k; its gradient with respect to the other operands
-        # are the other outputs, evaluated with operand k replaced by the gradient of output k.
+        # Each output is linear in each operand, so for the gradient g of output k, the gradient of operand m != k
+        # is output m evaluated with operand k replaced by g. Gradients of an operand are summed over k:
+        #   k=0, g = d/dTsz[i,t,nu,b]: dT[ij,t]     = sum_{nu,b}   g[i,t,nu,b] s[ij,nu] z[j,b]     (Esz with E = g)
+        #                              ds[ij,nu]    = sum_{t,b}    g[i,t,nu,b] T[ij,t] z[j,b]      (ETz with E = g)
+        #                              dz[j,b]      = sum_{i,t,nu} g[i,t,nu,b] T[ij,t] s[ij,nu]    (ETs with E = g)
+        #   k=1, g = d/dEsz[ij,t]:     dE[i,t,nu,b] = sum_j        g[ij,t] s[ij,nu] z[j,b]         (Tsz with T = g)
+        #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] g[ij,t] z[j,b]      (ETz with T = g)
+        #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] g[ij,t] s[ij,nu]    (ETs with T = g)
+        #   k=2, g = d/dETz[ij,nu]:    dE[i,t,nu,b] = sum_j        T[ij,t] g[ij,nu] z[j,b]         (Tsz with s = g)
+        #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] g[ij,nu] z[j,b]     (Esz with s = g)
+        #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] g[ij,nu]    (ETs with s = g)
+        #   k=3, g = d/dETs[j,b]:      dE[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] g[j,b]         (Tsz with z = g)
+        #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] g[j,b]     (Esz with z = g)
+        #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] g[j,b]      (ETz with z = g)
+        # Only operands which need gradients are computed; for tensor_envsum, E is None and so only k=0 is used.
         grads = [None] * 4
         for k, (computed, grad) in enumerate(zip(ctx.compute, grad_outputs)):
             compute = tuple(m != k and needs_grad[m] for m in range(4))
