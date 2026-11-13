@@ -233,7 +233,8 @@ class TensorProducts(torch.autograd.Function):
         #   k=3, g = d/dETs[j,b]:      dE[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] g[j,b]         (Tsz with z = g)
         #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] g[j,b]     (Esz with z = g)
         #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] g[j,b]      (ETz with z = g)
-        # Only operands which need gradients are computed; for tensor_envsum, E is None and so only k=0 is used.
+        # There is one call per output computed in the forward pass, and each call computes every needed operand gradient.
+        # So the backward of tensor_envsum (only Tsz) is one call, and its double backward (Esz, ETz, ETs) is three.
         grads = [None] * 4
         for k, (computed, grad) in enumerate(zip(ctx.compute, grad_outputs)):
             compute = tuple(m != k and needs_grad[m] for m in range(4))
