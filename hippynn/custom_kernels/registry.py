@@ -19,7 +19,7 @@ class KernelRegistry:
 
     def __init__(self, impl_name: str, *impls):
         """
-        :param impl_name: name for implementation, matching its MessagePassingKernels implementation.
+        :param impl_name: name for implementation. Under "auto", the implementation with the active name is used; see select_implementation.
         :param impls: autograd-capable implementations of each operation in ``ops``.
         """
         if len(impls) != len(self.ops):
