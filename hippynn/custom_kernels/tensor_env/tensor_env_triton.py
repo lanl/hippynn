@@ -16,7 +16,7 @@ so the operation is differentiable to any order.
 import torch
 import triton
 import triton.language as tl
-from ..autograd_wrapper import _lock_device
+from ..utils import _lock_device
 from ..registry import TensorMessagePassingKernels
 from ..utils import resort_pairs_cached
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative

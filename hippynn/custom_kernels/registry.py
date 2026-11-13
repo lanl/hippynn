@@ -1,7 +1,7 @@
 import warnings
 
 from hippynn import settings
-from hippynn.custom_kernels.autograd_wrapper import wrap_envops
+from hippynn.custom_kernels.env.autograd_wrapper import wrap_envops
 
 
 class KernelRegistry:

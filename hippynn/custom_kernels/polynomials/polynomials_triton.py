@@ -8,7 +8,7 @@ import torch
 import torch.nn.functional as F
 import triton
 import triton.language as tl
-from ..autograd_wrapper import _lock_device
+from ..utils import _lock_device
 from ..registry import PolynomialKernels
 from .hop_polynomials import hop_polynomials, polynomial_derivative
 from .polynomials_pytorch import calc_invariants as hop_invariants_alternative

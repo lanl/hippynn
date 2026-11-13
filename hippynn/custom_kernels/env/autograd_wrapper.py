@@ -1,34 +1,9 @@
 """
-Wraps non-pytorch implementations for use with pytorch autograd.
+Wraps non-pytorch implementations of envsum, sensesum and featsum for use with pytorch autograd.
 """
 import torch.autograd
 
-import threading
-from contextlib import contextmanager
-
-_DEVICE_CONTEXT_LOCK = threading.Lock()
-_DEVICE_TIMEOUT = 30  # if custom kernels have locked for 10s, throw an error
-
-
-@contextmanager
-def _lock_device(tensor):
-    """
-    This function locks the torch.cuda.device, which affects how
-    triton and cupy try to launch their kernels.
-    :param tensor:
-    :return:
-    """
-
-    acquired = _DEVICE_CONTEXT_LOCK.acquire(timeout=_DEVICE_TIMEOUT)
-
-    if not acquired:
-        raise TimeoutError(f"Custom kernel device-lock appears deadlocked. (exceeded timeout {_DEVICE_CONTEXT_LOCK})")
-    try:
-        # Developer note: device_of is safe to CPU tensors, but torch.cuda.device is not!
-        with torch.cuda.device_of(tensor):
-            yield
-    finally:
-        _DEVICE_CONTEXT_LOCK.release()
+from ..utils import _lock_device
 
 
 def wrap_envops(envsum_impl, sensesum_impl, featsum_impl):
@@ -123,5 +98,3 @@ def wrap_envops(envsum_impl, sensesum_impl, featsum_impl):
     featsum = AGFeatsum.apply
 
     return envsum, sensesum, featsum
-
-
