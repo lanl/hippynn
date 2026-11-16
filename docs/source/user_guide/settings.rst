@@ -92,6 +92,6 @@ The following settings are available:
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_POLYNOMIAL_KERNELS
      - Override USE_CUSTOM_KERNELS for the hop_invariants kernel of HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
-     - auto, true, false, pytorch, triton
+     - auto, true, false, pytorch, numba, triton
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`

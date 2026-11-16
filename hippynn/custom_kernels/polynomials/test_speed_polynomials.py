@@ -2,22 +2,16 @@
 Speed test for hop_invariants implementations, using the HIP-HOP invariants of order n_max=4 at each l_max.
 
 Times the forward pass, the backward pass (with create_graph, as for force training), and the double backward.
-Use ``--pytorch-l-max -1`` to time the triton polynomial kernel where hop_invariants would use pytorch
-(see :data:`hippynn.custom_kernels.polynomials.polynomials_triton.PYTORCH_L_MAX`).
+Use ``--pytorch-l-max -1`` to time the polynomial kernels where hop_invariants would use pytorch
+(see ``PYTORCH_L_MAX`` in each implementation).
 """
-import warnings
+import importlib
 
 import torch
 
 from ..registry import PolynomialKernels
 from ..env.test_env import TimerHolder
 from ...layers.hiplayers.tensors import cmaps
-
-try:
-    from . import polynomials_triton
-except ImportError:
-    warnings.warn("triton implementation not importable.")
-    polynomials_triton = None
 
 STAGES = ("forward", "backward", "double backward")
 
@@ -61,8 +55,9 @@ def main(args=None):
     for impl in [args.compare_against, *args.implementations]:
         PolynomialKernels.get_implementation(impl)  # Error early if implementation does not exist.
 
-    if polynomials_triton is not None and args.pytorch_l_max is not None:
-        polynomials_triton.PYTORCH_L_MAX = args.pytorch_l_max
+    if args.pytorch_l_max is not None:
+        for impl in args.implementations:
+            importlib.import_module(f"{__package__}.polynomials_{impl}").PYTORCH_L_MAX = args.pytorch_l_max
 
     device = torch.device(args.accelerator)
     dtype = getattr(torch, args.dtype)
@@ -86,7 +81,7 @@ def parse_args():
     parser.add_argument("implementations", type=str, nargs="*", default=["triton"], help="Implementation(s) to test.")
     parser.add_argument("--compare-against", type=str, default="pytorch", help="Implementation to compare speed with.")
     parser.add_argument("--l-max", type=int, nargs="+", default=[0, 1, 2, 3], help="Tensor orders to test.")
-    parser.add_argument("--pytorch-l-max", type=int, default=None, help="Override triton PYTORCH_L_MAX.")
+    parser.add_argument("--pytorch-l-max", type=int, default=None, help="Override PYTORCH_L_MAX of the implementations.")
     parser.add_argument("--n-max", type=int, default=4, help="Maximum number of tensors in each invariant.")
     parser.add_argument("--n-points", type=int, nargs="+", default=[10_000, 100_000, 1_000_000],
                         help="Number of tensor features (atoms times features) to test.")

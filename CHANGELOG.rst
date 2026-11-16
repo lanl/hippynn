@@ -75,7 +75,7 @@ New Features:
   use it.
 - Added triton kernels for HIP-NN-TS and HIP-HOP-NN: a fused tensor message passing
   kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
-  invariants (``custom_kernels.hop_invariants``).
+  invariants (``custom_kernels.hop_invariants``), which also has a numba implementation for CPU.
 - Added the ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``
   settings, which override ``USE_CUSTOM_KERNELS`` for each family of custom kernels.
 

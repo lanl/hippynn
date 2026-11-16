@@ -76,6 +76,7 @@ def populate_custom_kernel_availability():
         import numba
         from .env import env_numba
         from .env import env_atomic
+        from .polynomials import polynomials_numba
     except ImportError:
         pass
 
