@@ -11,7 +11,12 @@ import triton.language as tl
 from ..utils import _lock_device
 from ..registry import PolynomialKernels
 from .hop_polynomials import hop_polynomials, polynomial_derivative
-from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
+
+# If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
+try:
+    from .polynomials_numba import hop_invariants as hop_invariants_alternative
+except ImportError:
+    from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
 
 if not hasattr(tl, "gather"):
     msg = f"`triton` version {triton.__version__} does not provide `tl.gather`, polynomial kernels require triton>=3.3"
