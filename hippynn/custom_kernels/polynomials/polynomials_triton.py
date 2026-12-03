@@ -59,7 +59,7 @@ def evaluate_polynomials_kernel(
     dtype: tl.constexpr = tl.float32,
 ):
     # input_size and degree are the (power of 2) number of columns of input and terms.
-    # point_bucket is unused, it only separates autotuning of n_points by factors of 4.
+    # point_bucket is deliberately unused, it only separates autotuning of n_points by factors of 4.
     monomial_ids = tl.arange(0, MONOMIAL_BLOCK_SIZE)[None, :, None]
 
     # Each program evaluates all polynomials on a block of points.
@@ -82,13 +82,14 @@ def evaluate_polynomials_kernel(
             coef = tl.load(coefs_ptr + coef_ids, mask=coef_ids < n_monomials)[None, :]
 
             terms_ids = batch_start * degree + tl.arange(0, MONOMIAL_BLOCK_SIZE * degree)
-            terms_index = tl.load(terms_ptr + terms_ids, mask=terms_ids < n_monomials * degree)
+            terms_index = tl.load(terms_ptr + terms_ids, mask=terms_ids < n_monomials * degree, other=-1)
             terms_index = terms_index.reshape((1, MONOMIAL_BLOCK_SIZE * degree))
             terms_index = terms_index.broadcast_to((POINT_BLOCK_SIZE, MONOMIAL_BLOCK_SIZE * degree))
 
             # Gather the terms of each monomial, padding (-1) is replaced by 1 so it does not affect the product.
+            # The index is clamped so that the gather stays in bounds; padded terms are replaced afterwards.
             # Monomials loaded beyond the end of this polynomial are set to 0.
-            terms = tl.gather(x, terms_index, 1)
+            terms = tl.gather(x, tl.maximum(terms_index, 0), 1)
             terms = tl.where(terms_index >= 0, terms, 1)
             terms = terms.reshape((POINT_BLOCK_SIZE, MONOMIAL_BLOCK_SIZE, degree))
             terms = tl.where(block * MONOMIAL_BLOCK_SIZE + monomial_ids < size, terms, 0)
@@ -112,8 +113,9 @@ class EvaluatePolynomials(torch.autograd.Function):
         ctx.levels = levels
         ctx.level = level
 
-        if len(levels) == level:
-            levels.append(polynomial_derivative(*levels[-1]))
+        with _lock_device(x):  # levels is shared through the cache, so only one thread may append.
+            if len(levels) == level:
+                levels.append(polynomial_derivative(*levels[-1]))
         coefs, terms, sizes, n_input = levels[level]
         n_points, _ = x.shape
         (n_polynomials,) = sizes.shape
@@ -150,8 +152,7 @@ def hop_invariants(l_max, n_max, tensor_features, C):
     if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
 
-    # Polynomials depend on the bases C, which are constant, so they are cached by their storage
-    # (like resort_pairs_cached, this assumes the bases are not overwritten in place).
+    # Polynomials depend on the bases C, which are constant, so they are cached by their storage.
     device, dtype = tensor_features.device, tensor_features.dtype
     key = l_max, n_max, device, dtype, *(c.data_ptr() for c in C)
     if key not in _POLYNOMIAL_CACHE:

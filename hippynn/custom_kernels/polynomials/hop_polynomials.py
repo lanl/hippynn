@@ -17,6 +17,7 @@ import torch.nn.functional as F
 
 # Einsum contractions of tensor features of each order, in the same order as
 # hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants computes them.
+# Keep in sync with calc_invariants by hand: entry i is its I[i].
 HOP_INVARIANTS = (
     "",
     "i,i",
@@ -43,7 +44,7 @@ def invariant_polynomial(invariant, bases):
     indices = invariant.split(",")
     # Contract the bases, keeping the basis axis of each tensor, to get coefficients of all monomials.
     extra = [c for c in string.ascii_letters if c not in invariant][: len(indices)]
-    equation = ",".join(i + e for i, e in zip(indices, extra)) + "->" + "".join(extra)
+    equation = ",".join(i + e for i, e in zip(indices, extra, strict=True)) + "->" + "".join(extra)
     coef_tensor = torch.einsum(equation, *(bases[len(i)] for i in indices))
 
     # Components of order l start at l**2 in the input. Sort terms of each monomial to combine like terms.

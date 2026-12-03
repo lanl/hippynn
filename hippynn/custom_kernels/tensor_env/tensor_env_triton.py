@@ -16,9 +16,8 @@ so the operation is differentiable to any order.
 import torch
 import triton
 import triton.language as tl
-from ..utils import _lock_device
+from ..utils import _lock_device, resort_pairs_cached
 from ..registry import TensorMessagePassingKernels
-from ..utils import resort_pairs_cached
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
 
 
@@ -31,11 +30,11 @@ def config_pruner(configs, nargs, **kwargs):
 
     used = set()
     for config in configs:
-        block_sizes = tuple(min(p2, config.kwargs[k]) for p2, k in zip(p2_sizes, block_names))
+        block_sizes = tuple(min(p2, config.kwargs[k]) for p2, k in zip(p2_sizes, block_names, strict=True))
         if (block_sizes, config.num_stages, config.num_warps) in used:
             continue
         used.add((block_sizes, config.num_stages, config.num_warps))
-        yield triton.Config(dict(zip(block_names, block_sizes)), num_stages=config.num_stages, num_warps=config.num_warps)
+        yield triton.Config(dict(zip(block_names, block_sizes, strict=True)),num_stages=config.num_stages, num_warps=config.num_warps)
 
 
 def get_autotune_config():
@@ -167,6 +166,8 @@ class TensorProducts(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, env, tensors, sense, features, compute, pair_second, atom_ids, atom_starts):
+        # The kernel indexes operands as contiguous row-major arrays.
+        env, tensors, sense, features = (None if op is None else op.contiguous() for op in (env, tensors, sense, features))
         ctx.save_for_backward(env, tensors, sense, features, pair_second, atom_ids, atom_starts)
         ctx.compute = compute
         ctx.set_materialize_grads(False)
@@ -181,7 +182,7 @@ class TensorProducts(torch.autograd.Function):
 
         ref = features if env is None else env
         shapes = (n_atom, n_tensor, n_nu, n_feat), (n_pairs, n_tensor), (n_pairs, n_nu), (n_pairs, n_feat)
-        outputs = [ref.new_zeros(shape if c else (0,)) for c, shape in zip(compute, shapes)]
+        outputs = [ref.new_zeros(shape if c else (0,)) for c, shape in zip(compute, shapes, strict=True)]
 
         dtype = tl.float32
         if ref.dtype == torch.float64:
@@ -212,7 +213,7 @@ class TensorProducts(torch.autograd.Function):
 
         if compute[3]:
             outputs[3] = ref.new_zeros((n_atom, n_feat)).index_add_(0, pair_second, outputs[3])
-        return tuple(out if c else None for c, out in zip(compute, outputs))
+        return tuple(out if c else None for c, out in zip(compute, outputs, strict=True))
 
     @staticmethod
     def backward(ctx, *grad_outputs):
@@ -236,7 +237,7 @@ class TensorProducts(torch.autograd.Function):
         # There is one call per output computed in the forward pass, and each call computes every needed operand gradient.
         # So the backward of tensor_envsum (only Tsz) is one call, and its double backward (Esz, ETz, ETs) is three.
         grads = [None] * 4
-        for k, (computed, grad) in enumerate(zip(ctx.compute, grad_outputs)):
+        for k, (computed, grad) in enumerate(zip(ctx.compute, grad_outputs, strict=True)):
             compute = tuple(m != k and needs_grad[m] for m in range(4))
             if not computed or grad is None or not any(compute):
                 continue

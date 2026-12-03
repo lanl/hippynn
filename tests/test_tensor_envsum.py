@@ -24,7 +24,7 @@ for kname in TEST_KERNELS:
 def make_inputs(n_atom, n_pair, n_tensor, n_nu, n_feat, cuda_status, dtype=torch.float64):
     device = torch.device("cuda" if cuda_status else "cpu")
     gen = torch.Generator().manual_seed(0)
-    # Unique pairs, as required by the sparse implementation.
+    # Unique pairs: on CPU tensor_envsum falls back to the active envsum, which may be the sparse one, which requires them.
     pair_index = torch.randperm(n_atom * n_atom, generator=gen)[:n_pair].to(device)
     pair_first, pair_second = pair_index // n_atom, pair_index % n_atom
     tensors, sense = (torch.randn(n_pair, n, generator=gen, dtype=dtype).to(device) for n in (n_tensor, n_nu))

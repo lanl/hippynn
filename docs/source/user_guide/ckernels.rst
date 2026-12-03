@@ -185,8 +185,9 @@ Tensor message passing and polynomial invariants
 
 HIP-NN-TS and HIP-HOP-NN use two further families of kernels, which follow the active implementation:
 if the implementation set by :func:`~hippynn.custom_kernels.set_custom_kernels` provides them, they are used,
-and otherwise the pytorch versions are used, unless their settings override this. Currently only ``"triton"`` provides them; on CPU tensors
-they fall back to the pytorch versions.
+and otherwise the pytorch versions are used, unless their settings override this. Currently ``"triton"`` provides both,
+and ``"numba"`` provides :func:`~hippynn.custom_kernels.hop_invariants`. On CPU tensors the triton versions fall back to
+the numba version of :func:`~hippynn.custom_kernels.hop_invariants` if it is available, and otherwise to the pytorch versions.
 
 :func:`~hippynn.custom_kernels.tensor_envsum` is the envsum of the outer product of
 pair tensors :math:`T` (such as the unit vectors :math:`\hat{r}_p`) and sensitivities:

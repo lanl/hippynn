@@ -41,7 +41,7 @@ def check_speed(implementation, compare_against, l_max, n_max, n_points, n_repet
             time_hop_invariants(hop_invariants, l_max, n_max, x, C, timers)
         results[impl] = [t.to_dict() for t in timers]
 
-    for stage, t_comp, t_impl in zip(STAGES, results[compare_against], results[implementation]):
+    for stage, t_comp, t_impl in zip(STAGES, results[compare_against], results[implementation], strict=True):
         speedup = t_comp["median"] / t_impl["median"]
         print(f"  {stage:>15}: {compare_against} {t_comp['median']:.3e}s, "
               f"{implementation} {t_impl['median']:.3e}s, speedup {speedup:.2f}")

@@ -141,7 +141,7 @@ def resort_pairs_cached(key, others):
 
 
 _DEVICE_CONTEXT_LOCK = threading.Lock()
-_DEVICE_TIMEOUT = 30  # if custom kernels have locked for 10s, throw an error
+_DEVICE_TIMEOUT = 30  # if custom kernels have locked for 30s, throw an error
 
 
 @contextmanager
@@ -156,7 +156,7 @@ def _lock_device(tensor):
     acquired = _DEVICE_CONTEXT_LOCK.acquire(timeout=_DEVICE_TIMEOUT)
 
     if not acquired:
-        raise TimeoutError(f"Custom kernel device-lock appears deadlocked. (exceeded timeout {_DEVICE_CONTEXT_LOCK})")
+        raise TimeoutError(f"Custom kernel device-lock appears deadlocked. (exceeded timeout {_DEVICE_TIMEOUT}s)")
     try:
         # Developer note: device_of is safe to CPU tensors, but torch.cuda.device is not!
         with torch.cuda.device_of(tensor):

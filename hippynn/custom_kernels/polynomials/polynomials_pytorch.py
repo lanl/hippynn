@@ -7,10 +7,8 @@ from torch import Tensor
 from ..registry import PolynomialKernels
 
 
-# Note:!! Jitting this function with torch.jit.script does something bad:
-# the training code slows down over time. (Some kind of leak)
-# even though it is about 20% faster at first, it is very bad overall.
-# Compiling does not help.
+# Note:! Jitting this function with torch.jit.script is broken, memory leak
+# The order of the invariants I[i] must match HOP_INVARIANTS in hop_polynomials.
 def calc_invariants(l_max: int, n_max: int, tensor_features, C: List[Tensor]):
     intermediates: Dict[str, Tensor] = {}
     invariants: Dict[int, Tensor] = {}

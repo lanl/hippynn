@@ -24,7 +24,7 @@ class KernelRegistry:
         """
         if len(impls) != len(self.ops):
             raise TypeError(f"{type(self).__name__} requires implementations of {self.ops}")
-        for op, impl in zip(self.ops, impls):
+        for op, impl in zip(self.ops, impls, strict=True):
             setattr(self, op, impl)
         self.register(impl_name)
 

@@ -188,6 +188,7 @@ class HopInvariantLayer(torch.nn.Module):
         super().__init__()
         self.l_max = l_max
         self.n_max = n_max
+        # Constant bases: do not modify them, as the custom kernels cache polynomials built from them.
         self.cmaps = torch.nn.ParameterList(list(_cmaps.values()))
         for c in self.cmaps:
             c.requires_grad_(False)

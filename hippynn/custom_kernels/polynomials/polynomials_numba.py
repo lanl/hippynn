@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from ..env.tensor_wrapper import via_numpy
 from ..registry import PolynomialKernels
+from ..utils import _lock_device
 from .hop_polynomials import hop_polynomials, polynomial_derivative
 from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
 
@@ -39,6 +40,7 @@ def evaluate_polynomials_kernel(x, coefs, terms, sizes):
     return output.T.copy()
 
 
+# EvaluatePolynomials and hop_invariants duplicate polynomials_triton apart from the kernel; they could be combined.
 class EvaluatePolynomials(torch.autograd.Function):
     """
     Evaluates level `level` of a list of polynomial collections, where each level is the derivative
@@ -51,8 +53,9 @@ class EvaluatePolynomials(torch.autograd.Function):
         ctx.levels = levels
         ctx.level = level
 
-        if len(levels) == level:
-            levels.append(polynomial_derivative(*levels[-1]))
+        with _lock_device(x):  # levels is shared through the cache, so only one thread may append.
+            if len(levels) == level:
+                levels.append(polynomial_derivative(*levels[-1]))
         coefs, terms, sizes, _ = levels[level]
         return evaluate_polynomials_kernel(x, coefs, terms, sizes)
 
@@ -70,8 +73,7 @@ def hop_invariants(l_max, n_max, tensor_features, C):
     if tensor_features.device.type != "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
 
-    # Polynomials depend on the bases C, which are constant, so they are cached by their storage
-    # (like resort_pairs_cached, this assumes the bases are not overwritten in place).
+    # Polynomials depend on the bases C, which are constant, so they are cached by their storage.
     dtype = tensor_features.dtype
     key = l_max, n_max, dtype, *(c.data_ptr() for c in C)
     if key not in _POLYNOMIAL_CACHE:
