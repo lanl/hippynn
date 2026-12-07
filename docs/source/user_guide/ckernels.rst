@@ -206,6 +206,8 @@ The pytorch version is :func:`~hippynn.custom_kernels.polynomials.polynomials_py
 The triton version represents each invariant as a polynomial in the components of the tensor features,
 and evaluates all of them in one kernel. The derivative of a polynomial is again a polynomial,
 so this is also differentiable to any order. It requires ``triton>=3.3``.
+``USE_POLYNOMIAL_KERNELS="triton_parallel"`` selects a variant whose kernel evaluates each polynomial in a separate program,
+which gives more parallelism when there are few tensor features.
 The numba version evaluates the same polynomials on CPU.
 Its setting is ``USE_POLYNOMIAL_KERNELS``.
 For ``l_max<=1`` there are few invariants and the pytorch version is faster, so both use it instead

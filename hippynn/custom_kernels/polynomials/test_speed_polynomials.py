@@ -57,7 +57,8 @@ def main(args=None):
 
     if args.pytorch_l_max is not None:
         for impl in args.implementations:
-            importlib.import_module(f"{__package__}.polynomials_{impl}").PYTORCH_L_MAX = args.pytorch_l_max
+            module = PolynomialKernels.get_implementation(impl).hop_invariants.__module__
+            importlib.import_module(module).PYTORCH_L_MAX = args.pytorch_l_max
 
     device = torch.device(args.accelerator)
     dtype = getattr(torch, args.dtype)

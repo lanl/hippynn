@@ -1,13 +1,17 @@
+import sys
+
 import pytest
 import torch
 
+from hippynn.custom_kernels.polynomials.hop_polynomials import hop_polynomials
 from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invariants
 from hippynn.custom_kernels.registry import PolynomialKernels
-from hippynn.layers.hiplayers.tensors import cmaps
+from hippynn.layers.hiplayers.interactions import _invariant_counts
+from hippynn.layers.hiplayers.tensors import TensorExtractor, cmaps
 
 POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
-TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton", "numba"]) - {"pytorch"})
+TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton", "triton_parallel", "numba"]) - {"pytorch"})
 
 KERNEL_PARAMETRIZATION = []
 for kname in TEST_KERNELS:
@@ -21,14 +25,19 @@ LN_MAX = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
 @pytest.fixture
 def kernel_at_all_l_max(monkeypatch, implementation):
     """The implementations use pytorch for l_max <= PYTORCH_L_MAX, where it is faster; test the kernel there too."""
-    monkeypatch.setattr(f"hippynn.custom_kernels.polynomials.polynomials_{implementation}.PYTORCH_L_MAX", -1)
+    module = sys.modules[PolynomialKernels.get_implementation(implementation).hop_invariants.__module__]
+    monkeypatch.setattr(module, "PYTORCH_L_MAX", -1)
+
+
+def device_for(implementation):
+    # Each implementation defers to pytorch on the devices it does not support, so it is only tested on its own.
+    return torch.device("cpu" if implementation in ("numba", "pytorch") else "cuda")
 
 
 def make_features(l_max, implementation):
-    # Each implementation defers to pytorch on the devices it does not support, so it is only tested on its own.
-    device = torch.device("cpu" if implementation == "numba" else "cuda")
     gen = torch.Generator().manual_seed(0)
-    return torch.randn(3, (l_max + 1) ** 2, generator=gen, dtype=torch.float64).to(device).requires_grad_(True)
+    x = torch.randn(3, (l_max + 1) ** 2, generator=gen, dtype=torch.float64)
+    return x.to(device_for(implementation)).requires_grad_(True)
 
 
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
@@ -41,3 +50,31 @@ def test_hop_invariants(implementation, l_max, n_max, kernel_at_all_l_max):
     fn = lambda x: hop_invariants(l_max, n_max, x, C)
     assert torch.autograd.gradcheck(fn, (x,))
     assert torch.autograd.gradgradcheck(fn, (x,))
+
+
+@pytest.mark.parametrize("l_max,n_max", LN_MAX)
+def test_invariant_counts(l_max, n_max):
+    """The invariants computed match the counts the HIP-HOP interaction layer is sized by."""
+    x = torch.randn(3, (l_max + 1) ** 2)
+    C = list(cmaps.values())
+    _, _, sizes, _ = hop_polynomials(l_max, n_max, dict(enumerate(C)))
+    assert len(sizes) == calc_invariants(l_max, n_max, x, C).shape[1] == _invariant_counts[n_max, l_max]
+
+
+@pytest.mark.parametrize("implementation", [pytest.param("pytorch"), *KERNEL_PARAMETRIZATION])
+def test_hop_invariants_rotation(implementation):
+    """The invariants at l_max=3 do not change when the directions they are computed from are rotated."""
+    gen = torch.Generator().manual_seed(0)
+    rhats = torch.nn.functional.normalize(torch.randn(11, 3, generator=gen, dtype=torch.float64), dim=1)
+    rotation, _ = torch.linalg.qr(torch.randn(3, 3, generator=gen, dtype=torch.float64))
+    if torch.linalg.det(rotation) < 0:
+        rotation = -rotation  # Make it proper; in 3D this flips the sign of the determinant.
+
+    device = device_for(implementation)
+    extractor = TensorExtractor(l_max=3).to(torch.float64)
+    features = lambda r: torch.cat(extractor(r), dim=1).to(device)
+    C = [c.to(device, torch.float64) for c in cmaps.values()]
+    hop_invariants = PolynomialKernels.get_implementation(implementation).hop_invariants
+    invariants, rotated = (hop_invariants(3, 4, features(r), C) for r in (rhats, rhats @ rotation))
+    # The projections in TensorExtractor are computed in float32, so the features are only accurate to float32.
+    torch.testing.assert_close(rotated, invariants, rtol=1e-5, atol=1e-5)
