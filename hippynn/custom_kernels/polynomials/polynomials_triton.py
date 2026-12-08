@@ -190,21 +190,20 @@ class EvaluatePolynomials(torch.autograd.Function):
         with _lock_device(x):  # levels is shared through the cache, so only one thread may append.
             if len(levels) == level:
                 levels.append(_with_offsets(*polynomial_derivative(*levels[-1][:4])))
-        coefs, terms, sizes, n_input, offsets = levels[level]
-        n_points, _ = x.shape
-        (n_polynomials,) = sizes.shape
-        n_monomials, degree = terms.shape
+            coefs, terms, sizes, n_input, offsets = levels[level]
+            n_points, _ = x.shape
+            (n_polynomials,) = sizes.shape
+            n_monomials, degree = terms.shape
 
-        input_size = max(triton.next_power_of_2(n_input), 4)  # tl.gather fails to compile on smaller axes.
-        x = F.pad(x, (0, input_size - n_input)).contiguous()
-        output = x.new_empty((n_points, n_polynomials))
+            input_size = max(triton.next_power_of_2(n_input), 4)  # tl.gather fails to compile on smaller axes.
+            x = F.pad(x, (0, input_size - n_input)).contiguous()
+            output = x.new_empty((n_points, n_polynomials))
 
-        dtype = tl.float32
-        if x.dtype == torch.float64:
-            dtype = tl.float64
+            dtype = tl.float32
+            if x.dtype == torch.float64:
+                dtype = tl.float64
 
-        point_bucket = 4 ** (n_points.bit_length() // 2)
-        with _lock_device(x):
+            point_bucket = 4 ** (n_points.bit_length() // 2)
             if parallel:
                 grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]), n_polynomials)
                 evaluate_polynomials_parallel_kernel[grid](
