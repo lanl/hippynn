@@ -20,6 +20,7 @@ for kname in TEST_KERNELS:
     KERNEL_PARAMETRIZATION.append(pytest.param(kname, marks=marks))
 
 LN_MAX = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
+TOLERANCES = {torch.float32: dict(rtol=1e-4, atol=1e-4), torch.float64: {}}
 
 
 @pytest.fixture
@@ -34,19 +35,22 @@ def device_for(implementation):
     return torch.device("cpu" if implementation in ("numba", "pytorch") else "cuda")
 
 
-def make_features(l_max, implementation):
+def make_features(l_max, implementation, dtype=torch.float64):
     gen = torch.Generator().manual_seed(0)
-    x = torch.randn(3, (l_max + 1) ** 2, generator=gen, dtype=torch.float64)
+    x = torch.randn(3, (l_max + 1) ** 2, generator=gen, dtype=dtype)
     return x.to(device_for(implementation)).requires_grad_(True)
 
 
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
 @pytest.mark.parametrize("l_max,n_max", LN_MAX)
-def test_hop_invariants(implementation, l_max, n_max, kernel_at_all_l_max):
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64], ids=str)
+def test_hop_invariants(implementation, l_max, n_max, dtype, kernel_at_all_l_max):
     hop_invariants = PolynomialKernels.get_implementation(implementation).hop_invariants
-    x = make_features(l_max, implementation)
+    x = make_features(l_max, implementation, dtype)
     C = [c.to(x.device, x.dtype) for c in cmaps.values()]
-    torch.testing.assert_close(hop_invariants(l_max, n_max, x, C), calc_invariants(l_max, n_max, x, C))
+    torch.testing.assert_close(hop_invariants(l_max, n_max, x, C), calc_invariants(l_max, n_max, x, C), **TOLERANCES[dtype])
+    if dtype != torch.float64:
+        return  # gradcheck needs float64.
     fn = lambda x: hop_invariants(l_max, n_max, x, C)
     assert torch.autograd.gradcheck(fn, (x,))
     assert torch.autograd.gradgradcheck(fn, (x,))
