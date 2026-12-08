@@ -187,7 +187,8 @@ class EvaluatePolynomials(torch.autograd.Function):
         ctx.level = level
         ctx.parallel = parallel
 
-        with _lock_device(x):  # levels is shared through the cache, so only one thread may append.
+        # The lock serializes the kernel launch, and the append to levels, which is shared through the cache.
+        with _lock_device(x):
             if len(levels) == level:
                 levels.append(_with_offsets(*polynomial_derivative(*levels[-1][:4])))
             coefs, terms, sizes, n_input, offsets = levels[level]
