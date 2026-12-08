@@ -41,7 +41,7 @@ class KernelRegistry:
 
         :param impl_name:
         :return:
-        :raises CustomKernelError if implementation is not available or known.
+        :raises CustomKernelError: if implementation is not available or known.
         """
         from . import CustomKernelError
         try:
@@ -69,7 +69,7 @@ class KernelRegistry:
 
         :param active: implementation selected for all custom kernels.
         :return:
-        :raises CustomKernelError if the selected implementation is not available.
+        :raises CustomKernelError: if the selected implementation is not available.
         """
         from . import CustomKernelError, _RECOMMENDED_CUSTOM_KERNELS
 
