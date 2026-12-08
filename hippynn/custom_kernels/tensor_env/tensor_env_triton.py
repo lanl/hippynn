@@ -34,7 +34,7 @@ def config_pruner(configs, nargs, **kwargs):
         if (block_sizes, config.num_stages, config.num_warps) in used:
             continue
         used.add((block_sizes, config.num_stages, config.num_warps))
-        yield triton.Config(dict(zip(block_names, block_sizes, strict=True)),num_stages=config.num_stages, num_warps=config.num_warps)
+        yield triton.Config(dict(zip(block_names, block_sizes, strict=True)), num_stages=config.num_stages, num_warps=config.num_warps)
 
 
 def get_autotune_config():
