@@ -28,7 +28,7 @@ def calc_invariants(l_max: int, n_max: int, tensor_features, C: List[Tensor]):
     else:
         raise ValueError(f"Invalid l_max:{l_max}")
 
-    I[0] = s.squeeze()
+    I[0] = s.squeeze(-1)
     if l_max >= 1:
         if n_max >= 2:
             I[1] = (v * v).sum(dim=-1)  # no matmul required

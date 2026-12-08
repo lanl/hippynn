@@ -78,3 +78,15 @@ def test_hop_invariants_rotation(implementation):
     invariants, rotated = (hop_invariants(3, 4, features(r), C) for r in (rhats, rhats @ rotation))
     # The projections in TensorExtractor are computed in float32, so the features are only accurate to float32.
     torch.testing.assert_close(rotated, invariants, rtol=1e-5, atol=1e-5)
+
+
+@pytest.mark.parametrize("implementation", [pytest.param("pytorch"), *KERNEL_PARAMETRIZATION])
+@pytest.mark.parametrize("l_max,n_max,n_invariants", [(0, 2, 1), (1, 1, 1), (1, 2, 2)])
+def test_hop_invariants_single_point(implementation, l_max, n_max, n_invariants):
+    """One point keeps its batch dimension, including where the implementations use pytorch."""
+    x = make_features(l_max, implementation)[:1].detach()
+    C = [c.to(x.device, x.dtype) for c in cmaps.values()]
+    invariants = PolynomialKernels.get_implementation(implementation).hop_invariants(l_max, n_max, x, C)
+    expected = torch.stack([x[:, 0], (x[:, 1:4] ** 2).sum(dim=1)][:n_invariants], dim=1)
+    assert invariants.shape == (1, n_invariants)
+    torch.testing.assert_close(invariants, expected)
