@@ -23,18 +23,24 @@ from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
 
 def config_pruner(configs, nargs, **kwargs):
     """
-    Trims the unnecessary config options based on the tensor, sens. and feat. sizes
+    Trims the unnecessary config options based on the tensor, sens. and feat. sizes.
+
+    Returns a list rather than a generator: newer triton versions call ``len()`` on the pruned configs.
     """
     p2_sizes = [triton.next_power_of_2(nargs[k]) for k in ("tensor_size", "sens_size", "feat_size")]
     block_names = ("TENSOR_BLOCK_SIZE", "SENS_BLOCK_SIZE", "FEAT_BLOCK_SIZE")
 
     used = set()
+    pruned = []
     for config in configs:
         block_sizes = tuple(min(p2, config.kwargs[k]) for p2, k in zip(p2_sizes, block_names, strict=True))
         if (block_sizes, config.num_stages, config.num_warps) in used:
             continue
         used.add((block_sizes, config.num_stages, config.num_warps))
-        yield triton.Config(dict(zip(block_names, block_sizes, strict=True)), num_stages=config.num_stages, num_warps=config.num_warps)
+        pruned.append(
+            triton.Config(dict(zip(block_names, block_sizes, strict=True)), num_stages=config.num_stages, num_warps=config.num_warps)
+        )
+    return pruned
 
 
 def get_autotune_config():
