@@ -54,6 +54,7 @@ from .env import env_pytorch
 from .indexed_bilinear import indexmul_pytorch, operations
 from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
+from .schedules import interaction_sum
 
 
 class CustomKernelError(Exception):

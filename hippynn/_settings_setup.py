@@ -97,6 +97,13 @@ def kernel_handler(kernel_string):
     return kernel
 
 
+def schedule_handler(schedule):
+    schedule = schedule.lower()
+    if schedule not in ("postmix", "premix", "auto"):
+        raise ValueError("INTERACTION_SCHEDULE must be postmix, premix or auto")
+    return schedule
+
+
 def bool_or_strtobool(key: Union[bool, str]):
     if isinstance(key, bool):
         return key
@@ -147,6 +154,7 @@ DEFAULT_SETTINGS = {
     "USE_ENV_KERNELS": ("auto", kernel_handler),
     "USE_TENSOR_ENV_KERNELS": ("auto", kernel_handler),
     "USE_INDEXMUL_KERNELS": ("auto", kernel_handler),
+    "INTERACTION_SCHEDULE": ("postmix", schedule_handler),
     "USE_POLYNOMIAL_KERNELS": ("auto", kernel_handler),
 }
 

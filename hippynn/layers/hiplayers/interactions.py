@@ -53,34 +53,9 @@ class InteractLayer(torch.nn.Module):
         """
 
         # Z' = (VSZ) + (WZ) + b
-        n_atoms_real = in_features.shape[0]
         sense_vals = self.sensitivity(dist_pairs)
-        # For HIPNN equation, the interaction term is VSZ, which we evaluate as V(E) where E=(SZ)
-        # V: interaction weights
-        # S: sensitivities
-        # Z: input features
-        # E: environment features (S*Z)
-
-        # Q = (VZ) #  torch.mm
-        # E = (QS) #  custom_kernels.featsum
-
-        # E = (SZ)
-        env_features = custom_kernels.envsum(sense_vals, in_features, pair_first, pair_second)
-
-        # (VSZ)
-        env_features = torch.reshape(env_features, (n_atoms_real, self.n_dist * self.nf_in))
-        # The weight permutation can be completely eliminated by reshaping the initialization
-        weights_rs = torch.reshape(self.int_weights.permute(0, 2, 1), (self.n_dist * self.nf_in, self.nf_out))
-        # Multiply the environment of each atom by weights
-        features_out = torch.mm(env_features, weights_rs)
-
-        # WZ + B
-        features_out_selfpart = self.selfint(in_features)
-
-        # VSZ + WZ + B
-        features_out_total = features_out + features_out_selfpart
-
-        return features_out_total
+        features_out = custom_kernels.interaction_sum(sense_vals, in_features, self.int_weights, pair_first, pair_second)
+        return features_out + self.selfint(in_features)
 
 
 class InteractLayerVec(InteractLayer):
@@ -333,13 +308,9 @@ class HOPInteractionLayer(InteractLayer):
 
         # set up sensitivity for message passing
         sense_scalar = self.sensitivity(dist_pairs)
-        env_features = custom_kernels.tensor_envsum(tensor_rhats, sense_scalar, in_features, pair_first, pair_second)
-
-        # apply weights to tensor features
-        weights_rs = torch.reshape(self.int_weights.permute(0, 2, 1), (self.n_dist * self.nf_in, self.nf_out))
-        env_rs = env_features.reshape(n_atoms_real * n_tensor_comp, self.n_dist * self.nf_in)
-        tensor_features = torch.mm(env_rs, weights_rs)
-        tensor_features = tensor_features.reshape(n_atoms_real, n_tensor_comp, self.nf_out)
+        tensor_features = custom_kernels.interaction_sum(
+            sense_scalar, in_features, self.int_weights, pair_first, pair_second, tensor_rhats
+        )
 
         # move tensor features to last dimension and compute invariants
         # shape n_atom, n_feat, n_tensor
