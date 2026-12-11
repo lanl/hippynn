@@ -17,7 +17,10 @@ from .autograd_wrapper import _indexmul, _empty_output, indexmul
 from .indexmul_pytorch import indexmul as pytorch_indexmul
 
 
-@numba.njit(parallel=True, cache=True)
+# With reassociation, LLVM parallelized the K reduction in our float32 tests:
+# eight SIMD lanes accumulated partial sums, then combined them in a tree.
+# This avoids hand-written lanes, but the rounding order can vary by target.
+@numba.njit(parallel=True, fastmath={"reassoc"}, cache=True)
 def _contract(x, z, alpha, beta, starts, order, y):
     # Empty index arrays denote pair order. The pair-owned case needs no sorting.
     for row in numba.prange(y.shape[0]):
@@ -27,13 +30,20 @@ def _contract(x, z, alpha, beta, starts, order, y):
             p = order[edge] if order.size else edge
             a = alpha[p] if alpha.size else p
             b = beta[p] if beta.size else p
-            for u in range(x.shape[1]):
-                for v in range(z.shape[1]):
-                    for c in range(x.shape[2]):
-                        value = x[a, u, c, 0] * z[b, v, c, 0]
-                        for k in range(1, x.shape[3]):
-                            value += x[a, u, c, k] * z[b, v, c, k]
-                        y[row, u, v, c] += value
+            if x.shape[3] == 1 and x.shape[2] == 1:
+                # Outer product: there is no K reduction, so vectorize over the contiguous V axis.
+                for u in range(x.shape[1]):
+                    xv = x[a, u, 0, 0]
+                    for v in range(z.shape[1]):
+                        y[row, u, v, 0] += xv * z[b, v, 0, 0]
+            else:
+                for u in range(x.shape[1]):
+                    for v in range(z.shape[1]):
+                        for c in range(x.shape[2]):
+                            value = x[a, u, c, 0] * z[b, v, c, 0]
+                            for k in range(1, x.shape[3]):
+                                value += x[a, u, c, k] * z[b, v, c, k]
+                            y[row, u, v, c] += value
 
 
 @_indexmul.register_kernel("cpu")
