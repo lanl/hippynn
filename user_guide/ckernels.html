@@ -63,6 +63,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#brief-description">Brief Description</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#comparison-table">Comparison Table</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#detailed-explanation">Detailed Explanation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#tensor-message-passing-and-polynomial-invariants">Tensor message passing and polynomial invariants</a></li>
 </ul>
 </li>
 <li class="toctree-l1"><a class="reference internal" href="loss_graph.html">Model and Loss Graphs</a></li>
@@ -285,7 +286,41 @@ then we have found that sometimes the kernels may silently fail.</p>
 other in pytorch’s autograd, thereby supporting custom kernels in backwards passes and in
 double-backwards passes associated with Force training or similar features.</p>
 <p>Custom kernels can be set ahead of time using <a class="reference internal" href="settings.html"><span class="doc">Library Settings</span></a> and dynamically
-using <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a>.</p>
+using <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a>.
+<code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span></code> selects the implementation of all kernel families; each family also has its own setting
+(<code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span></code>, <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span></code>, <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span></code>) taking the same values, which overrides it.
+These default to <code class="docutils literal notranslate"><span class="pre">auto</span></code>, which inherits the implementation selected by <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span></code>.
+The family settings are read when <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a> is called.</p>
+</section>
+<section id="tensor-message-passing-and-polynomial-invariants">
+<h2>Tensor message passing and polynomial invariants<a class="headerlink" href="#tensor-message-passing-and-polynomial-invariants" title="Link to this heading"></a></h2>
+<p>HIP-NN-TS and HIP-HOP-NN use two further families of kernels, which follow the active implementation:
+if the implementation set by <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a> provides them, they are used,
+and otherwise the pytorch versions are used, unless their settings override this. Currently <code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code> provides both,
+and <code class="docutils literal notranslate"><span class="pre">&quot;numba&quot;</span></code> provides <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a>. On CPU tensors the triton versions fall back to
+the numba version of <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a> if it is available, and otherwise to the pytorch versions.</p>
+<p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum" title="hippynn.custom_kernels.tensor_envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">tensor_envsum()</span></code></a> is the envsum of the outer product of
+pair tensors <span class="math notranslate nohighlight">\(T\)</span> (such as the unit vectors <span class="math notranslate nohighlight">\(\hat{r}_p\)</span>) and sensitivities:</p>
+<div class="math notranslate nohighlight">
+\[e^{t,\nu}_{i,a} = \sum_p T^t_{p} s^\nu_{p} z_{p_j,a}\]</div>
+<p>The pytorch version forms the sensitivities <span class="math notranslate nohighlight">\(T^t_{p} s^\nu_{p}\)</span> and calls the active envsum.
+The triton version fuses the product into the sum, so these are never stored.
+Each of its gradients is a product of all operands but one, which the same kernel computes,
+so it is differentiable to any order. Its setting is <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span></code>.</p>
+<p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a> computes the HIP-HOP-NN invariants of the tensor features.
+The pytorch version is <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.polynomials_pytorch.html#hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants" title="hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">calc_invariants()</span></code></a>.
+The triton version represents each invariant as a polynomial in the components of the tensor features,
+and evaluates all of them in one kernel. The derivative of a polynomial is again a polynomial,
+so this is also differentiable to any order. It requires <code class="docutils literal notranslate"><span class="pre">triton&gt;=3.3</span></code>.
+<code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS=&quot;triton_parallel&quot;</span></code> selects a variant whose kernel evaluates each polynomial in a separate program,
+which gives more parallelism when there are few tensor features.
+The numba version evaluates the same polynomials on CPU.
+Its setting is <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span></code>.
+For <code class="docutils literal notranslate"><span class="pre">l_max&lt;=1</span></code> there are few invariants and the pytorch version is faster, so both use it instead
+(see <code class="docutils literal notranslate"><span class="pre">PYTORCH_L_MAX</span></code> in <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_triton</span></code>
+and <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_numba</span></code>).
+The speed of these versions can be compared with the pytorch version, using the invariants of <code class="docutils literal notranslate"><span class="pre">n_max=4</span></code> at each <code class="docutils literal notranslate"><span class="pre">l_max</span></code>,
+by running <code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">hippynn.custom_kernels.polynomials.test_speed_polynomials</span></code>.</p>
 </section>
 </section>
 

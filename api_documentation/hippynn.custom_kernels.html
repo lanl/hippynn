@@ -20,7 +20,7 @@
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="autograd_wrapper module" href="hippynn.custom_kernels.autograd_wrapper.html" />
+    <link rel="next" title="env" href="hippynn.custom_kernels.env.html" />
     <link rel="prev" title="hippynn" href="hippynn.html" /> 
 </head>
 
@@ -110,23 +110,17 @@
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.CustomKernelError"><code class="docutils literal notranslate"><span class="pre">CustomKernelError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.envsum"><code class="docutils literal notranslate"><span class="pre">envsum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.featsum"><code class="docutils literal notranslate"><span class="pre">featsum()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.hop_invariants"><code class="docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.populate_custom_kernel_availability"><code class="docutils literal notranslate"><span class="pre">populate_custom_kernel_availability()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.sensesum"><code class="docutils literal notranslate"><span class="pre">sensesum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.set_custom_kernels"><code class="docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.tensor_envsum"><code class="docutils literal notranslate"><span class="pre">tensor_envsum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_ACTIVE</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_AVAILABLE</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.autograd_wrapper.html">autograd_wrapper module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_atomic.html">env_atomic module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_cupy.html">env_cupy module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_numba.html">env_numba module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_pytorch.html">env_pytorch module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_sparse.html">env_sparse module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_triton.html">env_triton module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.fast_convert.html">fast_convert module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_wrapper.html">tensor_wrapper module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.test_env.html">test_env module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.test_speed_env.html">test_speed_env module</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.utils.html">utils module</a></li>
 </ul>
 </li>
@@ -168,7 +162,7 @@
       </li>
   </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
         <a href="hippynn.html" class="btn btn-neutral float-left" title="hippynn" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="hippynn.custom_kernels.autograd_wrapper.html" class="btn btn-neutral float-right" title="autograd_wrapper module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="hippynn.custom_kernels.env.html" class="btn btn-neutral float-right" title="env" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
   </div>
   <hr/>
 </div>
@@ -214,13 +208,19 @@ The active implementation is stored in <a class="reference internal" href="#hipp
 <dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.envsum">
 <span class="sig-name descname"><span class="pre">envsum</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hippynn.custom_kernels.envsum" title="Link to this definition"></a></dt>
-<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.env_pytorch.html#hippynn.custom_kernels.env_pytorch.envsum" title="hippynn.custom_kernels.env_pytorch.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env_pytorch.envsum()</span></code></a> for more information.</p>
+<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.env.env_pytorch.html#hippynn.custom_kernels.env.env_pytorch.envsum" title="hippynn.custom_kernels.env.env_pytorch.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env.env_pytorch.envsum()</span></code></a> for more information.</p>
 </dd></dl>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.featsum">
 <span class="sig-name descname"><span class="pre">featsum</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hippynn.custom_kernels.featsum" title="Link to this definition"></a></dt>
-<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.env_pytorch.html#hippynn.custom_kernels.env_pytorch.featsum" title="hippynn.custom_kernels.env_pytorch.featsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env_pytorch.featsum()</span></code></a> for more information.</p>
+<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.env.env_pytorch.html#hippynn.custom_kernels.env.env_pytorch.featsum" title="hippynn.custom_kernels.env.env_pytorch.featsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env.env_pytorch.featsum()</span></code></a> for more information.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.hop_invariants">
+<span class="sig-name descname"><span class="pre">hop_invariants</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">l_max</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_max</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">int</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">tensor_features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">C</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">List</span><span class="p"><span class="pre">[</span></span><span class="pre">Tensor</span><span class="p"><span class="pre">]</span></span></span></em><span class="sig-paren">)</span><a class="headerlink" href="#hippynn.custom_kernels.hop_invariants" title="Link to this definition"></a></dt>
+<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.polynomials.polynomials_pytorch.html#hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants" title="hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants()</span></code></a> for more information.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -238,7 +238,7 @@ The active implementation is stored in <a class="reference internal" href="#hipp
 <dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.sensesum">
 <span class="sig-name descname"><span class="pre">sensesum</span></span><span class="sig-paren">(</span><span class="sig-paren">)</span><a class="headerlink" href="#hippynn.custom_kernels.sensesum" title="Link to this definition"></a></dt>
-<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.env_pytorch.html#hippynn.custom_kernels.env_pytorch.sensesum" title="hippynn.custom_kernels.env_pytorch.sensesum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env_pytorch.sensesum()</span></code></a> for more information.</p>
+<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.env.env_pytorch.html#hippynn.custom_kernels.env.env_pytorch.sensesum" title="hippynn.custom_kernels.env.env_pytorch.sensesum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env.env_pytorch.sensesum()</span></code></a> for more information.</p>
 </dd></dl>
 
 <dl class="py function">
@@ -250,8 +250,15 @@ The active implementation is stored in <a class="reference internal" href="#hipp
 <li><p><a class="reference internal" href="#hippynn.custom_kernels.envsum" title="hippynn.custom_kernels.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.envsum()</span></code></a></p></li>
 <li><p><a class="reference internal" href="#hippynn.custom_kernels.sensesum" title="hippynn.custom_kernels.sensesum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.sensesum()</span></code></a></p></li>
 <li><p><a class="reference internal" href="#hippynn.custom_kernels.featsum" title="hippynn.custom_kernels.featsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.featsum()</span></code></a></p></li>
+<li><p><a class="reference internal" href="#hippynn.custom_kernels.tensor_envsum" title="hippynn.custom_kernels.tensor_envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.tensor_envsum()</span></code></a></p></li>
+<li><p><a class="reference internal" href="#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.hop_invariants()</span></code></a></p></li>
 </ul>
 </dd>
+</dl>
+<p><cite>active</cite> selects the implementation of all kernel families, unless overridden by the setting of a family
+(<code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span></code>, <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span></code>, <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span></code>), which take the same values.
+These default to “auto”, which uses <cite>active</cite> if the family implements it, and otherwise pytorch.</p>
+<dl class="simple">
 <dt>Special non-implementation-name values are:</dt><dd><ul class="simple">
 <li><p>True: - Use the best GPU kernel from recommended implementations, error if none are available.</p></li>
 <li><p>False: - equivalent to “pytorch”</p></li>
@@ -269,6 +276,12 @@ The active implementation is stored in <a class="reference internal" href="#hipp
 </dl>
 </dd></dl>
 
+<dl class="py function">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.tensor_envsum">
+<span class="sig-name descname"><span class="pre">tensor_envsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tensors</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sense</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/tensor_env/tensor_env_pytorch.html#tensor_envsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.tensor_envsum" title="Link to this definition"></a></dt>
+<dd><p>See <a class="reference internal" href="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html#hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum" title="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum()</span></code></a> for more information.</p>
+</dd></dl>
+
 <dl class="py data">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE">
 <span class="sig-name descname"><span class="pre">CUSTOM_KERNELS_ACTIVE</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'pytorch'</span></span><a class="headerlink" href="#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE" title="Link to this definition"></a></dt>
@@ -281,21 +294,18 @@ The active implementation is stored in <a class="reference internal" href="#hipp
 <dd><p>List of available kernel implementations based on currently installed packages..</p>
 </dd></dl>
 
+<p>Subpackages</p>
+<div class="toctree-wrapper compound">
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
+</ul>
+</div>
 <p>Submodules</p>
 <div class="toctree-wrapper compound">
 <ul>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.autograd_wrapper.html">autograd_wrapper module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env_atomic.html">env_atomic module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env_cupy.html">env_cupy module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env_numba.html">env_numba module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env_pytorch.html">env_pytorch module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env_sparse.html">env_sparse module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env_triton.html">env_triton module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.fast_convert.html">fast_convert module</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.tensor_wrapper.html">tensor_wrapper module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.test_env.html">test_env module</a></li>
-<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.test_speed_env.html">test_speed_env module</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.utils.html">utils module</a></li>
 </ul>
 </div>
@@ -306,7 +316,7 @@ The active implementation is stored in <a class="reference internal" href="#hipp
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="hippynn.html" class="btn btn-neutral float-left" title="hippynn" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="hippynn.custom_kernels.autograd_wrapper.html" class="btn btn-neutral float-right" title="autograd_wrapper module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="hippynn.custom_kernels.env.html" class="btn btn-neutral float-right" title="env" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

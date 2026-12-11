@@ -253,7 +253,10 @@
     <span class="s2">"TIMEPLOT_AUTOSCALING"</span><span class="p">:</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">bool_or_strtobool</span><span class="p">),</span>
     <span class="s2">"PYTORCH_GPU_MEM_FRAC"</span><span class="p">:</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="nb">float</span><span class="p">),</span>
     <span class="s2">"COMM_FEATURES_LAMMPS"</span><span class="p">:</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="n">bool_or_strtobool</span><span class="p">),</span>
-    <span class="s2">"DEPRECATION_WARNINGS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"simple"</span><span class="p">,</span> <span class="n">deprecation_handler</span><span class="p">)</span>
+    <span class="s2">"DEPRECATION_WARNINGS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"simple"</span><span class="p">,</span> <span class="n">deprecation_handler</span><span class="p">),</span>
+    <span class="s2">"USE_ENV_KERNELS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">kernel_handler</span><span class="p">),</span>
+    <span class="s2">"USE_TENSOR_ENV_KERNELS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">kernel_handler</span><span class="p">),</span>
+    <span class="s2">"USE_POLYNOMIAL_KERNELS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">kernel_handler</span><span class="p">),</span>
 <span class="p">}</span>
 
 <span class="n">INITIAL_SETTINGS</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">handler</span><span class="p">(</span><span class="n">default</span><span class="p">)</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="p">(</span><span class="n">default</span><span class="p">,</span> <span class="n">handler</span><span class="p">)</span> <span class="ow">in</span> <span class="n">DEFAULT_SETTINGS</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>

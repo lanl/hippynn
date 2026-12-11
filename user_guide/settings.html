@@ -209,6 +209,24 @@ If possible, this is indicated in the <cite>dynamic</cite> column in the followi
 <td><p>True</p></td>
 <td><p>yes</p></td>
 </tr>
+<tr class="row-even"><td><p>USE_ENV_KERNELS</p></td>
+<td><p>Override USE_CUSTOM_KERNELS for the envsum, sensesum and featsum kernels. Auto uses the implementation of USE_CUSTOM_KERNELS. For more info see <a class="reference internal" href="ckernels.html"><span class="doc">Custom Kernels</span></a>.</p></td>
+<td><p>auto, true, false, pytorch, numba, cupy, triton</p></td>
+<td><p>auto</p></td>
+<td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>USE_TENSOR_ENV_KERNELS</p></td>
+<td><p>Override USE_CUSTOM_KERNELS for the tensor_envsum kernel of HIP-NN-TS and HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.</p></td>
+<td><p>auto, true, false, pytorch, triton</p></td>
+<td><p>auto</p></td>
+<td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p>USE_POLYNOMIAL_KERNELS</p></td>
+<td><p>Override USE_CUSTOM_KERNELS for the hop_invariants kernel of HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.</p></td>
+<td><p>auto, true, false, pytorch, numba, triton</p></td>
+<td><p>auto</p></td>
+<td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
+</tr>
 </tbody>
 </table>
 </section>

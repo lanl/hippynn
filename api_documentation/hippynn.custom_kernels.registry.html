@@ -20,8 +20,8 @@
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
-    <link rel="next" title="tensor_wrapper module" href="hippynn.custom_kernels.tensor_wrapper.html" />
-    <link rel="prev" title="fast_convert module" href="hippynn.custom_kernels.fast_convert.html" /> 
+    <link rel="next" title="utils module" href="hippynn.custom_kernels.utils.html" />
+    <link rel="prev" title="tensor_env_triton module" href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -110,30 +110,43 @@
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CustomKernelError"><code class="docutils literal notranslate"><span class="pre">CustomKernelError</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum"><code class="docutils literal notranslate"><span class="pre">envsum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.featsum"><code class="docutils literal notranslate"><span class="pre">featsum()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants"><code class="docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.populate_custom_kernel_availability"><code class="docutils literal notranslate"><span class="pre">populate_custom_kernel_availability()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.sensesum"><code class="docutils literal notranslate"><span class="pre">sensesum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels"><code class="docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum"><code class="docutils literal notranslate"><span class="pre">tensor_envsum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_ACTIVE</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_AVAILABLE</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.autograd_wrapper.html">autograd_wrapper module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_atomic.html">env_atomic module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_cupy.html">env_cupy module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_numba.html">env_numba module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_pytorch.html">env_pytorch module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_sparse.html">env_sparse module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env_triton.html">env_triton module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.fast_convert.html">fast_convert module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">registry module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry"><code class="docutils literal notranslate"><span class="pre">KernelRegistry</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry.get_available_implementations"><code class="docutils literal notranslate"><span class="pre">KernelRegistry.get_available_implementations()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry.get_implementation"><code class="docutils literal notranslate"><span class="pre">KernelRegistry.get_implementation()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry.select_implementation"><code class="docutils literal notranslate"><span class="pre">KernelRegistry.select_implementation()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry.register"><code class="docutils literal notranslate"><span class="pre">KernelRegistry.register()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry.ops"><code class="docutils literal notranslate"><span class="pre">KernelRegistry.ops</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry.setting"><code class="docutils literal notranslate"><span class="pre">KernelRegistry.setting</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.registry.MessagePassingKernels"><code class="docutils literal notranslate"><span class="pre">MessagePassingKernels</span></code></a><ul>
-<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.MessagePassingKernels.get_available_implementations"><code class="docutils literal notranslate"><span class="pre">MessagePassingKernels.get_available_implementations()</span></code></a></li>
-<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.MessagePassingKernels.get_implementation"><code class="docutils literal notranslate"><span class="pre">MessagePassingKernels.get_implementation()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.MessagePassingKernels.ops"><code class="docutils literal notranslate"><span class="pre">MessagePassingKernels.ops</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.MessagePassingKernels.setting"><code class="docutils literal notranslate"><span class="pre">MessagePassingKernels.setting</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.registry.PolynomialKernels"><code class="docutils literal notranslate"><span class="pre">PolynomialKernels</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.PolynomialKernels.ops"><code class="docutils literal notranslate"><span class="pre">PolynomialKernels.ops</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.PolynomialKernels.setting"><code class="docutils literal notranslate"><span class="pre">PolynomialKernels.setting</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.registry.TensorMessagePassingKernels"><code class="docutils literal notranslate"><span class="pre">TensorMessagePassingKernels</span></code></a><ul>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.TensorMessagePassingKernels.ops"><code class="docutils literal notranslate"><span class="pre">TensorMessagePassingKernels.ops</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.registry.TensorMessagePassingKernels.setting"><code class="docutils literal notranslate"><span class="pre">TensorMessagePassingKernels.setting</span></code></a></li>
 </ul>
 </li>
 </ul>
 </li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_wrapper.html">tensor_wrapper module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.test_env.html">test_env module</a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.test_speed_env.html">test_speed_env module</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.utils.html">utils module</a></li>
 </ul>
 </li>
@@ -175,8 +188,8 @@
             <a href="../_sources/api_documentation/hippynn.custom_kernels.registry.rst.txt" rel="nofollow"> View page source</a>
       </li>
   </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
-        <a href="hippynn.custom_kernels.fast_convert.html" class="btn btn-neutral float-left" title="fast_convert module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="hippynn.custom_kernels.tensor_wrapper.html" class="btn btn-neutral float-right" title="tensor_wrapper module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html" class="btn btn-neutral float-left" title="tensor_env_triton module" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="hippynn.custom_kernels.utils.html" class="btn btn-neutral float-right" title="utils module" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
   </div>
   <hr/>
 </div>
@@ -188,12 +201,14 @@
 <p>Full Documentation for <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.registry</span></code> module.
 <a class="reference internal" href="../api_summary/hippynn.custom_kernels.registry.html"><span class="doc">Click here for a summary page.</span></a></p>
 <dl class="py class" id="module-hippynn.custom_kernels.registry">
-<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.MessagePassingKernels">
-<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">MessagePassingKernels</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">envsum_impl</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sensesum_impl</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">featsum_impl</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wrap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compiler</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#MessagePassingKernels"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.MessagePassingKernels" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.KernelRegistry">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">KernelRegistry</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">impls</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#KernelRegistry"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.KernelRegistry" title="Link to this definition"></a></dt>
 <dd><p>Bases: <code class="xref py py-class docutils literal notranslate"><span class="pre">object</span></code></p>
+<p>Base class for a family of custom kernel operations.
+Each subclass keeps its own registry of implementations by name.</p>
 <dl class="py method">
-<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.MessagePassingKernels.get_available_implementations">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_available_implementations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">hidden</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#MessagePassingKernels.get_available_implementations"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.MessagePassingKernels.get_available_implementations" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.KernelRegistry.get_available_implementations">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_available_implementations</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">hidden</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#KernelRegistry.get_available_implementations"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.KernelRegistry.get_available_implementations" title="Link to this definition"></a></dt>
 <dd><p>Return the available implementations of the custom kernels.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -206,8 +221,8 @@
 </dd></dl>
 
 <dl class="py method">
-<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.MessagePassingKernels.get_implementation">
-<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_implementation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#MessagePassingKernels.get_implementation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.MessagePassingKernels.get_implementation" title="Link to this definition"></a></dt>
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.KernelRegistry.get_implementation">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">get_implementation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#KernelRegistry.get_implementation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.KernelRegistry.get_implementation" title="Link to this definition"></a></dt>
 <dd><dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>impl_name</strong></p>
@@ -215,9 +230,94 @@
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p></p>
 </dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CustomKernelError" title="hippynn.custom_kernels.CustomKernelError"><strong>CustomKernelError</strong></a> – if implementation is not available or known.</p>
+</dd>
 </dl>
-<p>:raises CustomKernelError if implementation is not available or known.</p>
 </dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.KernelRegistry.select_implementation">
+<span class="property"><span class="k"><span class="pre">classmethod</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">select_implementation</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">active</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#KernelRegistry.select_implementation"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.KernelRegistry.select_implementation" title="Link to this definition"></a></dt>
+<dd><p>Return the implementation selected by the setting of this family, which takes the same values as USE_CUSTOM_KERNELS.
+“auto” inherits <cite>active</cite>, using the pytorch implementation if this family does not implement it.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>active</strong> – implementation selected for all custom kernels.</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p></p>
+</dd>
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CustomKernelError" title="hippynn.custom_kernels.CustomKernelError"><strong>CustomKernelError</strong></a> – if the selected implementation is not available.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py method">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.KernelRegistry.register">
+<span class="sig-name descname"><span class="pre">register</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#KernelRegistry.register"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.KernelRegistry.register" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.KernelRegistry.ops">
+<span class="sig-name descname"><span class="pre">ops</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">()</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.KernelRegistry.ops" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.KernelRegistry.setting">
+<span class="sig-name descname"><span class="pre">setting</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">None</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.KernelRegistry.setting" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.MessagePassingKernels">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">MessagePassingKernels</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">envsum_impl</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sensesum_impl</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">featsum_impl</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">wrap</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">True</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">compiler</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#MessagePassingKernels"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.MessagePassingKernels" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry" title="hippynn.custom_kernels.registry.KernelRegistry"><code class="xref py py-class docutils literal notranslate"><span class="pre">KernelRegistry</span></code></a></p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.MessagePassingKernels.ops">
+<span class="sig-name descname"><span class="pre">ops</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('envsum',</span> <span class="pre">'sensesum',</span> <span class="pre">'featsum')</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.MessagePassingKernels.ops" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.MessagePassingKernels.setting">
+<span class="sig-name descname"><span class="pre">setting</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'USE_ENV_KERNELS'</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.MessagePassingKernels.setting" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.PolynomialKernels">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">PolynomialKernels</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">impls</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#PolynomialKernels"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.PolynomialKernels" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry" title="hippynn.custom_kernels.registry.KernelRegistry"><code class="xref py py-class docutils literal notranslate"><span class="pre">KernelRegistry</span></code></a></p>
+<p>Implementations of <a class="reference internal" href="hippynn.custom_kernels.polynomials.polynomials_pytorch.html#hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants" title="hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants()</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.PolynomialKernels.ops">
+<span class="sig-name descname"><span class="pre">ops</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('hop_invariants',)</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.PolynomialKernels.ops" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.PolynomialKernels.setting">
+<span class="sig-name descname"><span class="pre">setting</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'USE_POLYNOMIAL_KERNELS'</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.PolynomialKernels.setting" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.TensorMessagePassingKernels">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">TensorMessagePassingKernels</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">impl_name</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><span class="pre">str</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">*</span></span><span class="n"><span class="pre">impls</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/registry.html#TensorMessagePassingKernels"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.registry.TensorMessagePassingKernels" title="Link to this definition"></a></dt>
+<dd><p>Bases: <a class="reference internal" href="#hippynn.custom_kernels.registry.KernelRegistry" title="hippynn.custom_kernels.registry.KernelRegistry"><code class="xref py py-class docutils literal notranslate"><span class="pre">KernelRegistry</span></code></a></p>
+<p>Implementations of <a class="reference internal" href="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html#hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum" title="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum()</span></code></a>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.TensorMessagePassingKernels.ops">
+<span class="sig-name descname"><span class="pre">ops</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('tensor_envsum',)</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.TensorMessagePassingKernels.ops" title="Link to this definition"></a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.registry.TensorMessagePassingKernels.setting">
+<span class="sig-name descname"><span class="pre">setting</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">'USE_TENSOR_ENV_KERNELS'</span></span><a class="headerlink" href="#hippynn.custom_kernels.registry.TensorMessagePassingKernels.setting" title="Link to this definition"></a></dt>
+<dd></dd></dl>
 
 </dd></dl>
 
@@ -227,8 +327,8 @@
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="hippynn.custom_kernels.fast_convert.html" class="btn btn-neutral float-left" title="fast_convert module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
-        <a href="hippynn.custom_kernels.tensor_wrapper.html" class="btn btn-neutral float-right" title="tensor_wrapper module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+        <a href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html" class="btn btn-neutral float-left" title="tensor_env_triton module" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="hippynn.custom_kernels.utils.html" class="btn btn-neutral float-right" title="utils module" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

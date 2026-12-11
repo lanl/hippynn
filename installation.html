@@ -50,9 +50,9 @@
 <li class="toctree-l2"><a class="reference internal" href="#requirements">Requirements</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#installation-instructions">Installation Instructions</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#install-hippynn-using-pip">Install hippynn using pip</a></li>
-<li class="toctree-l3"><a class="reference internal" href="#install-hippynn-usnig-conda">Install hippynn usnig conda</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#install-hippynn-using-conda">Install hippynn using conda</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#installing-hippynn-from-source">Installing hippynn from source</a><ul>
-<li class="toctree-l4"><a class="reference internal" href="#install-optional-dependencies-using-conda">Install Optional Dependencies using conda</a></li>
+<li class="toctree-l4"><a class="reference internal" href="#install-dependencies-using-conda">Install Dependencies using conda</a></li>
 <li class="toctree-l4"><a class="reference internal" href="#install-optional-dependencies-using-pip">Install Optional Dependencies using pip</a></li>
 </ul>
 </li>
@@ -134,8 +134,8 @@
 <h2>Requirements<a class="headerlink" href="#requirements" title="Link to this heading"></a></h2>
 <dl class="simple">
 <dt>Requirements:</dt><dd><ul class="simple">
-<li><p><a class="reference external" href="http://www.python.org">Python</a> &gt;= 3.9</p></li>
-<li><p><a class="reference external" href="http://www.pytorch.org">pytorch</a> &gt;= 2.0</p></li>
+<li><p><a class="reference external" href="http://www.python.org">Python</a> &gt;= 3.14</p></li>
+<li><p><a class="reference external" href="http://www.pytorch.org">pytorch</a> &gt;= 2.15</p></li>
 <li><p><a class="reference external" href="https://numpy.org/">numpy</a></p></li>
 </ul>
 </dd>
@@ -151,9 +151,11 @@
 <li><p><a class="reference external" href="https://cupy.dev/">cupy</a> (alternative for accelerating GPU performance)</p></li>
 <li><p><a class="reference external" href="https://tqdm.github.io/">tqdm</a> (for progress bars)</p></li>
 <li><p><a class="reference external" href="https://github.com/xflr6/graphviz">graphviz</a> (for visualizing model graphs)</p></li>
-<li><p><a class="reference external" href="https://www.h5py.org/">h5py</a> (for loading ani-h5 datasets)</p></li>
 <li><p><a class="reference external" href="https://github.com/Lightning-AI/pytorch-lightning">pytorch-lightning</a> (for distributed training)</p></li>
 <li><p><a class="reference external" href="https://github.com/dgasmith/opt_einsum">opt_einsum</a> (backend for accelerating some pytorch operations)</p></li>
+<li><p><a class="reference external" href="https://scipy.org/">scipy</a> (for KD-tree pair finders and molecular dynamics analysis)</p></li>
+<li><p><a class="reference external" href="https://www.mdanalysis.org/">MDAnalysis</a> (for reading molecular dynamics trajectories)</p></li>
+<li><p><a class="reference external" href="https://catt.rs/">cattrs</a> and <a class="reference external" href="https://pyyaml.org/">pyyaml</a> (for graph serialization)</p></li>
 </ul>
 </dd>
 <dt>Interfacing codes:</dt><dd><ul class="simple">
@@ -183,8 +185,8 @@ the example and test suites.</p>
 </pre></div>
 </div>
 </section>
-<section id="install-hippynn-usnig-conda">
-<h3>Install hippynn usnig conda<a class="headerlink" href="#install-hippynn-usnig-conda" title="Link to this heading"></a></h3>
+<section id="install-hippynn-using-conda">
+<h3>Install hippynn using conda<a class="headerlink" href="#install-hippynn-using-conda" title="Link to this heading"></a></h3>
 <p>Install using conda:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ conda install -c conda-forge hippynn
 </pre></div>
@@ -206,16 +208,21 @@ the current directory, which will allow you to tinker with hippynn if you so cho
 <p>If numpy and pytorch are not currently installed, this command will install them using <cite>pip</cite>.</p>
 <p>Once hippynn is installed, you can proceed to add optional packages as needed for
 various extended functionality.</p>
-<section id="install-optional-dependencies-using-conda">
-<h4>Install Optional Dependencies using conda<a class="headerlink" href="#install-optional-dependencies-using-conda" title="Link to this heading"></a></h4>
-<p>Install dependencies from conda using recommended channels:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ conda install -c pytorch -c conda-forge --file conda_requirements.txt
+<section id="install-dependencies-using-conda">
+<h4>Install Dependencies using conda<a class="headerlink" href="#install-dependencies-using-conda" title="Link to this heading"></a></h4>
+<p>To get all dependencies from conda instead, create a conda environment from <code class="docutils literal notranslate"><span class="pre">environment.yml</span></code>
+before installing hippynn. It uses the conda-forge channel and conda’s package names,
+some of which differ from pip’s (<code class="docutils literal notranslate"><span class="pre">pytorch</span></code> for <code class="docutils literal notranslate"><span class="pre">torch</span></code>, <code class="docutils literal notranslate"><span class="pre">python-graphviz</span></code> for <code class="docutils literal notranslate"><span class="pre">graphviz</span></code>):</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>$ conda env create -f environment.yml
+$ conda activate hippynn
+$ pip install -e .
 </pre></div>
 </div>
+<p>Use <code class="docutils literal notranslate"><span class="pre">conda</span> <span class="pre">env</span> <span class="pre">create</span> <span class="pre">-n</span> <span class="pre">&lt;name&gt;</span> <span class="pre">-f</span> <span class="pre">environment.yml</span></code> for a different environment name.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>If you wish to do a cpu-only install, you may need to comment
-out <code class="docutils literal notranslate"><span class="pre">cupy</span></code> from the conda_requirements.txt file.</p>
+<p><code class="docutils literal notranslate"><span class="pre">cupy</span></code> and <code class="docutils literal notranslate"><span class="pre">triton</span></code> need a CUDA GPU. For a cpu-only install, such as on a mac,
+remove them from <code class="docutils literal notranslate"><span class="pre">environment.yml</span></code>.</p>
 </div>
 </section>
 <section id="install-optional-dependencies-using-pip">
@@ -239,17 +246,13 @@ out <code class="docutils literal notranslate"><span class="pre">cupy</span></co
 <p>When using conda, sometimes both pytorch and cupy try to install cuda toolkit components,
 but using different and conflicting mechanisms. If you encounter difficulties with using
 a GPU after installing cupy, we recommend trying uninstalling it from conda and installing
-it from pypi. <a class="reference external" href="cupy_install">Link to cupy installation instructions</a></p>
+it from pypi. <a class="reference external" href="https://docs.cupy.dev/en/stable/install.html#installing-cupy-from-pypi">Link to cupy installation instructions</a></p>
 </section>
 <section id="misc-notes">
 <h3>Misc. Notes<a class="headerlink" href="#misc-notes" title="Link to this heading"></a></h3>
 <ul class="simple">
-<li><p>You can also install dependencies with pip from requirements.txt .</p></li>
-<li><p>Likewise with conda from conda_requirements.txt .</p></li>
-<li><p>If you don’t want pip to install them, conda install from file before installing <code class="docutils literal notranslate"><span class="pre">hippynn</span></code>.
-You may want to use -c pytorch for the pytorch channel.
-For ase and cupy, you probably want to use -c conda-forge.</p></li>
-<li><p>Optional dependencies are in optional_dependencies.txt</p></li>
+<li><p>The dependencies and the groups of optional dependencies (<code class="docutils literal notranslate"><span class="pre">full</span></code>, <code class="docutils literal notranslate"><span class="pre">tests</span></code>, <code class="docutils literal notranslate"><span class="pre">docs</span></code>)
+are listed in <code class="docutils literal notranslate"><span class="pre">pyproject.toml</span></code>.</p></li>
 </ul>
 </section>
 </section>

@@ -1106,8 +1106,15 @@ it may cause loading of the structure file to fail.</p>
 <li><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum" title="hippynn.custom_kernels.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.envsum()</span></code></a></p></li>
 <li><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.sensesum" title="hippynn.custom_kernels.sensesum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.sensesum()</span></code></a></p></li>
 <li><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.featsum" title="hippynn.custom_kernels.featsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.featsum()</span></code></a></p></li>
+<li><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum" title="hippynn.custom_kernels.tensor_envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.tensor_envsum()</span></code></a></p></li>
+<li><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.hop_invariants()</span></code></a></p></li>
 </ul>
 </dd>
+</dl>
+<p><cite>active</cite> selects the implementation of all kernel families, unless overridden by the setting of a family
+(<code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span></code>, <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span></code>, <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span></code>), which take the same values.
+These default to “auto”, which uses <cite>active</cite> if the family implements it, and otherwise pytorch.</p>
+<dl class="simple">
 <dt>Special non-implementation-name values are:</dt><dd><ul class="simple">
 <li><p>True: - Use the best GPU kernel from recommended implementations, error if none are available.</p></li>
 <li><p>False: - equivalent to “pytorch”</p></li>

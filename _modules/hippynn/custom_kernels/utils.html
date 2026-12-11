@@ -116,6 +116,7 @@
 <span class="sd">"""</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">collections</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span>
@@ -258,6 +259,31 @@
     <span class="n">CACHE_LOCK_MISSES</span> <span class="o">+=</span> <span class="mi">1</span>
     <span class="k">return</span> <span class="n">resort_pairs</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">others</span><span class="p">)</span></div>
 
+
+
+<span class="n">_DEVICE_CONTEXT_LOCK</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
+<span class="n">_DEVICE_TIMEOUT</span> <span class="o">=</span> <span class="mi">30</span>  <span class="c1"># if custom kernels have locked for 30s, throw an error</span>
+
+
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_lock_device</span><span class="p">(</span><span class="n">tensor</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    This function locks the torch.cuda.device, which affects how</span>
+<span class="sd">    triton and cupy try to launch their kernels.</span>
+<span class="sd">    :param tensor:</span>
+<span class="sd">    :return:</span>
+<span class="sd">    """</span>
+
+    <span class="n">acquired</span> <span class="o">=</span> <span class="n">_DEVICE_CONTEXT_LOCK</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="n">timeout</span><span class="o">=</span><span class="n">_DEVICE_TIMEOUT</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">acquired</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">TimeoutError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Custom kernel device-lock appears deadlocked. (exceeded timeout </span><span class="si">{</span><span class="n">_DEVICE_TIMEOUT</span><span class="si">}</span><span class="s2">s)"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="c1"># Developer note: device_of is safe to CPU tensors, but torch.cuda.device is not!</span>
+        <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">device_of</span><span class="p">(</span><span class="n">tensor</span><span class="p">):</span>
+            <span class="k">yield</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="n">_DEVICE_CONTEXT_LOCK</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>
 </pre></div>
 
            </div>

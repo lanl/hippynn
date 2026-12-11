@@ -1,0 +1,255 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hippynn.custom_kernels.polynomials.hop_polynomials &mdash; hippynn 0+unknown documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/custom.css?v=e3456cac" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c9d3d048"></script>
+      <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            hippynn
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../what_is_hippynn.html">What is hippynn?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../installation.html">How to install hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../bibliography.html">Research articles using hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../license.html">License</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/features.html">hippynn Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/concepts.html">hippynn Concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/databases.html">Databases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/units.html">Units in hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/performance.html">Performance Tips</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/ckernels.html">Custom Kernels</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/loss_graph.html">Model and Loss Graphs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/settings.html">Library Settings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/custom_nodes.html">Creating Custom Node Types</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/minimal_workflow.html">Minimal Workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/controller.html">Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/predictor.html">Predictor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ensembles.html">Ensembling Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/periodic.html">Periodic Boundary Conditions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/forces.html">Force Training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/restarting.html">Restarting training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ase_calculator.html">ASE Calculators</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/mliap_unified.html">LAMMPS interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/excited_states.html">Non-Adiabiatic Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/cheq.html">Charge Equilibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/weighted_loss.html">Weighted/Masked Loss Functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/lightning.html">Pytorch Lightning module</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/hyperopt.html">Hyperparameter optimization with Ax and Ray</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_documentation/hippynn.html">Full API Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_summary/hippynn.html">API Summary Pages</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">hippynn</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Module code</a></li>
+          <li class="breadcrumb-item"><a href="../../custom_kernels.html">hippynn.custom_kernels</a></li>
+      <li class="breadcrumb-item active">hippynn.custom_kernels.polynomials.hop_polynomials</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for hippynn.custom_kernels.polynomials.hop_polynomials</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""</span>
+<span class="sd">Representation of the HIP-HOP invariants as polynomials in the components of the tensor features.</span>
+
+<span class="sd">A collection of polynomials is stored as its monomials, using:</span>
+
+<span class="sd">- coefs, shape (n_monomials,): the coefficient of each monomial.</span>
+<span class="sd">- terms, shape (n_monomials, degree): the input components multiplied in each monomial, padded with -1.</span>
+<span class="sd">- sizes, shape (n_polynomials,): the number of monomials in each polynomial, whose monomials are contiguous.</span>
+<span class="sd">- n_input: the number of input components.</span>
+
+<span class="sd">The gradient of a collection of polynomials p(x), contracted with the gradient g of the output,</span>
+<span class="sd">is again a collection of polynomials in the input (x, g), so polynomials can be differentiated to any order.</span>
+<span class="sd">"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">string</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
+
+<span class="c1"># Einsum contractions of tensor features of each order, in the same order as</span>
+<span class="c1"># hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants computes them.</span>
+<span class="c1"># Keep in sync with calc_invariants by hand: entry i is its I[i].</span>
+<span class="n">HOP_INVARIANTS</span> <span class="o">=</span> <span class="p">(</span>
+    <span class="s2">""</span><span class="p">,</span>
+    <span class="s2">"i,i"</span><span class="p">,</span>
+    <span class="s2">"ij,ij"</span><span class="p">,</span>
+    <span class="s2">"ij,ik,jk"</span><span class="p">,</span>
+    <span class="s2">"ijk,ijk"</span><span class="p">,</span>
+    <span class="s2">"ijk,ijl,abk,abl"</span><span class="p">,</span>
+    <span class="s2">"i,ij,j"</span><span class="p">,</span>
+    <span class="s2">"i,ij,jk,k"</span><span class="p">,</span>
+    <span class="s2">"i,j,k,ijk"</span><span class="p">,</span>
+    <span class="s2">"i,ijk,jkl,l"</span><span class="p">,</span>
+    <span class="s2">"ij,jkl,ikl"</span><span class="p">,</span>
+    <span class="s2">"ij,jk,ilm,klm"</span><span class="p">,</span>
+    <span class="s2">"ij,ijk,kab,ab"</span><span class="p">,</span>
+<span class="p">)</span>
+
+
+<div class="viewcode-block" id="invariant_polynomial">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.invariant_polynomial">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">invariant_polynomial</span><span class="p">(</span><span class="n">invariant</span><span class="p">,</span> <span class="n">bases</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    :param invariant: einsum contraction of tensors, where the order of each tensor is its number of indices.</span>
+<span class="sd">    :param bases: dict mapping each order l to the cartesian basis of shape (3,)*l + (2l+1,)</span>
+<span class="sd">    :return: coefs, terms of the invariant as a polynomial in the irreducible components of all orders.</span>
+<span class="sd">    """</span>
+    <span class="n">indices</span> <span class="o">=</span> <span class="n">invariant</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
+    <span class="c1"># Contract the bases, keeping the basis axis of each tensor, to get coefficients of all monomials.</span>
+    <span class="n">extra</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">string</span><span class="o">.</span><span class="n">ascii_letters</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">invariant</span><span class="p">][:</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)]</span>
+    <span class="n">equation</span> <span class="o">=</span> <span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="n">e</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">e</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">indices</span><span class="p">,</span> <span class="n">extra</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"-&gt;"</span> <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span>
+    <span class="n">coef_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="n">equation</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="n">bases</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">i</span><span class="p">)]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">))</span>
+
+    <span class="c1"># Components of order l start at l**2 in the input. Sort terms of each monomial to combine like terms.</span>
+    <span class="n">nonzero</span> <span class="o">=</span> <span class="n">coef_tensor</span><span class="o">.</span><span class="n">nonzero</span><span class="p">()</span>
+    <span class="n">offsets</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">])</span>
+    <span class="n">terms</span><span class="p">,</span> <span class="n">inverse</span> <span class="o">=</span> <span class="p">(</span><span class="n">nonzero</span> <span class="o">+</span> <span class="n">offsets</span><span class="p">)</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">coefs</span> <span class="o">=</span> <span class="n">coef_tensor</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">(</span><span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">inverse</span><span class="p">,</span> <span class="n">coef_tensor</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">nonzero</span><span class="o">.</span><span class="n">T</span><span class="p">)])</span>
+    <span class="n">keep</span> <span class="o">=</span> <span class="n">coefs</span> <span class="o">!=</span> <span class="mi">0</span>
+    <span class="k">return</span> <span class="n">coefs</span><span class="p">[</span><span class="n">keep</span><span class="p">],</span> <span class="n">terms</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span></div>
+
+
+
+<div class="viewcode-block" id="hop_polynomials">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.hop_polynomials">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">hop_polynomials</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    :param l_max: maximum tensor order.</span>
+<span class="sd">    :param n_max: maximum number of tensors in each invariant.</span>
+<span class="sd">    :param bases: dict mapping each order up to l_max to its cartesian basis.</span>
+<span class="sd">    :return: coefs, terms, sizes, n_input of the invariants as computed by calc_invariants.</span>
+<span class="sd">    """</span>
+    <span class="n">bases</span> <span class="o">=</span> <span class="p">{</span><span class="n">l</span><span class="p">:</span> <span class="n">b</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span> <span class="k">for</span> <span class="n">l</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">bases</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="n">bases</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">bases</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># The order 0 basis is stored with shape (1, 1).</span>
+    <span class="n">polynomials</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">invariant</span> <span class="ow">in</span> <span class="n">HOP_INVARIANTS</span><span class="p">:</span>
+        <span class="n">indices</span> <span class="o">=</span> <span class="n">invariant</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">n_max</span> <span class="ow">and</span> <span class="nb">max</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span> <span class="n">indices</span><span class="p">))</span> <span class="o">&lt;=</span> <span class="n">l_max</span><span class="p">:</span>
+            <span class="n">polynomials</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">invariant_polynomial</span><span class="p">(</span><span class="n">invariant</span><span class="p">,</span> <span class="n">bases</span><span class="p">))</span>
+
+    <span class="n">degree</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">terms</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">)</span>
+    <span class="n">coefs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">coefs</span> <span class="k">for</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">F</span><span class="o">.</span><span class="n">pad</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="n">value</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">terms</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
+    <span class="n">sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">coefs</span><span class="p">)</span> <span class="k">for</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">terms</span><span class="p">,</span> <span class="n">sizes</span><span class="p">,</span> <span class="p">(</span><span class="n">l_max</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span></div>
+
+
+
+<div class="viewcode-block" id="polynomial_derivative">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">polynomial_derivative</span><span class="p">(</span><span class="n">coefs</span><span class="p">,</span> <span class="n">terms</span><span class="p">,</span> <span class="n">sizes</span><span class="p">,</span> <span class="n">n_input</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Computes the polynomials sum_j g_j dp_j/dx_i for each input component i, with input (x, g).</span>
+
+<span class="sd">    :return: coefs, terms, sizes, n_input of the derivative polynomials, with the same degree.</span>
+<span class="sd">    """</span>
+    <span class="n">n_monomials</span><span class="p">,</span> <span class="n">degree</span> <span class="o">=</span> <span class="n">terms</span><span class="o">.</span><span class="n">shape</span>
+    <span class="n">grad_terms</span> <span class="o">=</span> <span class="n">n_input</span> <span class="o">+</span> <span class="n">torch</span><span class="o">.</span><span class="n">repeat_interleave</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">sizes</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">terms</span><span class="o">.</span><span class="n">device</span><span class="p">),</span> <span class="n">sizes</span><span class="p">)</span>
+
+    <span class="c1"># Differentiate each monomial with respect to the term in each position, replacing it by the output gradient.</span>
+    <span class="n">replace</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">degree</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bool</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">terms</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+    <span class="n">d_terms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">replace</span><span class="p">,</span> <span class="n">grad_terms</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">terms</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:])</span>
+    <span class="n">d_coefs</span> <span class="o">=</span> <span class="n">coefs</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">n_monomials</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span>
+    <span class="n">valid</span> <span class="o">=</span> <span class="n">terms</span> <span class="o">&gt;=</span> <span class="mi">0</span>
+    <span class="n">wrt</span><span class="p">,</span> <span class="n">d_terms</span><span class="p">,</span> <span class="n">d_coefs</span> <span class="o">=</span> <span class="n">terms</span><span class="p">[</span><span class="n">valid</span><span class="p">],</span> <span class="n">d_terms</span><span class="p">[</span><span class="n">valid</span><span class="p">],</span> <span class="n">d_coefs</span><span class="p">[</span><span class="n">valid</span><span class="p">]</span>
+
+    <span class="c1"># Combine like terms; sorting descending keeps the -1 padding last. Unique sorts monomials by wrt.</span>
+    <span class="n">d_terms</span> <span class="o">=</span> <span class="n">d_terms</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">descending</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">values</span>
+    <span class="n">keys</span><span class="p">,</span> <span class="n">inverse</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">wrt</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">d_terms</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">d_coefs</span> <span class="o">=</span> <span class="n">d_coefs</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">(</span><span class="n">keys</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">inverse</span><span class="p">,</span> <span class="n">d_coefs</span><span class="p">)</span>
+    <span class="n">keep</span> <span class="o">=</span> <span class="n">d_coefs</span> <span class="o">!=</span> <span class="mi">0</span>
+    <span class="n">wrt</span><span class="p">,</span> <span class="n">d_terms</span><span class="p">,</span> <span class="n">d_coefs</span> <span class="o">=</span> <span class="n">keys</span><span class="p">[</span><span class="n">keep</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">keys</span><span class="p">[</span><span class="n">keep</span><span class="p">,</span> <span class="mi">1</span><span class="p">:],</span> <span class="n">d_coefs</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span>
+
+    <span class="n">d_sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">bincount</span><span class="p">(</span><span class="n">wrt</span><span class="p">,</span> <span class="n">minlength</span><span class="o">=</span><span class="n">n_input</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">sizes</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">d_coefs</span><span class="p">,</span> <span class="n">d_terms</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">terms</span><span class="o">.</span><span class="n">dtype</span><span class="p">),</span> <span class="n">d_sizes</span><span class="p">,</span> <span class="n">n_input</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">sizes</span><span class="p">)</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2019, Los Alamos National Laboratory.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script> 
+
+</body>
+</html>

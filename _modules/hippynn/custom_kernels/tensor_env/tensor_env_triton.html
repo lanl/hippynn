@@ -1,0 +1,429 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hippynn.custom_kernels.tensor_env.tensor_env_triton &mdash; hippynn 0+unknown documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/custom.css?v=e3456cac" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c9d3d048"></script>
+      <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            hippynn
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../what_is_hippynn.html">What is hippynn?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../installation.html">How to install hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../bibliography.html">Research articles using hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../license.html">License</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/features.html">hippynn Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/concepts.html">hippynn Concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/databases.html">Databases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/units.html">Units in hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/performance.html">Performance Tips</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/ckernels.html">Custom Kernels</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/loss_graph.html">Model and Loss Graphs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/settings.html">Library Settings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/custom_nodes.html">Creating Custom Node Types</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/minimal_workflow.html">Minimal Workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/controller.html">Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/predictor.html">Predictor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ensembles.html">Ensembling Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/periodic.html">Periodic Boundary Conditions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/forces.html">Force Training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/restarting.html">Restarting training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ase_calculator.html">ASE Calculators</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/mliap_unified.html">LAMMPS interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/excited_states.html">Non-Adiabiatic Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/cheq.html">Charge Equilibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/weighted_loss.html">Weighted/Masked Loss Functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/lightning.html">Pytorch Lightning module</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/hyperopt.html">Hyperparameter optimization with Ax and Ray</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_documentation/hippynn.html">Full API Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_summary/hippynn.html">API Summary Pages</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">hippynn</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Module code</a></li>
+          <li class="breadcrumb-item"><a href="../../custom_kernels.html">hippynn.custom_kernels</a></li>
+      <li class="breadcrumb-item active">hippynn.custom_kernels.tensor_env.tensor_env_triton</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for hippynn.custom_kernels.tensor_env.tensor_env_triton</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""</span>
+<span class="sd">triton implementation of tensor_envsum, which fuses the outer product of pair tensors and sensitivities into envsum.</span>
+
+<span class="sd">The kernel evaluates products of four operands: env E[i,t,nu,b], pair tensors T[ij,t], sensitivities s[ij,nu],</span>
+<span class="sd">and features z[j,b], where ij is a pair of atoms i and j, t indexes tensor components, nu sensitivities, and b features.</span>
+<span class="sd">Output k is the product of all operands except operand k, contracted down to the shape of operand k:</span>
+
+<span class="sd">- 0: Tsz[i,t,nu,b] = sum_j T[ij,t] s[ij,nu] z[j,b]. This is tensor_envsum.</span>
+<span class="sd">- 1: Esz[ij,t] = sum_{nu,b} E[i,t,nu,b] s[ij,nu] z[j,b]</span>
+<span class="sd">- 2: ETz[ij,nu] = sum_{t,b} E[i,t,nu,b] T[ij,t] z[j,b]</span>
+<span class="sd">- 3: ETs[j,b] = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] s[ij,nu]</span>
+
+<span class="sd">Because of this structure the gradient of every output is again a set of outputs of the same kernel,</span>
+<span class="sd">so the operation is differentiable to any order.</span>
+<span class="sd">"""</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">triton</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">triton.language</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">tl</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">_lock_device</span><span class="p">,</span> <span class="n">resort_pairs_cached</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorMessagePassingKernels</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.tensor_env_pytorch</span><span class="w"> </span><span class="kn">import</span> <span class="n">tensor_envsum</span> <span class="k">as</span> <span class="n">tensor_envsum_alternative</span>
+
+
+<div class="viewcode-block" id="config_pruner">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.tensor_env.tensor_env_triton.html#hippynn.custom_kernels.tensor_env.tensor_env_triton.config_pruner">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">config_pruner</span><span class="p">(</span><span class="n">configs</span><span class="p">,</span> <span class="n">nargs</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Trims the unnecessary config options based on the tensor, sens. and feat. sizes.</span>
+
+<span class="sd">    Returns a list rather than a generator: newer triton versions call ``len()`` on the pruned configs.</span>
+<span class="sd">    """</span>
+    <span class="n">p2_sizes</span> <span class="o">=</span> <span class="p">[</span><span class="n">triton</span><span class="o">.</span><span class="n">next_power_of_2</span><span class="p">(</span><span class="n">nargs</span><span class="p">[</span><span class="n">k</span><span class="p">])</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"tensor_size"</span><span class="p">,</span> <span class="s2">"sens_size"</span><span class="p">,</span> <span class="s2">"feat_size"</span><span class="p">)]</span>
+    <span class="n">block_names</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"TENSOR_BLOCK_SIZE"</span><span class="p">,</span> <span class="s2">"SENS_BLOCK_SIZE"</span><span class="p">,</span> <span class="s2">"FEAT_BLOCK_SIZE"</span><span class="p">)</span>
+
+    <span class="n">used</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+    <span class="n">pruned</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">config</span> <span class="ow">in</span> <span class="n">configs</span><span class="p">:</span>
+        <span class="n">block_sizes</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">min</span><span class="p">(</span><span class="n">p2</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">kwargs</span><span class="p">[</span><span class="n">k</span><span class="p">])</span> <span class="k">for</span> <span class="n">p2</span><span class="p">,</span> <span class="n">k</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">p2_sizes</span><span class="p">,</span> <span class="n">block_names</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+        <span class="k">if</span> <span class="p">(</span><span class="n">block_sizes</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">num_stages</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">num_warps</span><span class="p">)</span> <span class="ow">in</span> <span class="n">used</span><span class="p">:</span>
+            <span class="k">continue</span>
+        <span class="n">used</span><span class="o">.</span><span class="n">add</span><span class="p">((</span><span class="n">block_sizes</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">num_stages</span><span class="p">,</span> <span class="n">config</span><span class="o">.</span><span class="n">num_warps</span><span class="p">))</span>
+        <span class="n">pruned</span><span class="o">.</span><span class="n">append</span><span class="p">(</span>
+            <span class="n">triton</span><span class="o">.</span><span class="n">Config</span><span class="p">(</span><span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">block_names</span><span class="p">,</span> <span class="n">block_sizes</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)),</span> <span class="n">num_stages</span><span class="o">=</span><span class="n">config</span><span class="o">.</span><span class="n">num_stages</span><span class="p">,</span> <span class="n">num_warps</span><span class="o">=</span><span class="n">config</span><span class="o">.</span><span class="n">num_warps</span><span class="p">)</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">pruned</span></div>
+
+
+
+<div class="viewcode-block" id="get_autotune_config">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.tensor_env.tensor_env_triton.html#hippynn.custom_kernels.tensor_env.tensor_env_triton.get_autotune_config">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_autotune_config</span><span class="p">():</span>
+    <span class="k">return</span> <span class="p">[</span>
+        <span class="n">triton</span><span class="o">.</span><span class="n">Config</span><span class="p">({</span><span class="s2">"TENSOR_BLOCK_SIZE"</span><span class="p">:</span> <span class="mi">16</span><span class="p">,</span> <span class="s2">"SENS_BLOCK_SIZE"</span><span class="p">:</span> <span class="n">s</span><span class="p">,</span> <span class="s2">"FEAT_BLOCK_SIZE"</span><span class="p">:</span> <span class="n">f</span><span class="p">},</span> <span class="n">num_warps</span><span class="o">=</span><span class="n">w</span><span class="p">,</span> <span class="n">num_stages</span><span class="o">=</span><span class="n">n</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">64</span><span class="p">,</span> <span class="mi">128</span><span class="p">,</span> <span class="mi">256</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">w</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">n</span> <span class="ow">in</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span>
+    <span class="p">]</span></div>
+
+
+
+<span class="nd">@triton</span><span class="o">.</span><span class="n">autotune</span><span class="p">(</span>
+    <span class="n">configs</span><span class="o">=</span><span class="n">get_autotune_config</span><span class="p">(),</span>
+    <span class="n">key</span><span class="o">=</span><span class="p">[</span><span class="s2">"tensor_size"</span><span class="p">,</span> <span class="s2">"sens_size"</span><span class="p">,</span> <span class="s2">"feat_size"</span><span class="p">,</span> <span class="s2">"compute_tsz"</span><span class="p">,</span> <span class="s2">"compute_esz"</span><span class="p">,</span> <span class="s2">"compute_etz"</span><span class="p">,</span> <span class="s2">"compute_ets"</span><span class="p">],</span>
+    <span class="n">prune_configs_by</span><span class="o">=</span><span class="p">{</span><span class="s2">"early_config_prune"</span><span class="p">:</span> <span class="n">config_pruner</span><span class="p">},</span>
+    <span class="n">reset_to_zero</span><span class="o">=</span><span class="p">[</span><span class="s2">"out_tsz_ptr"</span><span class="p">,</span> <span class="s2">"out_esz_ptr"</span><span class="p">,</span> <span class="s2">"out_etz_ptr"</span><span class="p">,</span> <span class="s2">"out_ets_ptr"</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="nd">@triton</span><span class="o">.</span><span class="n">jit</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">tensor_products_kernel</span><span class="p">(</span>
+    <span class="n">out_tsz_ptr</span><span class="p">,</span>
+    <span class="n">out_esz_ptr</span><span class="p">,</span>
+    <span class="n">out_etz_ptr</span><span class="p">,</span>
+    <span class="n">out_ets_ptr</span><span class="p">,</span>
+    <span class="n">env_ptr</span><span class="p">,</span>
+    <span class="n">tensor_ptr</span><span class="p">,</span>
+    <span class="n">sens_ptr</span><span class="p">,</span>
+    <span class="n">feat_ptr</span><span class="p">,</span>
+    <span class="n">psecond_ptr</span><span class="p">,</span>
+    <span class="n">atom_ids_ptr</span><span class="p">,</span>
+    <span class="n">atom_starts_ptr</span><span class="p">,</span>
+    <span class="n">atom_size</span><span class="p">,</span>
+    <span class="n">tensor_size</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">sens_size</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">feat_size</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">compute_tsz</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">compute_esz</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">compute_etz</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">compute_ets</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">TENSOR_BLOCK_SIZE</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">SENS_BLOCK_SIZE</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">FEAT_BLOCK_SIZE</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span><span class="p">,</span>
+    <span class="n">dtype</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span>
+<span class="p">):</span>
+    <span class="n">atom_id</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">program_id</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="c1"># Triton grids have only three axes, so tensor and sensitivity blocks share the second one.</span>
+    <span class="n">ts_id</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">program_id</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">feat_id</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">program_id</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+    <span class="n">num_tensor_blocks</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">cdiv</span><span class="p">(</span><span class="n">tensor_size</span><span class="p">,</span> <span class="n">TENSOR_BLOCK_SIZE</span><span class="p">)</span>
+    <span class="n">tensor_id</span> <span class="o">=</span> <span class="n">ts_id</span> <span class="o">%</span> <span class="n">num_tensor_blocks</span>
+    <span class="n">sens_id</span> <span class="o">=</span> <span class="n">ts_id</span> <span class="o">//</span> <span class="n">num_tensor_blocks</span>
+
+    <span class="n">valid_atom_id</span> <span class="o">=</span> <span class="n">atom_id</span> <span class="o">&lt;</span> <span class="n">atom_size</span>
+
+    <span class="n">start</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">atom_starts_ptr</span> <span class="o">+</span> <span class="n">atom_id</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_atom_id</span><span class="p">,</span> <span class="n">other</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">end</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">atom_starts_ptr</span> <span class="o">+</span> <span class="n">atom_id</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_atom_id</span><span class="p">,</span> <span class="n">other</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+    <span class="n">target_id</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">atom_ids_ptr</span> <span class="o">+</span> <span class="n">atom_id</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_atom_id</span><span class="p">,</span> <span class="n">other</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+
+    <span class="n">tensor_block_ids</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">TENSOR_BLOCK_SIZE</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">tensor_id</span> <span class="o">*</span> <span class="n">TENSOR_BLOCK_SIZE</span><span class="p">)</span>
+    <span class="n">sens_block_ids</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">SENS_BLOCK_SIZE</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">sens_id</span> <span class="o">*</span> <span class="n">SENS_BLOCK_SIZE</span><span class="p">)</span>
+    <span class="n">feat_block_ids</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">FEAT_BLOCK_SIZE</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="n">feat_id</span> <span class="o">*</span> <span class="n">FEAT_BLOCK_SIZE</span><span class="p">)</span>
+
+    <span class="n">valid_tensor</span> <span class="o">=</span> <span class="n">tensor_block_ids</span> <span class="o">&lt;</span> <span class="n">tensor_size</span>
+    <span class="n">valid_sens</span> <span class="o">=</span> <span class="n">sens_block_ids</span> <span class="o">&lt;</span> <span class="n">sens_size</span>
+    <span class="n">valid_feat</span> <span class="o">=</span> <span class="n">feat_block_ids</span> <span class="o">&lt;</span> <span class="n">feat_size</span>
+
+    <span class="n">env_block_ids</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">target_id</span> <span class="o">*</span> <span class="n">tensor_size</span> <span class="o">*</span> <span class="n">sens_size</span> <span class="o">*</span> <span class="n">feat_size</span>
+        <span class="o">+</span> <span class="n">tensor_block_ids</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">sens_size</span> <span class="o">*</span> <span class="n">feat_size</span>
+        <span class="o">+</span> <span class="n">sens_block_ids</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">feat_size</span>
+        <span class="o">+</span> <span class="n">feat_block_ids</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
+    <span class="p">)</span>
+    <span class="n">valid_env</span> <span class="o">=</span> <span class="n">valid_tensor</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">valid_sens</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">&amp;</span> <span class="n">valid_feat</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
+
+    <span class="c1"># Sums over a block-split axis must be accumulated atomically across programs.</span>
+    <span class="n">single_tensor_block</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span> <span class="o">=</span> <span class="n">TENSOR_BLOCK_SIZE</span> <span class="o">&gt;=</span> <span class="n">tensor_size</span>
+    <span class="n">single_sens_block</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span> <span class="o">=</span> <span class="n">SENS_BLOCK_SIZE</span> <span class="o">&gt;=</span> <span class="n">sens_size</span>
+    <span class="n">single_feat_block</span><span class="p">:</span> <span class="n">tl</span><span class="o">.</span><span class="n">constexpr</span> <span class="o">=</span> <span class="n">FEAT_BLOCK_SIZE</span> <span class="o">&gt;=</span> <span class="n">feat_size</span>
+
+    <span class="k">if</span> <span class="n">compute_esz</span> <span class="ow">or</span> <span class="n">compute_etz</span> <span class="ow">or</span> <span class="n">compute_ets</span><span class="p">:</span>
+        <span class="n">env</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">env_ptr</span> <span class="o">+</span> <span class="n">env_block_ids</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_env</span><span class="p">,</span> <span class="n">other</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">compute_tsz</span><span class="p">:</span>
+        <span class="n">tsz</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="n">TENSOR_BLOCK_SIZE</span><span class="p">,</span> <span class="n">SENS_BLOCK_SIZE</span><span class="p">,</span> <span class="n">FEAT_BLOCK_SIZE</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">dtype</span><span class="p">)</span>
+
+    <span class="k">for</span> <span class="n">ind</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="n">start</span><span class="p">,</span> <span class="n">end</span><span class="p">):</span>
+        <span class="n">atom2_id</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">psecond_ptr</span> <span class="o">+</span> <span class="n">ind</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compute_tsz</span> <span class="ow">or</span> <span class="n">compute_esz</span> <span class="ow">or</span> <span class="n">compute_etz</span><span class="p">:</span>
+            <span class="n">feat</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">feat_ptr</span> <span class="o">+</span> <span class="n">atom2_id</span> <span class="o">*</span> <span class="n">feat_size</span> <span class="o">+</span> <span class="n">feat_block_ids</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_feat</span><span class="p">,</span> <span class="n">other</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compute_tsz</span> <span class="ow">or</span> <span class="n">compute_etz</span> <span class="ow">or</span> <span class="n">compute_ets</span><span class="p">:</span>
+            <span class="n">tensor</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">tensor_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">tensor_size</span> <span class="o">+</span> <span class="n">tensor_block_ids</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_tensor</span><span class="p">,</span> <span class="n">other</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compute_tsz</span> <span class="ow">or</span> <span class="n">compute_esz</span> <span class="ow">or</span> <span class="n">compute_ets</span><span class="p">:</span>
+            <span class="n">sens</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">sens_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">sens_size</span> <span class="o">+</span> <span class="n">sens_block_ids</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_sens</span><span class="p">,</span> <span class="n">other</span><span class="o">=</span><span class="mf">0.0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compute_esz</span> <span class="ow">or</span> <span class="n">compute_etz</span><span class="p">:</span>
+            <span class="n">env_feat</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">env</span> <span class="o">*</span> <span class="n">feat</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compute_tsz</span> <span class="ow">or</span> <span class="n">compute_ets</span><span class="p">:</span>
+            <span class="n">tensor_sens</span> <span class="o">=</span> <span class="n">tensor</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="n">sens</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:,</span> <span class="kc">None</span><span class="p">]</span>
+
+        <span class="k">if</span> <span class="n">compute_tsz</span><span class="p">:</span>
+            <span class="n">tsz</span> <span class="o">+=</span> <span class="n">tensor_sens</span> <span class="o">*</span> <span class="n">feat</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:]</span>
+        <span class="k">if</span> <span class="n">compute_esz</span><span class="p">:</span>
+            <span class="n">esz</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">env_feat</span> <span class="o">*</span> <span class="n">sens</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="p">:],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">single_sens_block</span> <span class="ow">and</span> <span class="n">single_feat_block</span><span class="p">:</span>
+                <span class="n">tl</span><span class="o">.</span><span class="n">store</span><span class="p">(</span><span class="n">out_esz_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">tensor_size</span> <span class="o">+</span> <span class="n">tensor_block_ids</span><span class="p">,</span> <span class="n">esz</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_tensor</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">tl</span><span class="o">.</span><span class="n">atomic_add</span><span class="p">(</span><span class="n">out_esz_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">tensor_size</span> <span class="o">+</span> <span class="n">tensor_block_ids</span><span class="p">,</span> <span class="n">esz</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_tensor</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compute_etz</span><span class="p">:</span>
+            <span class="n">etz</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">env_feat</span> <span class="o">*</span> <span class="n">tensor</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">single_tensor_block</span> <span class="ow">and</span> <span class="n">single_feat_block</span><span class="p">:</span>
+                <span class="n">tl</span><span class="o">.</span><span class="n">store</span><span class="p">(</span><span class="n">out_etz_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">sens_size</span> <span class="o">+</span> <span class="n">sens_block_ids</span><span class="p">,</span> <span class="n">etz</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_sens</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">tl</span><span class="o">.</span><span class="n">atomic_add</span><span class="p">(</span><span class="n">out_etz_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">sens_size</span> <span class="o">+</span> <span class="n">sens_block_ids</span><span class="p">,</span> <span class="n">etz</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_sens</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">compute_ets</span><span class="p">:</span>
+            <span class="n">ets</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">tl</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">env</span> <span class="o">*</span> <span class="n">tensor_sens</span><span class="p">,</span> <span class="p">(</span><span class="n">TENSOR_BLOCK_SIZE</span> <span class="o">*</span> <span class="n">SENS_BLOCK_SIZE</span><span class="p">,</span> <span class="n">FEAT_BLOCK_SIZE</span><span class="p">)),</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">single_tensor_block</span> <span class="ow">and</span> <span class="n">single_sens_block</span><span class="p">:</span>
+                <span class="n">tl</span><span class="o">.</span><span class="n">store</span><span class="p">(</span><span class="n">out_ets_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">feat_size</span> <span class="o">+</span> <span class="n">feat_block_ids</span><span class="p">,</span> <span class="n">ets</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_feat</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">tl</span><span class="o">.</span><span class="n">atomic_add</span><span class="p">(</span><span class="n">out_ets_ptr</span> <span class="o">+</span> <span class="n">ind</span> <span class="o">*</span> <span class="n">feat_size</span> <span class="o">+</span> <span class="n">feat_block_ids</span><span class="p">,</span> <span class="n">ets</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_feat</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">compute_tsz</span><span class="p">:</span>
+        <span class="n">tl</span><span class="o">.</span><span class="n">store</span><span class="p">(</span><span class="n">out_tsz_ptr</span> <span class="o">+</span> <span class="n">env_block_ids</span><span class="p">,</span> <span class="n">tsz</span><span class="p">,</span> <span class="n">mask</span><span class="o">=</span><span class="n">valid_env</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="TensorProducts">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.tensor_env.tensor_env_triton.html#hippynn.custom_kernels.tensor_env.tensor_env_triton.TensorProducts">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">TensorProducts</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">autograd</span><span class="o">.</span><span class="n">Function</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Computes the selected outputs of the tensor products kernel; see the module docstring.</span>
+<span class="sd">    Pairs must be sorted by first atom, with atom_ids and atom_starts as given by `resort_pairs_cached`.</span>
+<span class="sd">    Unused operands may be None, and outputs which are not computed are returned as None.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="TensorProducts.forward">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.tensor_env.tensor_env_triton.html#hippynn.custom_kernels.tensor_env.tensor_env_triton.TensorProducts.forward">[docs]</a>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">env</span><span class="p">,</span> <span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">compute</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">atom_ids</span><span class="p">,</span> <span class="n">atom_starts</span><span class="p">):</span>
+        <span class="c1"># The kernel indexes operands as contiguous row-major arrays.</span>
+        <span class="n">env</span><span class="p">,</span> <span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span> <span class="o">=</span> <span class="p">(</span><span class="kc">None</span> <span class="k">if</span> <span class="n">op</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">op</span><span class="o">.</span><span class="n">contiguous</span><span class="p">()</span> <span class="k">for</span> <span class="n">op</span> <span class="ow">in</span> <span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">))</span>
+        <span class="n">ctx</span><span class="o">.</span><span class="n">save_for_backward</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">atom_ids</span><span class="p">,</span> <span class="n">atom_starts</span><span class="p">)</span>
+        <span class="n">ctx</span><span class="o">.</span><span class="n">compute</span> <span class="o">=</span> <span class="n">compute</span>
+        <span class="n">ctx</span><span class="o">.</span><span class="n">set_materialize_grads</span><span class="p">(</span><span class="kc">False</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">env</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">n_atom</span><span class="p">,</span> <span class="n">n_feat</span> <span class="o">=</span> <span class="n">features</span><span class="o">.</span><span class="n">shape</span>
+            <span class="n">n_tensor</span><span class="p">,</span> <span class="n">n_nu</span> <span class="o">=</span> <span class="n">tensors</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">sense</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">n_atom</span><span class="p">,</span> <span class="n">n_tensor</span><span class="p">,</span> <span class="n">n_nu</span><span class="p">,</span> <span class="n">n_feat</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">shape</span>
+        <span class="p">(</span><span class="n">n_pairs</span><span class="p">,)</span> <span class="o">=</span> <span class="n">pair_second</span><span class="o">.</span><span class="n">shape</span>
+        <span class="p">(</span><span class="n">n_atom_with_pairs</span><span class="p">,)</span> <span class="o">=</span> <span class="n">atom_ids</span><span class="o">.</span><span class="n">shape</span>
+
+        <span class="n">ref</span> <span class="o">=</span> <span class="n">features</span> <span class="k">if</span> <span class="n">env</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">env</span>
+        <span class="n">shapes</span> <span class="o">=</span> <span class="p">(</span><span class="n">n_atom</span><span class="p">,</span> <span class="n">n_tensor</span><span class="p">,</span> <span class="n">n_nu</span><span class="p">,</span> <span class="n">n_feat</span><span class="p">),</span> <span class="p">(</span><span class="n">n_pairs</span><span class="p">,</span> <span class="n">n_tensor</span><span class="p">),</span> <span class="p">(</span><span class="n">n_pairs</span><span class="p">,</span> <span class="n">n_nu</span><span class="p">),</span> <span class="p">(</span><span class="n">n_pairs</span><span class="p">,</span> <span class="n">n_feat</span><span class="p">)</span>
+        <span class="n">outputs</span> <span class="o">=</span> <span class="p">[</span><span class="n">ref</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">(</span><span class="n">shape</span> <span class="k">if</span> <span class="n">c</span> <span class="k">else</span> <span class="p">(</span><span class="mi">0</span><span class="p">,))</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">shape</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">compute</span><span class="p">,</span> <span class="n">shapes</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+
+        <span class="n">dtype</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">float32</span>
+        <span class="k">if</span> <span class="n">ref</span><span class="o">.</span><span class="n">dtype</span> <span class="o">==</span> <span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">:</span>
+            <span class="n">dtype</span> <span class="o">=</span> <span class="n">tl</span><span class="o">.</span><span class="n">float64</span>
+
+        <span class="n">grid</span> <span class="o">=</span> <span class="k">lambda</span> <span class="n">META</span><span class="p">:</span> <span class="p">(</span>
+            <span class="n">n_atom_with_pairs</span><span class="p">,</span>
+            <span class="n">triton</span><span class="o">.</span><span class="n">cdiv</span><span class="p">(</span><span class="n">n_tensor</span><span class="p">,</span> <span class="n">META</span><span class="p">[</span><span class="s2">"TENSOR_BLOCK_SIZE"</span><span class="p">])</span> <span class="o">*</span> <span class="n">triton</span><span class="o">.</span><span class="n">cdiv</span><span class="p">(</span><span class="n">n_nu</span><span class="p">,</span> <span class="n">META</span><span class="p">[</span><span class="s2">"SENS_BLOCK_SIZE"</span><span class="p">]),</span>
+            <span class="n">triton</span><span class="o">.</span><span class="n">cdiv</span><span class="p">(</span><span class="n">n_feat</span><span class="p">,</span> <span class="n">META</span><span class="p">[</span><span class="s2">"FEAT_BLOCK_SIZE"</span><span class="p">]),</span>
+        <span class="p">)</span>
+        <span class="k">with</span> <span class="n">_lock_device</span><span class="p">(</span><span class="n">ref</span><span class="p">):</span>
+            <span class="n">tensor_products_kernel</span><span class="p">[</span><span class="n">grid</span><span class="p">](</span>
+                <span class="o">*</span><span class="n">outputs</span><span class="p">,</span>
+                <span class="n">env</span><span class="p">,</span>
+                <span class="n">tensors</span><span class="p">,</span>
+                <span class="n">sense</span><span class="p">,</span>
+                <span class="n">features</span><span class="p">,</span>
+                <span class="n">pair_second</span><span class="p">,</span>
+                <span class="n">atom_ids</span><span class="p">,</span>
+                <span class="n">atom_starts</span><span class="p">,</span>
+                <span class="n">n_atom_with_pairs</span><span class="p">,</span>
+                <span class="n">n_tensor</span><span class="p">,</span>
+                <span class="n">n_nu</span><span class="p">,</span>
+                <span class="n">n_feat</span><span class="p">,</span>
+                <span class="o">*</span><span class="n">compute</span><span class="p">,</span>
+                <span class="n">dtype</span><span class="o">=</span><span class="n">dtype</span><span class="p">,</span>
+            <span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">compute</span><span class="p">[</span><span class="mi">3</span><span class="p">]:</span>
+            <span class="n">outputs</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">=</span> <span class="n">ref</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">((</span><span class="n">n_atom</span><span class="p">,</span> <span class="n">n_feat</span><span class="p">))</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">outputs</span><span class="p">[</span><span class="mi">3</span><span class="p">])</span>
+        <span class="k">return</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">out</span> <span class="k">if</span> <span class="n">c</span> <span class="k">else</span> <span class="kc">None</span> <span class="k">for</span> <span class="n">c</span><span class="p">,</span> <span class="n">out</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">compute</span><span class="p">,</span> <span class="n">outputs</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span></div>
+
+
+<div class="viewcode-block" id="TensorProducts.backward">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.tensor_env.tensor_env_triton.html#hippynn.custom_kernels.tensor_env.tensor_env_triton.TensorProducts.backward">[docs]</a>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">backward</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="o">*</span><span class="n">grad_outputs</span><span class="p">):</span>
+        <span class="o">*</span><span class="n">operands</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">atom_ids</span><span class="p">,</span> <span class="n">atom_starts</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">saved_tensors</span>
+        <span class="n">needs_grad</span> <span class="o">=</span> <span class="n">ctx</span><span class="o">.</span><span class="n">needs_input_grad</span><span class="p">[:</span><span class="mi">4</span><span class="p">]</span>
+
+        <span class="c1"># Each output is linear in each operand, so for the gradient g of output k, the gradient of operand m != k</span>
+        <span class="c1"># is output m evaluated with operand k replaced by g. Gradients of an operand are summed over k:</span>
+        <span class="c1">#   k=0, g = d/dTsz[i,t,nu,b]: dT[ij,t]     = sum_{nu,b}   g[i,t,nu,b] s[ij,nu] z[j,b]     (Esz with E = g)</span>
+        <span class="c1">#                              ds[ij,nu]    = sum_{t,b}    g[i,t,nu,b] T[ij,t] z[j,b]      (ETz with E = g)</span>
+        <span class="c1">#                              dz[j,b]      = sum_{i,t,nu} g[i,t,nu,b] T[ij,t] s[ij,nu]    (ETs with E = g)</span>
+        <span class="c1">#   k=1, g = d/dEsz[ij,t]:     dE[i,t,nu,b] = sum_j        g[ij,t] s[ij,nu] z[j,b]         (Tsz with T = g)</span>
+        <span class="c1">#                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] g[ij,t] z[j,b]      (ETz with T = g)</span>
+        <span class="c1">#                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] g[ij,t] s[ij,nu]    (ETs with T = g)</span>
+        <span class="c1">#   k=2, g = d/dETz[ij,nu]:    dE[i,t,nu,b] = sum_j        T[ij,t] g[ij,nu] z[j,b]         (Tsz with s = g)</span>
+        <span class="c1">#                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] g[ij,nu] z[j,b]     (Esz with s = g)</span>
+        <span class="c1">#                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] g[ij,nu]    (ETs with s = g)</span>
+        <span class="c1">#   k=3, g = d/dETs[j,b]:      dE[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] g[j,b]         (Tsz with z = g)</span>
+        <span class="c1">#                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] g[j,b]     (Esz with z = g)</span>
+        <span class="c1">#                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] g[j,b]      (ETz with z = g)</span>
+        <span class="c1"># There is one call per output computed in the forward pass, and each call computes every needed operand gradient.</span>
+        <span class="c1"># So the backward of tensor_envsum (only Tsz) is one call, and its double backward (Esz, ETz, ETs) is three.</span>
+        <span class="n">grads</span> <span class="o">=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="o">*</span> <span class="mi">4</span>
+        <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="p">(</span><span class="n">computed</span><span class="p">,</span> <span class="n">grad</span><span class="p">)</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">ctx</span><span class="o">.</span><span class="n">compute</span><span class="p">,</span> <span class="n">grad_outputs</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)):</span>
+            <span class="n">compute</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="n">m</span> <span class="o">!=</span> <span class="n">k</span> <span class="ow">and</span> <span class="n">needs_grad</span><span class="p">[</span><span class="n">m</span><span class="p">]</span> <span class="k">for</span> <span class="n">m</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">))</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">computed</span> <span class="ow">or</span> <span class="n">grad</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">(</span><span class="n">compute</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="n">args</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">operands</span><span class="p">)</span>
+            <span class="n">args</span><span class="p">[</span><span class="n">k</span><span class="p">]</span> <span class="o">=</span> <span class="n">grad</span><span class="o">.</span><span class="n">contiguous</span><span class="p">()</span>
+            <span class="n">outputs</span> <span class="o">=</span> <span class="n">TensorProducts</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="n">compute</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">atom_ids</span><span class="p">,</span> <span class="n">atom_starts</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">m</span><span class="p">,</span> <span class="n">out</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">outputs</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">out</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">grads</span><span class="p">[</span><span class="n">m</span><span class="p">]</span> <span class="o">=</span> <span class="n">out</span> <span class="k">if</span> <span class="n">grads</span><span class="p">[</span><span class="n">m</span><span class="p">]</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">grads</span><span class="p">[</span><span class="n">m</span><span class="p">]</span> <span class="o">+</span> <span class="n">out</span>
+
+        <span class="k">return</span> <span class="p">(</span><span class="o">*</span><span class="n">grads</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="tensor_envsum">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.tensor_env.tensor_env_triton.html#hippynn.custom_kernels.tensor_env.tensor_env_triton.tensor_envsum">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tensor_envsum</span><span class="p">(</span><span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">features</span><span class="o">.</span><span class="n">device</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"cpu"</span> <span class="ow">or</span> <span class="n">pair_first</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">tensor_envsum_alternative</span><span class="p">(</span><span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">)</span>
+    <span class="n">_</span><span class="p">,</span> <span class="n">atom_ids</span><span class="p">,</span> <span class="n">atom_starts</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="p">(</span><span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">)</span> <span class="o">=</span> <span class="n">resort_pairs_cached</span><span class="p">(</span><span class="n">pair_first</span><span class="p">,</span> <span class="p">[</span><span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">])</span>
+    <span class="n">compute</span> <span class="o">=</span> <span class="p">(</span><span class="kc">True</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">False</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+    <span class="n">env</span> <span class="o">=</span> <span class="n">TensorProducts</span><span class="o">.</span><span class="n">apply</span><span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">compute</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">atom_ids</span><span class="p">,</span> <span class="n">atom_starts</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">n_atom</span><span class="p">,</span> <span class="n">n_tensor</span><span class="p">,</span> <span class="n">n_nu</span><span class="p">,</span> <span class="n">n_feat</span> <span class="o">=</span> <span class="n">env</span><span class="o">.</span><span class="n">shape</span>
+    <span class="k">return</span> <span class="n">env</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">n_atom</span><span class="p">,</span> <span class="n">n_tensor</span> <span class="o">*</span> <span class="n">n_nu</span><span class="p">,</span> <span class="n">n_feat</span><span class="p">)</span></div>
+
+
+
+<span class="n">triton_tensor_kernels</span> <span class="o">=</span> <span class="n">TensorMessagePassingKernels</span><span class="p">(</span><span class="s2">"triton"</span><span class="p">,</span> <span class="n">tensor_envsum</span><span class="p">)</span>
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2019, Los Alamos National Laboratory.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script> 
+
+</body>
+</html>
