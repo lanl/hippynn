@@ -24,6 +24,7 @@ Depending on your available packages, you may have the following options:
   if encountering a result that this implementation cannot cover..
 * "numba": numba implementation of custom kernels, beats pytorch-based kernels.
 * "cupy": cupy implementation of custom kernels, better than numba
+* "indexmul": express the environment operations through the active indexed bilinear kernel.
 * "triton": triton-based custom kernels, uses auto-tuning and the triton compiler.
   This is usually the best option.
 

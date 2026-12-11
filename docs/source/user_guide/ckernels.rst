@@ -175,9 +175,42 @@ double-backwards passes associated with Force training or similar features.
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
 ``USE_CUSTOM_KERNELS`` selects the implementation of all kernel families; each family also has its own setting
-(``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_POLYNOMIAL_KERNELS``) taking the same values, which overrides it.
+(``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``, ``USE_POLYNOMIAL_KERNELS``) which overrides it.
 These default to ``auto``, which inherits the implementation selected by ``USE_CUSTOM_KERNELS``.
 The family settings are read when :func:`~hippynn.custom_kernels.set_custom_kernels` is called.
+
+
+Interaction schedules and indexed contractions
+----------------------------------------------
+
+Scalar HIP-NN and HIP-HOP-NN can apply the learned interaction weights before or after summing
+neighbor contributions. ``INTERACTION_SCHEDULE`` controls this order independently of the kernel family settings:
+
+* ``postmix`` (default) computes :func:`~hippynn.custom_kernels.envsum` or
+  :func:`~hippynn.custom_kernels.tensor_envsum`, then applies the weights by matrix multiplication.
+* ``premix`` applies the weights to the atom features first. It contracts the result with the radial
+  sensitivities and sums the messages with the angular components. For scalar interactions a single
+  contraction sums directly onto atoms. This avoids the full tensor environment but can be more
+  expensive when the input feature dimension is small.
+* ``auto`` compares the forward operation counts and, when they are within a factor of ten, times
+  the two warmed-up forwards. The choice is cached per device, dtype, active kernels and shape,
+  grouping similar atom and neighbor counts. The first call can include compilation of both schedules.
+  The choice does not account for backward time. Different orders may round differently.
+
+The premix contractions use :func:`~hippynn.custom_kernels.indexmul`, which multiplies rows selected by
+pair indices and optionally sums them into output rows. Both adjoints are the same contraction with
+permuted operands and indices. ``USE_INDEXMUL_KERNELS`` selects ``pytorch``, ``numba`` (CPU) or
+``triton`` (GPU, with CPU fallback). For example, to use automatic scheduling and the tiled GPU kernels::
+
+    import hippynn
+
+    hippynn.settings.INTERACTION_SCHEDULE = "auto"
+    hippynn.custom_kernels.set_custom_kernels("triton")
+
+To use indexmul for the existing environment operations as well, set ``USE_ENV_KERNELS="indexmul"``
+before calling ``set_custom_kernels``. With ``USE_TENSOR_ENV_KERNELS="pytorch"`` the tensor environment
+also uses the selected envsum. With ``USE_TENSOR_ENV_KERNELS="triton"`` it uses the fused kernel on GPU.
+The schedule does not change the vector or quadrupole layers, or polynomial evaluation.
 
 
 Tensor message passing and polynomial invariants

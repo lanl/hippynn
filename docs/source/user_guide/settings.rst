@@ -82,9 +82,19 @@ The following settings are available:
      - yes
    * - USE_ENV_KERNELS
      - Override USE_CUSTOM_KERNELS for the envsum, sensesum and featsum kernels. Auto uses the implementation of USE_CUSTOM_KERNELS. For more info see :doc:`/user_guide/ckernels`.
-     - auto, true, false, pytorch, numba, cupy, triton
+     - auto, true, false, pytorch, numba, cupy, triton, indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
+   * - USE_INDEXMUL_KERNELS
+     - Override USE_CUSTOM_KERNELS for the indexed contractions used by premix and the indexmul environment implementation.
+     - auto, true, false, pytorch, numba, triton
+     - auto
+     - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
+   * - INTERACTION_SCHEDULE
+     - Choose the order of feature mixing and message passing in scalar HIP-NN and HIP-HOP-NN interactions.
+     - postmix, premix, auto
+     - postmix
+     - Yes
    * - USE_TENSOR_ENV_KERNELS
      - Override USE_CUSTOM_KERNELS for the tensor_envsum kernel of HIP-NN-TS and HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
      - auto, true, false, pytorch, triton
@@ -92,6 +102,6 @@ The following settings are available:
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_POLYNOMIAL_KERNELS
      - Override USE_CUSTOM_KERNELS for the hop_invariants kernel of HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
-     - auto, true, false, pytorch, numba, triton
+     - auto, true, false, pytorch, numba, triton, triton_parallel, triton_codegen
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
