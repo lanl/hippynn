@@ -107,6 +107,9 @@ Improvements:
   iterable of ``ase.Atoms`` objects (e.g., the result of ``ase.io.read`` 
   or ``ase.io.iread``).
 - Improve speed of `calculate_rdf` and `calculate_adf` functions.
+- ``environment.yml`` replaces ``conda_requirements.txt``, creating a conda environment with all dependencies
+  from conda-forge. ``requirements.txt`` is removed, as ``pyproject.toml`` lists the dependencies.
+  ``MDAnalysis`` is added to the ``full`` optional dependencies.
 
 
 
