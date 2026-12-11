@@ -11,7 +11,7 @@ from hippynn.layers.hiplayers.tensors import TensorExtractor, cmaps
 
 POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
-TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton", "triton_parallel", "numba"]) - {"pytorch"})
+TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton", "triton_parallel", "triton_codegen", "numba"]) - {"pytorch"})
 
 KERNEL_PARAMETRIZATION = []
 for kname in TEST_KERNELS:

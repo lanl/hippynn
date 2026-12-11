@@ -208,6 +208,9 @@ and evaluates all of them in one kernel. The derivative of a polynomial is again
 so this is also differentiable to any order. It requires ``triton>=3.3``.
 ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` selects a variant whose kernel evaluates each polynomial in a separate program,
 which gives more parallelism when there are few tensor features.
+On NVIDIA GPUs with Triton's experimental Gluon package, ``USE_POLYNOMIAL_KERNELS="triton_codegen"``
+generates a straight-line kernel for each polynomial table, including each derivative order on first use.
+The same kernel handles different batch sizes and input strides.
 The numba version evaluates the same polynomials on CPU.
 Its setting is ``USE_POLYNOMIAL_KERNELS``.
 For ``l_max<=1`` there are few invariants and the pytorch version is faster, so both use it instead
