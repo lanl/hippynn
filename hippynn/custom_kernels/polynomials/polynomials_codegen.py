@@ -1,8 +1,21 @@
-"""Generate one straight-line Gluon kernel per HIP-HOP polynomial table.
+"""
+Compile a polynomial table into a straight-line Gluon kernel.
 
-One thread evaluates all polynomials for one point. A barrier before each polynomial
-keeps the compiler from hoisting all the loads and spilling registers on large
-higher-derivative tables. With one warp per block there is no other warp to wait for.
+The gather kernels interpret the coefficients and terms at runtime: every factor
+of every monomial costs a load of its index and a load of the input it names. Here
+the table is turned into source code once, so each factor is a register operand
+and each coefficient is a literal in the instruction stream.
+
+Each polynomial has its own section: a barrier, loads of the inputs it uses, and
+the polynomial in nested Horner form stored straight to the output. Without the
+barrier the compiler hoists loads to the top of the kernel. For large derivative
+tables more inputs stay live than a thread has registers and they spill to local
+memory. With one warp per block the barrier has no other warp to wait for.
+
+Gluon states the memory layout explicitly (one point per thread). Inferring a
+layout for every load and store in triton is expensive for higher derivatives.
+The same generator handles the original table and every derivative table from
+:func:`~hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative`.
 """
 from functools import cache
 import collections

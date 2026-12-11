@@ -1,4 +1,16 @@
-"""Shared autograd algebra for the CPU and GPU indexed bilinear kernels."""
+"""
+Wrap the CPU and GPU indexmul kernels for use with pytorch autograd.
+
+Y[gamma(p),u,v,c] += sum_k X[alpha(p),u,c,k] Z[beta(p),v,c,k].
+With G = dL/dY, the adjoints are the same contraction with rotated roles:
+
+    dX[alpha(p),u,c,k] += sum_v G[gamma(p),u,v,c] Z[beta(p),v,c,k]
+    dZ[beta(p),v,c,k]  += sum_u G[gamma(p),u,v,c] X[alpha(p),u,c,k]
+
+The reduction axis K and V (or U) swap, and the owner map becomes alpha (or beta).
+Both rotations use strided views. Calling the same op again keeps higher derivatives
+on the same kernels, even if set_custom_kernels is called between forward and backward.
+"""
 
 import torch
 from torch import Tensor
@@ -24,8 +36,6 @@ def _setup_context(ctx, inputs, output):
 
 
 def _backward(ctx, grad):
-    # Y[g,u,v,c] += X[a,u,c,k] Z[b,v,c,k]. Each adjoint is another indexmul:
-    # dX accumulates on a, reducing v instead of k; dZ accumulates on b, reducing u.
     x, z, alpha, beta, gamma = ctx.saved_tensors
     dx = dz = None
     if ctx.needs_input_grad[0]:

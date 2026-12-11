@@ -1,4 +1,14 @@
-"""Contraction order for scalar HIP-NN and HIP-HOP interactions, independent of kernel selection."""
+"""
+Contraction order for scalar HIP-NN and HIP-HOP interactions, independent of kernel selection.
+
+For the HIP-NN interaction term VSZ, V denotes the learned interaction weights, S the
+sensitivities and Z the input features. In postmix we form the environment E = SZ and
+compute VE. In premix we form Q = VZ and contract Q with S. The weights are shared
+across pairs and angular components and there is no nonlinearity between these steps.
+
+Both orders use ordinary pytorch operations and the active custom kernels. Autograd
+differentiates the chosen composition, so no schedule-specific backward is needed.
+"""
 
 from statistics import median
 from time import perf_counter
@@ -16,6 +26,8 @@ def postmix(sense, features, weights, pair_first, pair_second, angular=None):
         env = custom_kernels.envsum(sense, features, pair_first, pair_second)
     else:
         env = custom_kernels.tensor_envsum(angular, sense, features, pair_first, pair_second)
+    # The environment reshape is a view; only the smaller weights are permuted and copied.
+    # The weight permutation can be eliminated by reshaping the initialization.
     flat_weights = weights.transpose(1, 2).reshape(n_dist * n_in, n_out)
     result = torch.mm(env.reshape(-1, n_dist * n_in), flat_weights)
     if angular is not None:

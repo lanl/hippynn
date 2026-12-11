@@ -1,4 +1,11 @@
-"""Environment and premix operations as views of the active indexed bilinear contraction."""
+"""
+Environment and premix operations as views of the active indexed bilinear contraction.
+
+Singleton axes are added and removed with unsqueeze/squeeze, not indexing.
+Indexing such as x[:, :, None] or y[..., 0] records Slice/Select backward nodes,
+each of which allocates a zero tensor of the full input shape and copies into it.
+That cost recurs when the backward passes are themselves differentiated for force training.
+"""
 
 from ... import custom_kernels
 from ..registry import MessagePassingKernels

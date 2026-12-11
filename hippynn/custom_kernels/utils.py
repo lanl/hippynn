@@ -36,7 +36,10 @@ def resort_pairs(key, others: List[torch.Tensor], output_size=None):
 
 class _CacheEntry:
     def __init__(self, key, output_size):
-        # Keep the tensor alive as autograd may return a new Python object for the same storage.
+        # Sometimes pytorch 'resurrects' a Tensor from C++ during autograd as a new
+        # Python object. Keep the original tensor alive rather than caching id(key).
+        # The version also matters: during MD we could write new pairs in-place
+        # with the same number of pairs but a different neighbor structure.
         self.key = key
         self.version = None if key.is_inference() else key._version
         self.output_size = output_size

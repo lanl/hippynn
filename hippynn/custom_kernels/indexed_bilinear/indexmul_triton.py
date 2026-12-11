@@ -1,4 +1,16 @@
-"""Tiled indexmul: one program per output tile of a pair or of an atom's sorted neighbor list."""
+"""
+Tiled triton implementation of indexmul. Each program computes one tile of one output row.
+
+For atom-owned output (envsum, featsum), the row is a segment of the pairs sorted by gamma.
+The program loops over that atom's neighbors, finding the original pair through the sort
+permutation. For pair-owned output (sensesum), the program gathers two rows and contracts
+them once: no neighbor loop, CSR table or sorting.
+
+Both kernels load X[BU,BC,BK] and Z[BV,BC,BK] once per pair and inner tile, broadcasting
+their product and reducing over K without storing the full pair product. Strides are runtime
+arguments because gradients can have strides proportional to the number of atoms or pairs.
+Making those strides constexpr would compile a new kernel for every batch size.
+"""
 
 from functools import cache
 import math
@@ -108,7 +120,18 @@ def _pair_owned(X, Z, ALPHA, BETA, Y,
 
 
 def _configs(configs, nargs, **kwargs):
-    """Build the short list of measured tile shapes for outer products, dots or a single axis."""
+    """
+    Build the short list of tile shapes from the indexmulkernels sweep on the RTX 5090.
+
+    Three forms occur in the interaction and its adjoints: outer products (two output axes),
+    dots (one output axis and K), and single axes. With few owners relative to the number
+    of SMs, also try narrower output tiles so there are enough programs to fill the GPU.
+    Bound tile volume by 128 float32 registers per thread of one warp, or half that many doubles.
+
+    For atom-owned outer products try software pipelining when there is more than one neighbor
+    and the loads fit in the buffer. For pair-owned dots try both grid orders. In tile-major
+    order adjacent programs read consecutive pairs, which often share the same atom features.
+    """
     args = {**nargs, **kwargs}
     y, k = args["Y"], args["K"]
     axes = [i for i, size in enumerate(y.shape[1:]) if size > 1]
@@ -195,7 +218,9 @@ def _cuda_indexmul(x, z, alpha, beta, gamma, output_size):
         tiles = triton.cdiv(u, meta["BU"]) * triton.cdiv(v, meta["BV"]) * triton.cdiv(c, meta["BC"])
         return (rows, tiles) if meta.get("TILE_MAJOR") else (rows * tiles,)
 
-    # Strides are runtime arguments: transposed gradients can have batch-dependent strides.
+    # Owner-count buckets span a factor of 16 so batch-size fluctuations rarely trigger retuning.
+    # Mean degree determines whether the neighbor loop pipelines, so keep power-of-two buckets there.
+    # Ignore strides of length-one axes, which are never used.
     sizes = dict(U=u, V=v, C=c, K=x.shape[-1], OWNER_BITS=rows.bit_length() // 4, LAYOUT=4 * _unit_axis(x) + _unit_axis(z))
     for prefix, operand in (("SX", x), ("SZ", z)):
         for axis, size in enumerate(operand.shape):

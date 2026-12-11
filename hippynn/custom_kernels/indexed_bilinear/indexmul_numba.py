@@ -1,4 +1,11 @@
-"""CPU indexmul: each thread owns complete output rows, including their pair reductions."""
+"""
+Numba CPU implementation of indexmul.
+
+As in the triton implementation, each output row belongs to one owner. For a pair
+output this is one pair; for an atom output it is a row of the stable CSR table,
+with a serial loop over its neighbors. Only one thread writes each row, so the
+summation order is independent of the number of threads.
+"""
 
 import numba
 import numpy as np
