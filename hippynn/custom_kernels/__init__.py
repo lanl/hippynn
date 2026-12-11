@@ -99,6 +99,7 @@ def populate_custom_kernel_availability():
             import triton
             # Note: Device capability check is located in env_triton now.
             from .env import env_triton
+            from .indexed_bilinear import indexmul_triton
             from .tensor_env import tensor_env_triton
             from .polynomials import polynomials_triton
         except ImportError:

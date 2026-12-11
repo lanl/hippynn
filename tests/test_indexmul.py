@@ -34,15 +34,17 @@ def test_indexmul(indexmul_backend, empty):
     assert torch.autograd.gradgradcheck(fn, (x, z), fast_mode=True)
 
 
-def test_indexmul_env_dispatch(monkeypatch):
+@pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
+def test_indexmul_env_dispatch(monkeypatch, implementation):
     active = custom_kernels.CUSTOM_KERNELS_ACTIVE
     try:
         with monkeypatch.context() as m:
             m.setattr(settings, "USE_ENV_KERNELS", "indexmul")
-            m.setattr(settings, "USE_INDEXMUL_KERNELS", "pytorch")
+            m.setattr(settings, "USE_INDEXMUL_KERNELS", implementation)
             custom_kernels.set_custom_kernels("pytorch")
-            i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
-            s, z, e = torch.randn(3, 2), torch.randn(4, 5), torch.randn(4, 2, 5)
+            device = "cuda" if implementation == "triton" else "cpu"
+            i, j = torch.tensor([[0, 1, 0], [1, 2, 1]], device=device)
+            s, z, e = (torch.randn(shape, device=device) for shape in [(3, 2), (4, 5), (4, 2, 5)])
             for name, args in [("envsum", (s, z)), ("sensesum", (e, z)), ("featsum", (e, s))]:
                 result = getattr(custom_kernels, name)(*args, i, j)
                 torch.testing.assert_close(result, getattr(env_pytorch, name)(*args, i, j))

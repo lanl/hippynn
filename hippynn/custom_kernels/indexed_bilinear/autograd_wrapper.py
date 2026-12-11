@@ -53,4 +53,6 @@ def indexmul(x, z, alpha, beta, gamma=None, output_size=None):
         if index is not None:
             if index.shape != (n_pairs,) or index.device != x.device or index.dtype not in (torch.int32, torch.int64):
                 raise ValueError("Expected one integer index per pair on the operand device")
+    # Any of the maps can become a gather index in the backward kernels.
+    alpha, beta, gamma = (i.contiguous() if i is not None else None for i in (alpha, beta, gamma))
     return _indexmul(x, z, alpha, beta, gamma, output_size)
