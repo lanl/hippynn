@@ -1,0 +1,57 @@
+"""CPU indexmul: each thread owns complete output rows, including their pair reductions."""
+
+import numba
+import numpy as np
+import torch
+
+from ..registry import IndexMulKernels
+from ..utils import cached_csr
+from .autograd_wrapper import _indexmul, _empty_output, indexmul
+from .indexmul_pytorch import indexmul as pytorch_indexmul
+
+
+@numba.njit(parallel=True, cache=True)
+def _contract(x, z, alpha, beta, starts, order, y):
+    # Empty index arrays denote pair order. The pair-owned case needs no sorting.
+    for row in numba.prange(y.shape[0]):
+        start = starts[row] if starts.size else row
+        stop = starts[row + 1] if starts.size else row + 1
+        for edge in range(start, stop):
+            p = order[edge] if order.size else edge
+            a = alpha[p] if alpha.size else p
+            b = beta[p] if beta.size else p
+            for u in range(x.shape[1]):
+                for v in range(z.shape[1]):
+                    for c in range(x.shape[2]):
+                        value = x[a, u, c, 0] * z[b, v, c, 0]
+                        for k in range(1, x.shape[3]):
+                            value += x[a, u, c, k] * z[b, v, c, k]
+                        y[row, u, v, c] += value
+
+
+@_indexmul.register_kernel("cpu")
+def _cpu_indexmul(x, z, alpha, beta, gamma, output_size):
+    if x.dtype not in (torch.float32, torch.float64):
+        return pytorch_indexmul(x, z, alpha, beta, gamma, output_size)
+    output = _empty_output(x, z, alpha, beta, gamma, output_size).zero_()
+    if not x.numel() or not z.numel() or not output.numel():
+        return output
+    empty = np.empty(0, dtype=np.int64)
+    if gamma is None:
+        starts = order = empty
+    else:
+        starts, order = cached_csr(gamma, output_size)
+        starts, order = starts.numpy(), order.numpy()
+    # Rotated operands often have a strided reduction axis. Copy once rather than per neighbor.
+    _contract(x.detach().contiguous().numpy(), z.detach().contiguous().numpy(),
+              alpha.numpy() if alpha is not None else empty, beta.numpy() if beta is not None else empty,
+              starts, order, output.numpy())
+    return output
+
+
+def numba_indexmul(x, z, alpha, beta, gamma=None, output_size=None):
+    impl = indexmul if x.device.type == "cpu" else pytorch_indexmul
+    return impl(x, z, alpha, beta, gamma, output_size)
+
+
+numba_indexmul_kernels = IndexMulKernels("numba", numba_indexmul)

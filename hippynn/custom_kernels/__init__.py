@@ -75,6 +75,7 @@ def populate_custom_kernel_availability():
     # Look for CPU-capable kernels.
     try:
         import numba
+        from .indexed_bilinear import indexmul_numba
         from .env import env_numba
         from .env import env_atomic
         from .polynomials import polynomials_numba

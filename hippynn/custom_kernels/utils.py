@@ -6,7 +6,7 @@ Utilities for the custom kernels, including pre-sorting the indices.
 import torch
 import threading
 from contextlib import contextmanager
-from functools import partial
+from functools import lru_cache
 import collections
 from typing import List
 
@@ -117,8 +117,27 @@ def _make_cache():
 _CACHE_STORE = collections.defaultdict(_make_cache)
 
 
+def _pair_csr(key, output_size, version):
+    # Unlike get_id_and_starts, include isolated and trailing rows and avoid a nonzero sync.
+    sorted_key, permutation = torch.sort(key, stable=True)
+    boundaries = torch.arange(output_size + 1, dtype=key.dtype, device=key.device)
+    return torch.searchsorted(sorted_key, boundaries), permutation
+
+
+# One contraction and its adjoints can use three different owner maps.
+_cached_pair_csr = lru_cache(maxsize=4)(_pair_csr)
+
+
+def cached_csr(key, output_size):
+    """Stable pair permutation and row boundaries, keyed by tensor identity, size and mutation version."""
+    if key.is_inference():  # Inference tensors have no version counter.
+        return _pair_csr(key, output_size, None)
+    return _cached_pair_csr(key, output_size, key._version)
+
+
 def clear_pair_cache():
     _CACHE_STORE.clear()
+    _cached_pair_csr.cache_clear()
 
 
 CACHE_LOCK_MISSES = 0
