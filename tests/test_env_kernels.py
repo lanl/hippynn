@@ -22,6 +22,30 @@ for kname in TEST_KERNELS:
 
 from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
+from hippynn.custom_kernels.utils import cached_csr, resort_pairs, resort_pairs_cached
+
+
+@pytest.mark.parametrize("sort", [resort_pairs, resort_pairs_cached])
+def test_pair_sort(sort):
+    key = torch.tensor([2, 0, 2, 0])
+    values = torch.arange(len(key))
+    for size, ids, starts in [(None, [0, 2], [0, 2, 4]), (3, [0, 1, 2], [0, 2, 2, 4]), (4, [0, 1, 2, 3], [0, 2, 2, 4, 4])]:
+        order, rows, bounds, sorted_key, (other,) = sort(key, [values], output_size=size)
+        assert order.tolist() == other.tolist() == [1, 3, 0, 2]
+        assert sorted_key.tolist() == [0, 0, 2, 2]
+        assert rows.tolist() == ids
+        assert bounds.tolist() == starts
+    assert sort(key[:0], [], output_size=3)[2].tolist() == [0, 0, 0, 0]
+
+
+def test_cached_csr():
+    key = torch.tensor([2, 0, 2, 0])
+    order = resort_pairs_cached(key, [], output_size=4)[0]
+    assert cached_csr(key, 4)[1] is order
+    key[0] = 0
+    starts, order = cached_csr(key, 4)
+    assert starts.tolist() == [0, 3, 3, 4, 4]
+    assert order.tolist() == [0, 1, 3, 2]
 
 
 @pytest.mark.filterwarnings("ignore:.*Fake error*.")
