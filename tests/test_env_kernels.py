@@ -22,7 +22,18 @@ for kname in TEST_KERNELS:
 
 from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
-from hippynn.custom_kernels.utils import cached_csr, resort_pairs, resort_pairs_cached
+from hippynn.custom_kernels.utils import cached_csr, clear_pair_cache, resort_pairs, resort_pairs_cached
+
+
+def test_pair_sort_after_inference():
+    clear_pair_cache()
+    key = torch.tensor([2, 0, 2, 0])
+    with torch.inference_mode():
+        resort_pairs_cached(key, [])
+    values = torch.randn(4, requires_grad=True)
+    _, _, _, _, (sorted_values,) = resort_pairs_cached(key, [values])
+    sorted_values.sum().backward()
+    torch.testing.assert_close(values.grad, torch.ones_like(values))
 
 
 @pytest.mark.parametrize("sort", [resort_pairs, resort_pairs_cached])

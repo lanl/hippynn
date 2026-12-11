@@ -94,7 +94,10 @@ def _cached_sort(key, output_size):
         for entry in entries:
             if entry.matches(key, output_size):
                 return entry
-        entry = _CacheEntry(key, output_size)
+        # A regular key can be reused for training after an inference pass. The
+        # cached permutation must then be a tensor that autograd can save.
+        with torch.inference_mode(False):
+            entry = _CacheEntry(key, output_size)
         entries.append(entry)
         return entry
     finally:
