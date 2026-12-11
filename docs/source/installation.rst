@@ -6,8 +6,8 @@ Requirements
 ^^^^^^^^^^^^
 
 Requirements:
-    * Python_ >= 3.9
-    * pytorch_ >= 2.0
+    * Python_ >= 3.14
+    * pytorch_ >= 2.15
     * numpy_
 
 Recommended Optional Dependencies:
@@ -21,9 +21,11 @@ Other Optional Dependencies:
     * cupy_ (alternative for accelerating GPU performance)
     * tqdm_ (for progress bars)
     * graphviz_ (for visualizing model graphs)
-    * h5py_ (for loading ani-h5 datasets)
     * pytorch-lightning_ (for distributed training)
     * opt_einsum_ (backend for accelerating some pytorch operations)
+    * scipy_ (for KD-tree pair finders and molecular dynamics analysis)
+    * MDAnalysis_ (for reading molecular dynamics trajectories)
+    * cattrs_ and pyyaml_ (for graph serialization)
 
 Interfacing codes:
     * ASE_
@@ -46,6 +48,10 @@ Interfacing codes:
 .. _pytorch-lightning: https://github.com/Lightning-AI/pytorch-lightning
 .. _hippynn: https://github.com/lanl/hippynn/
 .. _opt_einsum: https://github.com/dgasmith/opt_einsum
+.. _scipy: https://scipy.org/
+.. _MDAnalysis: https://www.mdanalysis.org/
+.. _cattrs: https://catt.rs/
+.. _pyyaml: https://pyyaml.org/
 
 Installation Instructions
 ^^^^^^^^^^^^^^^^^^^^^^^^^
@@ -68,7 +74,7 @@ On a recent mac with zsh instead of bash, this command must be escaped as::
 
     % pip install hippynn\[full\]
 
-Install hippynn usnig conda
+Install hippynn using conda
 ---------------------------
 Install using conda::
 
@@ -99,15 +105,21 @@ If numpy and pytorch are not currently installed, this command will install them
 Once hippynn is installed, you can proceed to add optional packages as needed for
 various extended functionality.
 
-Install Optional Dependencies using conda
+Install Dependencies using conda
 ******************************************
-Install dependencies from conda using recommended channels::
+To get all dependencies from conda instead, create a conda environment from ``environment.yml``
+before installing hippynn. It uses the conda-forge channel and conda's package names,
+some of which differ from pip's (``pytorch`` for ``torch``, ``python-graphviz`` for ``graphviz``)::
 
-    $ conda install -c pytorch -c conda-forge --file conda_requirements.txt
+    $ conda env create -f environment.yml
+    $ conda activate hippynn
+    $ pip install -e .
+
+Use ``conda env create -n <name> -f environment.yml`` for a different environment name.
 
 .. note::
-  If you wish to do a cpu-only install, you may need to comment
-  out ``cupy`` from the conda_requirements.txt file.
+  ``cupy`` and ``triton`` need a CUDA GPU. For a cpu-only install, such as on a mac,
+  remove them from ``environment.yml``.
 
 Install Optional Dependencies using pip
 ******************************************
@@ -133,17 +145,13 @@ Note on installing cupy with conda
 When using conda, sometimes both pytorch and cupy try to install cuda toolkit components,
 but using different and conflicting mechanisms. If you encounter difficulties with using
 a GPU after installing cupy, we recommend trying uninstalling it from conda and installing
-it from pypi. `Link to cupy installation instructions <cupy_install>`_
+it from pypi. `Link to cupy installation instructions <cupy_install_>`_
 
 .. _cupy_install: https://docs.cupy.dev/en/stable/install.html#installing-cupy-from-pypi
 
 Misc. Notes
 -----------
 
-- You can also install dependencies with pip from requirements.txt .
-- Likewise with conda from conda_requirements.txt .
-- If you don't want pip to install them, conda install from file before installing ``hippynn``.
-  You may want to use -c pytorch for the pytorch channel.
-  For ase and cupy, you probably want to use -c conda-forge.
-- Optional dependencies are in optional_dependencies.txt
+- The dependencies and the groups of optional dependencies (``full``, ``tests``, ``docs``)
+  are listed in ``pyproject.toml``.
 

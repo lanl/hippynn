@@ -20,7 +20,7 @@ for kname in TEST_KERNELS:
     KERNEL_PARAMETRIZATION.append(pytest.param(kname, marks=marks))
 
 
-from hippynn.custom_kernels.env_pytorch import envsum, sensesum, featsum
+from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
 
 
@@ -85,7 +85,7 @@ def test_meta_envsum_fails_when_bad(default_envtest_args):
     args.no_gpu = True
     args.no_cpu = False
     args.implementation = "bad_kernels"
-    import hippynn.custom_kernels.test_env as test_env
+    import hippynn.custom_kernels.env.test_env as test_env
 
     with pytest.raises(RuntimeError) as e:
         print("NOTE: the following is supposed to fail:")
@@ -102,6 +102,6 @@ def test_envsum_kernel(implementation, cuda_status, default_envtest_args):
     args.no_gpu = not cuda_status
     args.no_cpu = cuda_status
 
-    import hippynn.custom_kernels.test_env as test_env
+    import hippynn.custom_kernels.env.test_env as test_env
 
     test_env.main(args)

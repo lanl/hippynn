@@ -1,0 +1,27 @@
+# A conda environment with all of hippynn's dependencies, from conda-forge. From the repository root:
+#     conda env create -f environment.yml
+#     conda activate hippynn
+#     pip install -e .
+# cupy and triton need a CUDA GPU; remove them for a CPU-only environment, such as on a mac.
+name: hippynn
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.14
+  - numpy
+  - pytorch>=2.15
+  - triton
+  - numba
+  - cupy
+  - matplotlib
+  - ase
+  - h5py
+  - tqdm
+  - python-graphviz
+  - lightning
+  - scipy
+  - opt_einsum
+  - mdanalysis
+  - pyyaml
+  - cattrs>=26.2
+  - black

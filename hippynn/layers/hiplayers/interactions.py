@@ -145,14 +145,15 @@ class InteractLayerVec(InteractLayer):
         n_atoms_real = in_features.shape[0]
         sense_vals = self.sensitivity(dist_pairs)
 
-        # Sensitivity stacking
-        sense_vec = sense_vals.unsqueeze(1) * (coord_pairs / dist_pairs.unsqueeze(1)).unsqueeze(2)
-        sense_vec = sense_vec.reshape(-1, self.n_dist * 3)
-        sense_stacked = torch.concatenate([sense_vals, sense_vec], dim=1)
+        # Tensor stacking
+        rhats = coord_pairs / dist_pairs.unsqueeze(1)
+        tensors_stacked = torch.concatenate([torch.ones_like(dist_pairs).unsqueeze(1), rhats], dim=1)
 
-        # Message passing, stack sensitivities to coalesce custom kernel call.
+        # Message passing, stack tensors to coalesce custom kernel call.
         # shape (n_atoms, n_nu + 3*n_nu, n_feat)
-        env_features_stacked = custom_kernels.envsum(sense_stacked, in_features, pair_first, pair_second)
+        env_features_stacked = custom_kernels.tensor_envsum(
+            tensors_stacked, sense_vals, in_features, pair_first, pair_second
+        )
         # shape (n_atoms, 4, n_nu, n_feat)
         env_features_stacked = env_features_stacked.reshape(-1, 4, self.n_dist, self.nf_in)
 
@@ -196,26 +197,24 @@ class InteractLayerQuad(InteractLayerVec):
         sense_vals = self.sensitivity(dist_pairs)
 
         ####
-        # Sensitivity calculations
-        # scalar: sense_vals
-        # vector: sense_vec
-        # quadrupole: sense_quad
+        # Tensor calculations
+        # scalar: ones
+        # vector: rhats
+        # quadrupole: rhatsqflat
         rhats = coord_pairs / dist_pairs.unsqueeze(1)
-        sense_vec = sense_vals.unsqueeze(1) * rhats.unsqueeze(2)
-        sense_vec = sense_vec.reshape(-1, self.n_dist * 3)
         rhatsquad = rhats.unsqueeze(1) * rhats.unsqueeze(2)
         rhatsquad = (rhatsquad + rhatsquad.transpose(1, 2)) / 2
         tr = torch.diagonal(rhatsquad, dim1=1, dim2=2).sum(dim=1) / 3.0  # Add divide by 3 early to save flops
         tr = tr.unsqueeze(1).unsqueeze(2) * torch.eye(3, dtype=tr.dtype, device=tr.device).unsqueeze(0)
         rhatsquad = rhatsquad - tr
         rhatsqflat = rhatsquad.reshape(-1, 9)[:, self.upper_ind]  # Upper-diagonal part
-        sense_quad = sense_vals.unsqueeze(1) * rhatsqflat.unsqueeze(2)
-        sense_quad = sense_quad.reshape(-1, self.n_dist * 5)
-        sense_stacked = torch.concatenate([sense_vals, sense_vec, sense_quad], dim=1)
+        tensors_stacked = torch.concatenate([torch.ones_like(dist_pairs).unsqueeze(1), rhats, rhatsqflat], dim=1)
 
-        # Message passing, stack sensitivities to coalesce custom kernel call.
+        # Message passing, stack tensors to coalesce custom kernel call.
         # shape (n_atoms, n_nu + 3*n_nu + 5*n_nu, n_feat)
-        env_features_stacked = custom_kernels.envsum(sense_stacked, in_features, pair_first, pair_second)
+        env_features_stacked = custom_kernels.tensor_envsum(
+            tensors_stacked, sense_vals, in_features, pair_first, pair_second
+        )
         # shape (n_atoms, 9, n_nu, n_feat)
         env_features_stacked = env_features_stacked.reshape(-1, 9, self.n_dist, self.nf_in)
 
@@ -330,14 +329,11 @@ class HOPInteractionLayer(InteractLayer):
         features_out_selfpart = self.selfint(in_features)
 
         n_atoms_real = in_features.shape[0]
-        n_pair, n_tensor_comp = tensor_rhats.shape
+        n_tensor_comp = tensor_rhats.shape[1]
 
         # set up sensitivity for message passing
         sense_scalar = self.sensitivity(dist_pairs)
-        sensitivity = sense_scalar.unsqueeze(1) * tensor_rhats.unsqueeze(2)
-        sense_flat = sensitivity.reshape(n_pair, n_tensor_comp * self.n_dist)
-
-        env_features = custom_kernels.envsum(sense_flat, in_features, pair_first, pair_second)
+        env_features = custom_kernels.tensor_envsum(tensor_rhats, sense_scalar, in_features, pair_first, pair_second)
 
         # apply weights to tensor features
         weights_rs = torch.reshape(self.int_weights.permute(0, 2, 1), (self.n_dist * self.nf_in, self.nf_out))

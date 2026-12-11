@@ -32,6 +32,11 @@ Breaking changes:
   accepted but does not emit a deprecation warning.
 - ``ValueNode`` moved from ``nodes/base/base.py`` to its own
   ``nodes/base/value.py``. Import it from ``hippynn.graphs.nodes.base`` as before.
+- The envsum custom kernel modules (``env_pytorch``, ``env_triton``, ``test_env``, etc.)
+  moved to the ``hippynn.custom_kernels.env`` subpackage, along with ``autograd_wrapper``,
+  whose ``_lock_device`` moved to ``hippynn.custom_kernels.utils``. ``calc_invariants`` moved to
+  ``hippynn.custom_kernels.polynomials.polynomials_pytorch``. ``calc_invariants`` can
+  still be imported from ``hippynn.layers.hiplayers.tensors``.
 - ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
   Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
   Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
@@ -83,6 +88,12 @@ New Features:
 - Added the ``SerializableNode`` mixin, which lets node classes declare the
   attributes stored in their serialized records. ``InputNode`` and ``AutoModule``
   use it.
+- Added triton kernels for HIP-NN-TS and HIP-HOP-NN: a fused tensor message passing
+  kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
+  invariants (``custom_kernels.hop_invariants``), which also has a numba implementation for CPU.
+  ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` evaluates each polynomial in a separate triton program.
+- Added the ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``
+  settings, which override ``USE_CUSTOM_KERNELS`` for each family of custom kernels.
 
 
 
@@ -96,6 +107,9 @@ Improvements:
   iterable of ``ase.Atoms`` objects (e.g., the result of ``ase.io.read`` 
   or ``ase.io.iread``).
 - Improve speed of `calculate_rdf` and `calculate_adf` functions.
+- ``environment.yml`` replaces ``conda_requirements.txt``, creating a conda environment with all dependencies
+  from conda-forge. ``requirements.txt`` is removed, as ``pyproject.toml`` lists the dependencies.
+  ``MDAnalysis`` is added to the ``full`` optional dependencies.
 
 
 

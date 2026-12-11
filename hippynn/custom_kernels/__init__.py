@@ -42,13 +42,17 @@ For more information, see :doc:`/user_guide/ckernels`
 # If your custom kernel has constraints on what devices or hardware configurations are possible,
 # the have your module raise an ImportError. You may also want to use
 # warnings.warn to warn the user of why the implementation is not available.
+# Implementations of other kernel families (TensorMessagePassingKernels, PolynomialKernels)
+# are registered under the same name, and are used when that name is active; otherwise
+# set_custom_kernels uses the pytorch implementation of that family.
 import warnings
 from typing import Union
 import torch
 from .. import settings
-from .registry import MessagePassingKernels
-from . import env_pytorch
-
+from .registry import MessagePassingKernels, TensorMessagePassingKernels, PolynomialKernels
+from .env import env_pytorch
+from .tensor_env import tensor_env_pytorch
+from .polynomials import polynomials_pytorch
 
 
 class CustomKernelError(Exception):
@@ -70,13 +74,14 @@ def populate_custom_kernel_availability():
     # Look for CPU-capable kernels.
     try:
         import numba
-        from . import env_numba
-        from . import env_atomic
+        from .env import env_numba
+        from .env import env_atomic
+        from .polynomials import polynomials_numba
     except ImportError:
         pass
 
     try:
-        from . import env_sparse
+        from .env import env_sparse
     except ImportError:
         pass
 
@@ -84,14 +89,16 @@ def populate_custom_kernel_availability():
     if torch.cuda.is_available():
         try:
             import cupy
-            from . import env_cupy
+            from .env import env_cupy
         except ImportError:
             pass
 
         try:
             import triton
             # Note: Device capability check is located in env_triton now.
-            from . import env_triton
+            from .env import env_triton
+            from .tensor_env import tensor_env_triton
+            from .polynomials import polynomials_triton
         except ImportError:
             pass
 
@@ -107,6 +114,12 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         - :func:`hippynn.custom_kernels.envsum`
         - :func:`hippynn.custom_kernels.sensesum`
         - :func:`hippynn.custom_kernels.featsum`
+        - :func:`hippynn.custom_kernels.tensor_envsum`
+        - :func:`hippynn.custom_kernels.hop_invariants`
+
+    `active` selects the implementation of all kernel families, unless overridden by the setting of a family
+    (``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_POLYNOMIAL_KERNELS``), which take the same values.
+    These default to "auto", which uses `active` if the family implements it, and otherwise pytorch.
 
     Special non-implementation-name values are:
         - True: - Use the best GPU kernel from recommended implementations, error if none are available.
@@ -118,7 +131,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     """
     populate_custom_kernel_availability()
 
-    global envsum, sensesum, featsum, CUSTOM_KERNELS_ACTIVE
+    global envsum, sensesum, featsum, tensor_envsum, hop_invariants, CUSTOM_KERNELS_ACTIVE
 
     if active is False:
         active = "pytorch"
@@ -159,10 +172,13 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
 
     # Ok, finally set the implementation. Note that get_implementation
     # will error with type CustomKernelError if not found.
-    kernel_implementation = MessagePassingKernels.get_implementation(active)
-    envsum = kernel_implementation.envsum
-    sensesum = kernel_implementation.sensesum
-    featsum = kernel_implementation.featsum
+    MessagePassingKernels.get_implementation(active)  # Error even if USE_ENV_KERNELS overrides active.
+    env_kernels = MessagePassingKernels.select_implementation(active)
+    envsum = env_kernels.envsum
+    sensesum = env_kernels.sensesum
+    featsum = env_kernels.featsum
+    tensor_envsum = TensorMessagePassingKernels.select_implementation(active).tensor_envsum
+    hop_invariants = PolynomialKernels.select_implementation(active).hop_invariants
     CUSTOM_KERNELS_ACTIVE = active
 
     return active
@@ -192,9 +208,11 @@ try_custom_kernels = settings.USE_CUSTOM_KERNELS
 
 CUSTOM_KERNELS_ACTIVE = None  #: Which custom kernel implementation is currently active.
 
-envsum = None  #: See :func:`hippynn.custom_kernels.env_pytorch.envsum` for more information.
-sensesum = None  #: See :func:`hippynn.custom_kernels.env_pytorch.sensesum` for more information.
-featsum = None  #: See :func:`hippynn.custom_kernels.env_pytorch.featsum` for more information.
+envsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.envsum` for more information.
+sensesum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.sensesum` for more information.
+featsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.featsum` for more information.
+tensor_envsum = None  #: See :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum` for more information.
+hop_invariants = None  #: See :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants` for more information.
 
 try:
     set_custom_kernels(try_custom_kernels)
@@ -209,6 +227,8 @@ except Exception as ee:
     envsum = env_pytorch.envsum
     sensesum = env_pytorch.sensesum
     featsum = env_pytorch.featsum
+    tensor_envsum = tensor_env_pytorch.tensor_envsum
+    hop_invariants = polynomials_pytorch.calc_invariants
     CUSTOM_KERNELS_ACTIVE = False
 
 del try_custom_kernels

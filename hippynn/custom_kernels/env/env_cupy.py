@@ -18,7 +18,7 @@ except ImportError:
     from .env_pytorch import envsum as envsum_alternative, sensesum as sensesum_alternative, featsum as featsum_alternative
 
 from .env_numba import WrappedEnvsum, WrappedSensesum, WrappedFeatsum
-from .utils import resort_pairs_cached
+from ..utils import resort_pairs_cached
 
 from hippynn.custom_kernels import MessagePassingKernels
 
