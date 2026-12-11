@@ -143,6 +143,13 @@ class TensorMessagePassingKernels(KernelRegistry):
     setting = "USE_TENSOR_ENV_KERNELS"
 
 
+class IndexMulKernels(KernelRegistry):
+    """Implementations of :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_pytorch.indexmul`."""
+
+    ops = ("indexmul",)
+    setting = "USE_INDEXMUL_KERNELS"
+
+
 class PolynomialKernels(KernelRegistry):
     """Implementations of :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`."""
 

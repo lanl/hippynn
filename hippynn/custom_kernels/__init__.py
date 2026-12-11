@@ -42,15 +42,16 @@ For more information, see :doc:`/user_guide/ckernels`
 # If your custom kernel has constraints on what devices or hardware configurations are possible,
 # the have your module raise an ImportError. You may also want to use
 # warnings.warn to warn the user of why the implementation is not available.
-# Implementations of other kernel families (TensorMessagePassingKernels, PolynomialKernels)
+# Implementations of other kernel families (TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels)
 # are registered under the same name, and are used when that name is active; otherwise
 # set_custom_kernels uses the pytorch implementation of that family.
 import warnings
 from typing import Union
 import torch
 from .. import settings
-from .registry import MessagePassingKernels, TensorMessagePassingKernels, PolynomialKernels
+from .registry import MessagePassingKernels, TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels
 from .env import env_pytorch
+from .indexed_bilinear import indexmul_pytorch, operations
 from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
 
@@ -115,10 +116,11 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         - :func:`hippynn.custom_kernels.sensesum`
         - :func:`hippynn.custom_kernels.featsum`
         - :func:`hippynn.custom_kernels.tensor_envsum`
+        - :func:`hippynn.custom_kernels.indexmul`
         - :func:`hippynn.custom_kernels.hop_invariants`
 
     `active` selects the implementation of all kernel families, unless overridden by the setting of a family
-    (``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_POLYNOMIAL_KERNELS``), which take the same values.
+    (``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``, ``USE_POLYNOMIAL_KERNELS``), which take the same values.
     These default to "auto", which uses `active` if the family implements it, and otherwise pytorch.
 
     Special non-implementation-name values are:
@@ -131,7 +133,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     """
     populate_custom_kernel_availability()
 
-    global envsum, sensesum, featsum, tensor_envsum, hop_invariants, CUSTOM_KERNELS_ACTIVE
+    global envsum, sensesum, featsum, tensor_envsum, indexmul, hop_invariants, CUSTOM_KERNELS_ACTIVE
 
     if active is False:
         active = "pytorch"
@@ -178,6 +180,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     sensesum = env_kernels.sensesum
     featsum = env_kernels.featsum
     tensor_envsum = TensorMessagePassingKernels.select_implementation(active).tensor_envsum
+    indexmul = IndexMulKernels.select_implementation(active).indexmul
     hop_invariants = PolynomialKernels.select_implementation(active).hop_invariants
     CUSTOM_KERNELS_ACTIVE = active
 
@@ -194,6 +197,7 @@ _POSSIBLE_CUSTOM_KERNELS = (
     "cupy",
     "pytorch",
     "sparse",
+    "indexmul",
     "auto",  # This means, if possible, use order in _RECOMMENDED_CUSTOM_KERNELS below.
 )
 
@@ -212,6 +216,7 @@ envsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.envsum` for 
 sensesum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.sensesum` for more information.
 featsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.featsum` for more information.
 tensor_envsum = None  #: See :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum` for more information.
+indexmul = None  #: See :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_pytorch.indexmul`.
 hop_invariants = None  #: See :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants` for more information.
 
 try:
@@ -228,6 +233,7 @@ except Exception as ee:
     sensesum = env_pytorch.sensesum
     featsum = env_pytorch.featsum
     tensor_envsum = tensor_env_pytorch.tensor_envsum
+    indexmul = indexmul_pytorch.indexmul
     hop_invariants = polynomials_pytorch.calc_invariants
     CUSTOM_KERNELS_ACTIVE = False
 
