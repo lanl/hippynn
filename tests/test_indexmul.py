@@ -1,10 +1,12 @@
 """Indexed bilinear primitives, their environment adapters and interaction schedules."""
 
+from unittest.mock import patch
+
 import pytest
 import torch
 
 from hippynn import custom_kernels, settings
-from hippynn.custom_kernels import schedules
+from hippynn.custom_kernels import schedules, utils
 from hippynn.custom_kernels.env import env_pytorch
 from hippynn.custom_kernels.registry import IndexMulKernels, MessagePassingKernels
 from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
@@ -80,6 +82,27 @@ def test_schedule_gradients(kernel_settings, implementation, angular, empty):
         return y, gradients, force_grads
 
     torch.testing.assert_close(evaluate(schedules.premix), evaluate(schedules.postmix))
+
+
+@pytest.mark.skipif("numba" not in IndexMulKernels.get_available_implementations(), reason="Requires CPU kernels with pair sorting")
+@pytest.mark.parametrize("schedule", ["postmix", "premix"])
+def test_pair_cache_double_backward(kernel_settings, schedule):
+    kernel_settings.USE_ENV_KERNELS = kernel_settings.USE_INDEXMUL_KERNELS = "numba"
+    kernel_settings.INTERACTION_SCHEDULE = schedule
+    custom_kernels.set_custom_kernels("pytorch")
+    utils.clear_pair_cache()
+    sense, features, weights = [torch.randn(shape, requires_grad=True) for shape in [(4, 2), (4, 3), (2, 5, 3)]]
+    i, j = torch.tensor([[0, 2, 0, 2], [2, 1, 2, 0]])
+
+    # Count misses after sorting: spying on the original keys would itself keep their Python objects alive.
+    with patch.object(utils, "get_id_and_starts", wraps=utils.get_id_and_starts) as build_rows:
+        y = custom_kernels.interaction_sum(sense, features, weights, i, j)
+        del i, j
+        assert build_rows.call_count == 1  # Only the forward order.
+        grad_sense, _ = torch.autograd.grad(y.square().sum(), (sense, features), create_graph=True)
+        assert build_rows.call_count == 2  # First use of the reverse order.
+        torch.autograd.grad(grad_sense.square().sum(), (features, weights))
+        assert build_rows.call_count == 2  # Both orders were reused.
 
 
 def test_heuristic_schedule(kernel_settings):
