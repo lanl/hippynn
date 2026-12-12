@@ -16,7 +16,7 @@ from time import perf_counter
 import torch
 
 from .. import custom_kernels, settings
-from .indexed_bilinear.operations import angsum, mixmsg
+from .indexmul_operations import angsum, mixmsg
 
 
 def postmix(sense, features, weights, pair_first, pair_second, angular=None):

@@ -7,8 +7,8 @@ each of which allocates a zero tensor of the full input shape and copies into it
 That cost recurs when the backward passes are themselves differentiated for force training.
 """
 
-from ... import custom_kernels
-from ..registry import MessagePassingKernels
+from .. import custom_kernels
+from .registry import MessagePassingKernels
 
 
 def envsum(sensitivities, features, pair_first, pair_second):

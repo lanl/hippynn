@@ -52,7 +52,8 @@ import torch
 from .. import settings
 from .registry import MessagePassingKernels, TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels
 from .env import env_pytorch
-from .indexed_bilinear import indexmul_pytorch, operations
+from .indexed_bilinear import indexmul_pytorch
+from . import indexmul_operations  # Register the indexmul implementation of the environment operations.
 from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
 from .schedules import interaction_sum
