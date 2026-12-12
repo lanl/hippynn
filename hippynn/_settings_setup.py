@@ -99,8 +99,8 @@ def kernel_handler(kernel_string):
 
 def schedule_handler(schedule):
     schedule = schedule.lower()
-    if schedule not in ("postmix", "premix", "auto"):
-        raise ValueError("INTERACTION_SCHEDULE must be postmix, premix or auto")
+    if schedule not in ("postmix", "premix", "heuristic", "auto"):
+        raise ValueError("INTERACTION_SCHEDULE must be postmix, premix, heuristic or auto")
     return schedule
 
 

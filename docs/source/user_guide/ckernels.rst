@@ -192,10 +192,14 @@ neighbor contributions. ``INTERACTION_SCHEDULE`` controls this order independent
   sensitivities and sums the messages with the angular components. For scalar interactions a single
   contraction sums directly onto atoms. This avoids the full tensor environment but can be more
   expensive when the input feature dimension is small.
-* ``auto`` compares the forward operation counts and, when they are within a factor of ten, times
-  the two warmed-up forwards. The choice is cached per device, dtype, active kernels and shape,
+* ``heuristic`` chooses the schedule with fewer estimated forward multiply-adds, using ``postmix``
+  on ties or when there are no pairs. It runs only the chosen schedule. Individual kernels may
+  still compile and autotune.
+* ``auto`` compares the same counts and, when they are within a factor of ten, times the two
+  warmed-up forwards. The timed choice is cached per device, dtype, active kernels and shape,
   grouping similar atom and neighbor counts. The first call can include compilation of both schedules.
-  The choice does not account for backward time. Different orders may round differently.
+
+Neither selection method accounts for backward time. Different orders may round differently.
 
 The premix contractions use :func:`~hippynn.custom_kernels.indexmul`, which multiplies rows selected by
 pair indices and optionally sums them into output rows. Both adjoints are the same contraction with

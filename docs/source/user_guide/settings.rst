@@ -92,7 +92,7 @@ The following settings are available:
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - INTERACTION_SCHEDULE
      - Choose the order of feature mixing and message passing in scalar HIP-NN and HIP-HOP-NN interactions.
-     - postmix, premix, auto
+     - postmix, premix, heuristic, auto
      - postmix
      - Yes
    * - USE_TENSOR_ENV_KERNELS

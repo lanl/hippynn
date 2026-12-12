@@ -69,6 +69,14 @@ def _time_schedules(args, device):
 
 
 def _select_schedule(sense, features, weights, pair_first, pair_second, angular):
+    schedule = settings.INTERACTION_SCHEDULE
+    if schedule == "postmix":
+        return postmix
+    if schedule == "premix":
+        return premix
+    if schedule not in ("heuristic", "auto"):
+        raise ValueError(f"Unknown INTERACTION_SCHEDULE: {schedule!r}")
+
     n_atoms, n_pairs = features.shape[0], sense.shape[0]
     if not n_pairs:
         return postmix
@@ -94,7 +102,10 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
     postmix_mm_cost = n_atoms * n_tensor * n_out * n_dist * n_in
     postmix_cost = envsum_cost + postmix_mm_cost
 
-    # Skip compiling and allocating the more expensive schedule only for a large cost difference.
+    if schedule == "heuristic":
+        return premix if premix_cost < postmix_cost else postmix
+
+    # In auto mode, skip compiling and allocating the more expensive schedule only for a large cost difference.
     # Otherwise time both: the counts ignore memory traffic and the relative speeds of mm and indexed sums.
     if postmix_cost > 10 * premix_cost:
         return premix
@@ -120,11 +131,5 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
     over k, f and the pairs p of each central atom. Returns [atoms, d, a], or [atoms, a] for scalar interactions.
     """
     args = sense, features, weights, pair_first, pair_second, angular
-    schedule = settings.INTERACTION_SCHEDULE
-    if schedule == "postmix":
-        return postmix(*args)
-    if schedule == "premix":
-        return premix(*args)
-    if schedule == "auto":
-        return _select_schedule(*args)(*args)
-    raise ValueError(f"Unknown INTERACTION_SCHEDULE: {schedule!r}")
+    schedule = _select_schedule(*args)
+    return schedule(*args)

@@ -82,6 +82,24 @@ def test_schedule_gradients(kernel_settings, implementation, angular, empty):
     torch.testing.assert_close(evaluate(schedules.premix), evaluate(schedules.postmix))
 
 
+def test_heuristic_schedule(kernel_settings):
+    kernel_settings.INTERACTION_SCHEDULE = "heuristic"
+    custom_kernels.set_custom_kernels("pytorch")
+    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
+    sense, features = torch.randn(3, 2), torch.randn(4, 3)
+    # Scalar schedules have the same matrix product cost. The narrower side wins the pair sum.
+    for n_out, expected in [(2, schedules.premix), (3, schedules.postmix), (5, schedules.postmix)]:
+        weights = torch.randn(2, n_out, 3)
+        assert schedules._select_schedule(sense, features, weights, i, j, None) is expected
+
+    # With five outputs, adding angular components reverses the scalar choice.
+    weights, angular = torch.randn(2, 5, 3), torch.randn(3, 4)
+    args = sense, features, weights, i, j, angular
+    assert schedules._select_schedule(*args) is schedules.premix
+    torch.testing.assert_close(custom_kernels.interaction_sum(*args), schedules.postmix(*args))
+    assert schedules._select_schedule(sense[:0], features, weights, i[:0], j[:0], angular[:0]) is schedules.postmix
+
+
 def test_auto_schedule(kernel_settings, monkeypatch):
     kernel_settings.INTERACTION_SCHEDULE = "auto"
     custom_kernels.set_custom_kernels("pytorch")
