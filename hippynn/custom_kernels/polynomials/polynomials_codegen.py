@@ -22,6 +22,7 @@ import collections
 import hashlib
 import linecache
 
+import torch
 import triton
 from triton.experimental import gluon
 from triton.experimental.gluon import language as gl
@@ -135,6 +136,11 @@ def generated_kernel(coefs, terms, sizes):
     """Compile once for each table in the polynomial cache, independent of batch size."""
     name = "evaluate_hop_polynomials"
     return compile_kernel(name, kernel_source(name, table_to_polynomials(coefs, terms, sizes)))
+
+
+def concatenate(x, grad_output):
+    """Keep adjacent points contiguous in the derivative input, with a single copy."""
+    return torch.cat([x.t(), grad_output.t()]).t()
 
 
 def evaluate_polynomials(x, coefs, terms, sizes):

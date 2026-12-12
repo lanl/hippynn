@@ -8,13 +8,13 @@ to each polynomial table instead of interpreting it.
 See :mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the representation of the polynomials.
 """
 import warnings
+from functools import cache, partial
 import torch
 import torch.nn.functional as F
 import triton
 import triton.language as tl
-from ..utils import _lock_device
 from ..registry import PolynomialKernels
-from .hop_polynomials import hop_polynomials, polynomial_derivative
+from .autograd_wrapper import wrap_polynomials
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
 try:
@@ -170,101 +170,59 @@ def evaluate_polynomials_parallel_kernel(
     tl.store(output_ptr + point_offsets * n_polynomials + poly, output, mask=point_mask)
 
 
-def _with_offsets(coefs, terms, sizes, n_input):
-    """Adds the index of the first monomial of each polynomial, used by the parallel kernel."""
-    return coefs, terms, sizes, n_input, sizes.cumsum(0, dtype=sizes.dtype) - sizes
+@cache
+def _gather_table(terms, sizes):
+    """Pad the degree to a power of two and locate the first monomial of each polynomial."""
+    degree = terms.shape[1]
+    terms = F.pad(terms, (0, triton.next_power_of_2(degree) - degree), value=-1).to(torch.int32).contiguous()
+    sizes = sizes.to(torch.int32)
+    offsets = sizes.cumsum(0, dtype=sizes.dtype) - sizes
+    return terms, sizes, offsets
 
 
-class EvaluatePolynomials(torch.autograd.Function):
-    """
-    Evaluates level `level` of a list of polynomial collections, where each level is the derivative
-    of the previous one; the backward pass evaluates the next level, so this is differentiable to any order.
-    """
+def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
+    """Launch the sequential or parallel gather kernel on one polynomial table."""
+    terms, sizes, offsets = _gather_table(terms, sizes)
+    n_points, n_input = x.shape
+    (n_polynomials,) = sizes.shape
+    n_monomials, degree = terms.shape
 
-    @staticmethod
-    def forward(ctx, x, levels, level, mode):
-        ctx.save_for_backward(x)
-        ctx.levels = levels
-        ctx.level = level
-        ctx.mode = mode
-
-        # The lock serializes the kernel launch, and the append to levels, which is shared through the cache.
-        with _lock_device(x):
-            if len(levels) == level:
-                levels.append(_with_offsets(*polynomial_derivative(*levels[-1][:4])))
-            coefs, terms, sizes, n_input, offsets = levels[level]
-            if mode == "codegen":
-                return polynomials_codegen.evaluate_polynomials(x, coefs, terms, sizes)
-
-            n_points, _ = x.shape
-            (n_polynomials,) = sizes.shape
-            n_monomials, degree = terms.shape
-
-            input_size = max(triton.next_power_of_2(n_input), 4)  # tl.gather fails to compile on smaller axes.
-            x = F.pad(x, (0, input_size - n_input)).contiguous()
-            output = x.new_empty((n_points, n_polynomials))
-
-            dtype = tl.float32
-            if x.dtype == torch.float64:
-                dtype = tl.float64
-
-            point_bucket = 4 ** (n_points.bit_length() // 2)
-            if mode == "parallel":
-                grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]), n_polynomials)
-                evaluate_polynomials_parallel_kernel[grid](
-                    x, coefs, terms, sizes, offsets, output,
-                    n_polynomials, n_monomials, input_size, n_points, point_bucket, degree, dtype=dtype,
-                )
-            else:
-                grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]),)
-                evaluate_polynomials_kernel[grid](
-                    x, coefs, terms, sizes, output,
-                    n_polynomials, n_monomials, input_size, n_points, point_bucket, degree, dtype=dtype,
-                )
-        return output
-
-    @staticmethod
-    def backward(ctx, grad_output):
-        (x,) = ctx.saved_tensors
-        if ctx.mode == "codegen":
-            # Keep adjacent points contiguous for the generated kernel.
-            inputs = torch.cat([x.t(), grad_output.t()]).t()
-        else:
-            inputs = torch.cat([x, grad_output], dim=1)
-        grad_x = EvaluatePolynomials.apply(inputs, ctx.levels, ctx.level + 1, ctx.mode)
-        return grad_x, None, None, None
+    input_size = max(triton.next_power_of_2(n_input), 4)  # tl.gather fails to compile on smaller axes.
+    x = F.pad(x, (0, input_size - n_input)).contiguous()
+    output = x.new_empty((n_points, n_polynomials))
+    dtype = tl.float64 if x.dtype == torch.float64 else tl.float32
+    point_bucket = 4 ** (n_points.bit_length() // 2)
+    if parallel:
+        grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]), n_polynomials)
+        evaluate_polynomials_parallel_kernel[grid](
+            x, coefs, terms, sizes, offsets, output,
+            n_polynomials, n_monomials, input_size, n_points, point_bucket, degree, dtype=dtype,
+        )
+    else:
+        grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]),)
+        evaluate_polynomials_kernel[grid](
+            x, coefs, terms, sizes, output,
+            n_polynomials, n_monomials, input_size, n_points, point_bucket, degree, dtype=dtype,
+        )
+    return output
 
 
-_POLYNOMIAL_CACHE = {}
+_sequential = wrap_polynomials(evaluate_polynomials)
+_parallel = wrap_polynomials(partial(evaluate_polynomials, parallel=True))
 
 
-def _hop_invariants(l_max, n_max, tensor_features, C, mode):
+def _hop_invariants(l_max, n_max, tensor_features, C, implementation):
     if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
-
-    # Polynomials depend on the bases C, which are constant, so they are cached by their storage.
-    device, dtype = tensor_features.device, tensor_features.dtype
-    key = l_max, n_max, device, dtype, *(c.data_ptr() for c in C)
-    if key not in _POLYNOMIAL_CACHE:
-        coefs, terms, sizes, n_input = hop_polynomials(l_max, n_max, dict(enumerate(C)))
-        # Pad the degree to a power of 2 for the kernel; derivatives keep the same degree.
-        degree = terms.shape[1]
-        terms = F.pad(terms, (0, triton.next_power_of_2(degree) - degree), value=-1).contiguous()
-        polynomials = coefs.to(device, dtype), terms.to(device, torch.int32), sizes.to(device, torch.int32), n_input
-        _POLYNOMIAL_CACHE[key] = [_with_offsets(*polynomials)]
-    return EvaluatePolynomials.apply(tensor_features, _POLYNOMIAL_CACHE[key], 0, mode)
+    return implementation(l_max, n_max, tensor_features, C)
 
 
 def hop_invariants(l_max, n_max, tensor_features, C, parallel=False):
-    return _hop_invariants(l_max, n_max, tensor_features, C, "parallel" if parallel else "sequential")
+    return _hop_invariants(l_max, n_max, tensor_features, C, _parallel if parallel else _sequential)
 
 
 def hop_invariants_parallel(l_max, n_max, tensor_features, C):
-    return _hop_invariants(l_max, n_max, tensor_features, C, "parallel")
-
-
-def hop_invariants_codegen(l_max, n_max, tensor_features, C):
-    return _hop_invariants(l_max, n_max, tensor_features, C, "codegen")
+    return _hop_invariants(l_max, n_max, tensor_features, C, _parallel)
 
 
 triton_polynomial_kernels = PolynomialKernels("triton", hop_invariants)
@@ -276,4 +234,9 @@ if torch.version.hip is None:
     except ImportError:
         pass  # Gluon is optional.
     else:
+        _codegen = wrap_polynomials(polynomials_codegen.evaluate_polynomials, polynomials_codegen.concatenate)
+
+        def hop_invariants_codegen(l_max, n_max, tensor_features, C):
+            return _hop_invariants(l_max, n_max, tensor_features, C, _codegen)
+
         triton_codegen_polynomial_kernels = PolynomialKernels("triton_codegen", hop_invariants_codegen)
