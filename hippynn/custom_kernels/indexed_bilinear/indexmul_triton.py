@@ -20,7 +20,7 @@ import triton
 import triton.language as tl
 
 from ..registry import IndexMulKernels
-from ..utils import _lock_device, cached_csr
+from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _indexmul, _empty_output, indexmul
 
 
@@ -229,7 +229,7 @@ def _cuda_indexmul(x, z, alpha, beta, gamma, output_size):
         if gamma is None:
             _autotuner(_pair_owned, x.device)[grid](x, z, alpha, beta, y, **sizes)
         else:
-            starts, order = cached_csr(gamma, rows)
+            order, _, starts = csr_pointers_cached(gamma, rows)
             sizes["DEGREE_BITS"] = triton.cdiv(len(gamma), rows).bit_length()
             _autotuner(_atom_owned, x.device)[grid](x, z, alpha, beta, y, starts, order, **sizes)
     return y

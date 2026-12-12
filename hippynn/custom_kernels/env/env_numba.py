@@ -13,7 +13,7 @@ import numba
 import numba.cuda
 import numpy as np
 
-from ..utils import resort_pairs_cached
+from ..utils import csr_pointers_cached, resort_pairs_cached
 from .tensor_wrapper import via_numpy, NumbaCompatibleTensorFunction
 from ..registry import MessagePassingKernels
 
@@ -36,7 +36,7 @@ class WrappedEnvsum(NumbaCompatibleTensorFunction):
         sense, feat, pfirst, psecond = args
         psecond_hold = psecond
         argsort, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond])
-        resort_pairs_cached(psecond_hold, [])
+        csr_pointers_cached(psecond_hold)  # Precompute the permutation for backward.
         args = sense, feat, pfirst, psecond, atom1_ids, atom1_starts
         return super().__call__(*args, **kwargs)
 
@@ -188,7 +188,7 @@ class WrappedFeatsum(NumbaCompatibleTensorFunction):
         env, sense, pfirst, psecond = args
         pfirst_hold = pfirst
         argsort, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst])
-        resort_pairs_cached(pfirst_hold, [])
+        csr_pointers_cached(pfirst_hold)  # Precompute the permutation for backward.
         args = env, sense, pfirst, psecond, atom2_ids, atom2_starts
         return super().__call__(*args, **kwargs)
 

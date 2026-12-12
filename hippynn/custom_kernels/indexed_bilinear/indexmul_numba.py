@@ -12,7 +12,7 @@ import numpy as np
 import torch
 
 from ..registry import IndexMulKernels
-from ..utils import cached_csr
+from ..utils import csr_pointers_cached
 from .autograd_wrapper import _indexmul, _empty_output, indexmul
 from .indexmul_pytorch import indexmul as pytorch_indexmul
 
@@ -57,7 +57,7 @@ def _cpu_indexmul(x, z, alpha, beta, gamma, output_size):
     if gamma is None:
         starts = order = empty
     else:
-        starts, order = cached_csr(gamma, output_size)
+        order, _, starts = csr_pointers_cached(gamma, output_size)
         starts, order = starts.numpy(), order.numpy()
     # Rotated operands often have a strided reduction axis. Copy once rather than per neighbor.
     _contract(x.detach().contiguous().numpy(), z.detach().contiguous().numpy(),

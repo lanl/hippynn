@@ -18,7 +18,7 @@ except ImportError:
     from .env_pytorch import envsum as envsum_alternative, sensesum as sensesum_alternative, featsum as featsum_alternative
 
 from .env_numba import WrappedEnvsum, WrappedSensesum, WrappedFeatsum
-from ..utils import resort_pairs_cached
+from ..utils import csr_pointers_cached, resort_pairs_cached
 
 from hippynn.custom_kernels import MessagePassingKernels
 
@@ -170,7 +170,7 @@ class CupyEnvsum(CupyGPUKernel):
 
         psecond_hold = psecond
         argsort, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond])
-        resort_pairs_cached(psecond_hold, [])
+        csr_pointers_cached(psecond_hold)  # Precompute the permutation for backward.
 
         n_pairs, n_nu = sense.shape
         n_atoms, n_feat = feat.shape
@@ -243,7 +243,7 @@ class CupyFeatsum(CupyGPUKernel):
 
         pfirst_hold = pfirst
         argsort, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst])
-        resort_pairs_cached(pfirst_hold, [])
+        csr_pointers_cached(pfirst_hold)  # Precompute the permutation for backward.
 
         (n_pairs,) = pfirst.shape
         n_atoms, n_nu, n_feat = env.shape

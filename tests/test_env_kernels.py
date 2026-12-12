@@ -22,7 +22,7 @@ for kname in TEST_KERNELS:
 
 from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
-from hippynn.custom_kernels.utils import cached_csr, clear_pair_cache, resort_pairs, resort_pairs_cached
+from hippynn.custom_kernels.utils import clear_pair_cache, csr_pointers_cached, resort_pairs, resort_pairs_cached
 
 
 def test_pair_sort_after_inference():
@@ -49,12 +49,19 @@ def test_pair_sort(sort):
     assert sort(key[:0], [], output_size=3)[2].tolist() == [0, 0, 0, 0]
 
 
-def test_cached_csr():
+def test_csr_pointers_cached():
+    clear_pair_cache()
     key = torch.tensor([2, 0, 2, 0])
-    order = resort_pairs_cached(key, [], output_size=4)[0]
-    assert cached_csr(key, 4)[1] is order
+    order, ids, starts = csr_pointers_cached(key)
+    assert ids.tolist() == [0, 2]
+    assert starts.tolist() == [0, 2, 4]
+    assert resort_pairs_cached(key.clone(), [])[0] is order
+    order, ids, starts = csr_pointers_cached(key, 4)
+    assert ids.tolist() == [0, 1, 2, 3]
+    assert starts.tolist() == [0, 2, 2, 4, 4]
+    assert resort_pairs_cached(key, [], output_size=4)[0] is order
     key[0] = 0
-    starts, order = cached_csr(key, 4)
+    order, _, starts = csr_pointers_cached(key, 4)
     assert starts.tolist() == [0, 3, 3, 4, 4]
     assert order.tolist() == [0, 1, 3, 2]
 
