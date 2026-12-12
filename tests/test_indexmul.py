@@ -112,8 +112,8 @@ def test_heuristic_schedule(kernel_settings):
     i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
     sense, features = torch.randn(3, 2), torch.randn(4, 3)
     # Scalar schedules have the same matrix product cost. The narrower side wins the pair sum.
-    for n_out, expected in [(2, schedules.premix), (3, schedules.postmix), (5, schedules.postmix)]:
-        weights = torch.randn(2, n_out, 3)
+    for nf_out, expected in [(2, schedules.premix), (3, schedules.postmix), (5, schedules.postmix)]:
+        weights = torch.randn(2, nf_out, 3)
         assert schedules._select_schedule(sense, features, weights, i, j, None) is expected
 
     # With five outputs, adding angular components reverses the scalar choice.

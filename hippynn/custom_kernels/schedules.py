@@ -21,25 +21,25 @@ from .indexmul_operations import angsum, mixmsg
 
 def postmix(sense, features, weights, pair_first, pair_second, angular=None):
     """Sum the environment first, then mix distance and feature channels with one matrix product."""
-    n_dist, n_out, n_in = weights.shape
+    n_dist, nf_out, nf_in = weights.shape
     if angular is None:
         env = custom_kernels.envsum(sense, features, pair_first, pair_second)
     else:
         env = custom_kernels.tensor_envsum(angular, sense, features, pair_first, pair_second)
     # The environment reshape is a view; only the smaller weights are permuted and copied.
     # The weight permutation can be eliminated by reshaping the initialization.
-    flat_weights = weights.transpose(1, 2).reshape(n_dist * n_in, n_out)
-    result = torch.mm(env.reshape(-1, n_dist * n_in), flat_weights)
+    flat_weights = weights.transpose(1, 2).reshape(n_dist * nf_in, nf_out)
+    result = torch.mm(env.reshape(-1, n_dist * nf_in), flat_weights)
     if angular is not None:
-        result = result.reshape(features.shape[0], angular.shape[1], n_out)
+        result = result.reshape(features.shape[0], angular.shape[1], nf_out)
     return result
 
 
 def premix(sense, features, weights, pair_first, pair_second, angular=None):
     """Mix features once per atom, then form radial messages and sum their angular components."""
-    n_dist, n_out, n_in = weights.shape
-    premixed = torch.mm(features, weights.reshape(n_dist * n_out, n_in).t())
-    premixed = premixed.reshape(features.shape[0], n_dist, n_out)
+    n_dist, nf_out, nf_in = weights.shape
+    premixed = torch.mm(features, weights.reshape(n_dist * nf_out, nf_in).t())
+    premixed = premixed.reshape(features.shape[0], n_dist, nf_out)
     if angular is None:
         # Accumulate directly, without a message tensor or an angular column of ones.
         return mixmsg(sense, premixed, pair_second, pair_first)
@@ -80,7 +80,7 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
     n_atoms, n_pairs = features.shape[0], sense.shape[0]
     if not n_pairs:
         return postmix
-    n_dist, n_out, n_in = weights.shape
+    n_dist, nf_out, nf_in = weights.shape
     n_tensor = 1 if angular is None else angular.shape[1]
 
     # Count forward multiply-adds. For pair p, i is pair_first[p] and j is pair_second[p].
@@ -89,17 +89,17 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
     #   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]
     #   angsum: Y[i,d,a] += T[p,d] M[p,a]
     # For scalar interactions mixmsg sums directly onto i, so there is no separate angsum.
-    premix_mm_cost = n_atoms * n_dist * n_out * n_in
-    mixmsg_cost = n_pairs * n_out * n_dist
-    angsum_cost = 0 if angular is None else n_pairs * n_tensor * n_out
+    premix_mm_cost = n_atoms * n_dist * nf_out * nf_in
+    mixmsg_cost = n_pairs * nf_out * n_dist
+    angsum_cost = 0 if angular is None else n_pairs * n_tensor * nf_out
     premix_cost = premix_mm_cost + mixmsg_cost + angsum_cost
 
     # Postmix: accumulate the environment E, then apply V separately for each tensor component.
     #   envsum or tensor_envsum: E[i,d,k,f] += (T[p,d] S[p,k]) Z[j,f]
     #   mm:                     Y[i,d,a] = sum_{k,f} V[k,a,f] E[i,d,k,f]
     # Count the accumulation, not the separate cost of forming T*S. For scalar envsum, T is just 1.
-    envsum_cost = n_pairs * n_tensor * n_dist * n_in
-    postmix_mm_cost = n_atoms * n_tensor * n_out * n_dist * n_in
+    envsum_cost = n_pairs * n_tensor * n_dist * nf_in
+    postmix_mm_cost = n_atoms * n_tensor * nf_out * n_dist * nf_in
     postmix_cost = envsum_cost + postmix_mm_cost
 
     if schedule == "heuristic":
@@ -136,8 +136,10 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
     """
     Compute the weighted interaction, omitting the self term and bias.
 
-    With weights[k,a,f], sum angular[p,d] * sense[p,k] * weights[k,a,f] * features[pair_second[p],f]
-    over k, f and the pairs p of each central atom. Returns [atoms, d, a], or [atoms, a] for scalar interactions.
+    Contract sense (n_pairs, n_dist), features (n_atoms, nf_in) and weights (n_dist, nf_out, nf_in)
+    with optional angular components (n_pairs, n_tensor). For each central atom, sum
+    angular[p,d] * sense[p,k] * weights[k,a,f] * features[pair_second[p],f] over k, f and its pairs p.
+    Return (n_atoms, n_tensor, nf_out), or (n_atoms, nf_out) when the angular factor is omitted.
     """
     args = sense, features, weights, pair_first, pair_second, angular
     schedule = _select_schedule(*args)
