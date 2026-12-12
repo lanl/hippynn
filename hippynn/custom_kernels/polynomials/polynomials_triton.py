@@ -14,7 +14,7 @@ import torch.nn.functional as F
 import triton
 import triton.language as tl
 from ..registry import PolynomialKernels
-from .autograd_wrapper import wrap_polynomials
+from .autograd_wrapper import get_polynomial_levels, wrap_polynomials
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
 try:
@@ -211,10 +211,11 @@ _sequential = wrap_polynomials(evaluate_polynomials)
 _parallel = wrap_polynomials(partial(evaluate_polynomials, parallel=True))
 
 
-def _hop_invariants(l_max, n_max, tensor_features, C, implementation):
+def _hop_invariants(l_max, n_max, tensor_features, C, evaluate):
     if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
-    return implementation(l_max, n_max, tensor_features, C)
+    levels = get_polynomial_levels(l_max, n_max, tensor_features, C)
+    return evaluate(tensor_features, levels, 0)
 
 
 def hop_invariants(l_max, n_max, tensor_features, C, parallel=False):
@@ -234,7 +235,7 @@ if torch.version.hip is None:
     except ImportError:
         pass  # Gluon is optional.
     else:
-        _codegen = wrap_polynomials(polynomials_codegen.evaluate_polynomials, polynomials_codegen.concatenate)
+        _codegen = wrap_polynomials(polynomials_codegen.evaluate_polynomials)
 
         def hop_invariants_codegen(l_max, n_max, tensor_features, C):
             return _hop_invariants(l_max, n_max, tensor_features, C, _codegen)

@@ -7,7 +7,7 @@ import numba
 import numpy as np
 from ..env.tensor_wrapper import via_numpy
 from ..registry import PolynomialKernels
-from .autograd_wrapper import wrap_polynomials
+from .autograd_wrapper import get_polynomial_levels, wrap_polynomials
 from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
 
 PYTORCH_L_MAX = 1  #: hop_invariants uses pytorch up to this l_max, which is faster for these few invariants.
@@ -38,13 +38,14 @@ def evaluate_polynomials_kernel(x, coefs, terms, sizes):
     return output.T.copy()
 
 
-_hop_invariants = wrap_polynomials(evaluate_polynomials_kernel)
+evaluate_polynomials = wrap_polynomials(evaluate_polynomials_kernel)
 
 
 def hop_invariants(l_max, n_max, tensor_features, C):
     if tensor_features.device.type != "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
-    return _hop_invariants(l_max, n_max, tensor_features, C)
+    levels = get_polynomial_levels(l_max, n_max, tensor_features, C)
+    return evaluate_polynomials(tensor_features, levels, 0)
 
 
 numba_polynomial_kernels = PolynomialKernels("numba", hop_invariants)
