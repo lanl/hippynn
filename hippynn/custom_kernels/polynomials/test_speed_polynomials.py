@@ -1,9 +1,12 @@
 """
-Speed test for hop_invariants implementations, using the HIP-HOP invariants of order n_max=4 at each l_max.
+Compares the speed of the different implementations of hop_invariants.
 
-Times the forward pass, the backward pass (with create_graph, as for force training), and the double backward.
-Use ``--pytorch-l-max -1`` to time the polynomial kernels where hop_invariants would use pytorch
-(see ``PYTORCH_L_MAX`` in each implementation).
+By default we use n_max = 4 for each value of l_max. We time the forward,
+backwards and double-backwards passes separately, using ``create_graph=True``
+in the first backwards pass as in training to forces.
+
+Use ``--pytorch-l-max -1`` to time the custom kernels even for small values
+of l_max where we would ordinarily revert to pytorch (see ``PYTORCH_L_MAX``).
 """
 import importlib
 
@@ -27,7 +30,8 @@ def time_hop_invariants(hop_invariants, l_max, n_max, x, C, timers):
 
 
 def check_speed(implementation, compare_against, l_max, n_max, n_points, n_repetitions, device, dtype):
-    # Bases are made once, as in HopInvariantLayer, so implementations may cache on them.
+    # As in HopInvariantLayer, use the same basis tensors each time so we
+    # don't have to recompute the coefficients for every call.
     C = [c.to(device, dtype) for c in cmaps.values()]
     results = {}
     for impl in (compare_against, implementation):

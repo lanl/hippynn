@@ -1,25 +1,31 @@
 """
-Tiled Triton implementation of indexmul. Each program owns one tile of one output row,
-so it can accumulate all contributions locally and write the result once, without atomics.
+triton implementation of indexmul for GPU.
 
-The two kernels differ in how they find the pairs contributing to a row. With gamma
-(envsum, featsum), indexmul_atom_owned visits one atom's neighbors in sorted order.
-Without gamma (sensesum), indexmul_pair_owned skips sorting and the neighbor loop.
-Both use the same tile coordinates, contraction and output layout::
+For envsum and featsum we have to sum over the neighbors of each atom. In
+this case we sort the pairs according to gamma, and use indexmul_atom_owned.
+For sensesum we want a result for each pair, so there is no need to sort the
+pairs or loop over neighbors. We use indexmul_pair_owned instead.
+
+In both cases we divide each row of the output into blocks (tiles). Each
+triton program computes an entire tile, including the sum over neighbors if
+needed. This way we only write the result once and don't need atomic adds.
+The two kernels use the same functions to compute the indices, do the inner
+or outer product for one pair and store the result, as follows::
 
     parallel for row, tile in the output grid:
         u, v, c = _tile_indices(tile)             # vectors of length BU, BV, BC
-        if atom-owned:
+        if gamma is not None:
             acc = zeros(BU, BV, BC)
             for p in order[starts[row]:starts[row + 1]]:
                 acc += _contract_tile(p, u, v, c)
         else:
             acc = _contract_tile(row, u, v, c)    # row is the pair index
-        _store(row, u, v, c, acc)
+        _store(Y, acc, row, u, v, c)
 
-The choice of kernel is made before launch. Tile sizes are compile-time constants, but
-input strides are runtime arguments: transposed gradients can have strides proportional
-to the number of atoms or pairs, so specializing on them would recompile for new batches.
+We choose which kernel to call in python. The tile sizes are known at compile
+time, but we pass in the strides of the inputs. In the backwards pass, for
+example, a transpose can give us a stride proportional to the number of atoms
+or pairs. We don't want to recompile every time this number changes.
 """
 
 from functools import cache
@@ -36,7 +42,7 @@ from .autograd_wrapper import _empty_output, wrap_indexmul
 try:
     from .indexmul_numba import numba_indexmul
 except ImportError:
-    numba_indexmul = None  # Use the PyTorch fallback on CPU.
+    numba_indexmul = None  # If numba is unavailable, use pytorch on the CPU.
 
 
 @triton.jit
@@ -67,21 +73,25 @@ def _contract_tile(
     BK: tl.constexpr,
     dtype: tl.constexpr,
 ):
-    """Return the [BU, BV, BC] tile of sum_k X[a, u, c, k] * Z[b, v, c, k] for pair p."""
-    # Select each input row once, before stepping through K in blocks of BK. An absent
-    # map means the operand is already in pair order (e.g. sensitivities in envsum).
+    """Computes one (BU, BV, BC) block of the product for pair p, summing over k."""
+    # Look up the two rows before looping over blocks of size BK. If we already
+    # have one row for each pair, e.g. the sensitivities in envsum, use p directly.
     a = p if ALPHA is None else tl.load(ALPHA + p).to(tl.int64)
     b = p if BETA is None else tl.load(BETA + p).to(tl.int64)
     X = X + a * SX0
     Z = Z + b * SZ0
 
-    # Dot products (Nov 2026): with just one varying output axis, Triton generated
-    # layout conversions through shared memory at each K step of the general 4D path.
-    # The 2D products below kept the load layout through the reduction. Revisit these
-    # specializations as Triton's layout optimization improves. Tile sizes are constexpr,
-    # so only the selected path is compiled. Restore the singleton axes for the caller.
+    # Note (Nov 2026): For inner products with only one index varying in the
+    # output tile, we found that triton changed the layout of the 4-dimensional
+    # product below via shared memory for every block of k. With a 2-dimensional
+    # product it kept the original layout throughout the sum. We may not need
+    # these two special cases in future versions of triton.
+    #
+    # Since the block sizes are constexpr, we only compile one of the three cases.
+    # In the first two cases we put the length-one axes back in before returning.
 
-    # U varies: dot each of BU rows of X with the same vector from Z (e.g. sensesum).
+    # For sensesum, for example, we multiply each of BU rows of X by the same
+    # vector of features from Z and sum over the features.
     if BV == 1 and BC == 1:
         acc = tl.zeros((BU,), dtype)
         for inner in range(tl.cdiv(K, BK)):
@@ -93,7 +103,8 @@ def _contract_tile(
             acc += tl.sum(xx * zz[None, :], axis=1)
         return tl.reshape(acc, (BU, 1, 1))
 
-    # V varies: reuse one vector from X across BV rows of Z (e.g. mixmsg and featsum).
+    # For mixmsg and featsum, we instead multiply each of BV rows of Z by
+    # the same vector of sensitivities from X and sum over the sensitivities.
     if BU == 1 and BC == 1:
         acc = tl.zeros((BV,), dtype)
         for inner in range(tl.cdiv(K, BK)):
@@ -105,8 +116,8 @@ def _contract_tile(
             acc += tl.sum(zz * xx[None, :], axis=1)
         return tl.reshape(acc, (1, BV, 1))
 
-    # General case: load [BU, BC, BK] and [BV, BC, BK] once per K block. Zero-fill
-    # out-of-bounds loads so a partial final block contributes only its valid terms.
+    # In the general case we need (BU, BC, BK) elements of X and (BV, BC, BK)
+    # elements of Z. Use zeros for any missing elements in the last block.
     acc = tl.zeros((BU, BV, BC), dtype)
     for inner in range(tl.cdiv(K, BK)):
         k = inner * BK + tl.arange(0, BK)
@@ -120,17 +131,19 @@ def _contract_tile(
             mask=(v[:, None, None] < V) & (c[None, :, None] < C) & (k[None, None, :] < K),
             other=0,
         ).to(dtype)
-        # Broadcast across U and V, keeping channels independent. For K=1 (envsum,
-        # angsum) this is just an outer product per channel. No pair product is stored.
+        # For each c we take the outer product over u and v and sum over k.
+        # For envsum and angsum, K = 1, so we are just adding up outer products
+        # without storing an intermediate tensor for every pair.
         acc += tl.sum(xx[:, None, :, :] * zz[None, :, :, :], axis=3)
     return acc
 
 
 @triton.jit
 def _tile_indices(tile, V: tl.constexpr, C: tl.constexpr, BU: tl.constexpr, BV: tl.constexpr, BC: tl.constexpr):
-    """Decode the flat tile number within a row into three vectors of output indices."""
-    # The tile grid is [ceil(U/BU), nv, nc], with C tiles varying fastest. The last
-    # tile on each axis may extend past the row; loads and stores mask those indices.
+    """Computes the u, v and c indices for one tile of the output."""
+    # We number the tiles within each row as if they were a (ceil(U/BU), nv, nc)
+    # array, with c varying fastest. We mask out indices past the end of the
+    # array when loading the inputs and storing the result.
     nv = tl.cdiv(V, BV)
     nc = tl.cdiv(C, BC)
     u = (tile // (nv * nc)) * BU + tl.arange(0, BU)
@@ -141,8 +154,8 @@ def _tile_indices(tile, V: tl.constexpr, C: tl.constexpr, BU: tl.constexpr, BV: 
 
 @triton.jit
 def _store(Y, acc, row, u, v, c, U: tl.constexpr, V: tl.constexpr, C: tl.constexpr):
-    """Write the valid part of the accumulated tile into contiguous Y[row, u, v, c]."""
-    # Broadcast the same three index vectors used for the operand loads to the shape of acc.
+    """Stores the part of the tile which falls within the output array."""
+    # Use the same indices as for X and Z. Unlike the inputs, Y is always contiguous.
     offsets = row * (U * V * C) + u[:, None, None] * (V * C) + v[None, :, None] * C + c[None, None, :]
     valid = (u[:, None, None] < U) & (v[None, :, None] < V) & (c[None, None, :] < C)
     tl.store(Y + offsets, acc, mask=valid)
@@ -178,17 +191,19 @@ def indexmul_atom_owned(
     BK: tl.constexpr,
     LOOP_STAGES: tl.constexpr,
 ):
-    """Sum all pairs with gamma[p] == atom into one tile of that atom's output."""
-    # Each atom gets n_tiles consecutive programs, one per disjoint tile of [U, V, C].
+    """Computes indexmul with a sum over neighbors, as in envsum and featsum."""
+    # Consecutive groups of n_tiles programs each calculate the result for one atom.
     dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
     n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
     pid = tl.program_id(0).to(tl.int64)
     atom = pid // n_tiles
     u, v, c = _tile_indices(pid % n_tiles, V, C, BU, BV, BC)
 
-    # STARTS indexes the sorted pairs; ORDER maps each edge back to its original p so
-    # neither operand needs to be reordered. An isolated atom stores the initial zeros.
-    # LOOP_STAGES > 1 lets Triton overlap later neighbors' loads with this contraction.
+    # STARTS gives the first pair for this atom in the sorted list. We use ORDER
+    # to look up the original pair number rather than sorting X and Z as well.
+    # If the atom has no neighbors, start == stop and we store zeros.
+    # With LOOP_STAGES > 1, triton can start loading data for the next neighbor
+    # while we are still computing the contribution of this one.
     acc = tl.zeros((BU, BV, BC), dtype)
     start = tl.load(STARTS + atom)
     stop = tl.load(STARTS + atom + 1)
@@ -225,11 +240,11 @@ def indexmul_pair_owned(
     BK: tl.constexpr,
     TILE_MAJOR: tl.constexpr,
 ):
-    """One pair contributes to each row, so no CSR lookup or neighbor reduction is needed."""
+    """Computes indexmul for each pair separately, as in sensesum."""
     dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
-    # Both grids cover the same (pair, tile) combinations. Tile-major puts consecutive
-    # pairs at the same tile, which can reuse features when pairs share a neighbor.
-    # Pair-major puts consecutive tiles of one pair together, reusing that pair's rows.
+    # We can number the programs two ways. If we vary the pair index first,
+    # nearby pairs with the same neighbor may reuse its features. If we vary
+    # the tile index first, nearby programs use the same pair of input rows.
     if TILE_MAJOR:
         p = tl.program_id(0).to(tl.int64)
         tile = tl.program_id(1)
@@ -245,33 +260,38 @@ def indexmul_pair_owned(
 
 def _generate_autotune_candidates(configs, nargs, **kwargs):
     """
-    Choose which configurations Triton should time for this contraction, not the winner.
+    Generates the list of configurations to try when autotuning indexmul.
 
-    A full search over output tiles, reduction tiles, warps and launch order is expensive
-    at first use, especially since the adjoints introduce new shapes and strides. The
-    indexmulkernels sweep (Oct 2026) measured 18,451 configurations across 62 forward,
-    backward and force-training cases on one GPU. Its shortlist kept the best time within
-    3.6% of the full search on every measured case. The rules below are based on that
-    shortlist, not performance guarantees on other GPUs.
+    Trying all combinations of block sizes, numbers of warps and orders of the
+    programs takes quite a while. Also, the sizes and strides we need in the
+    backwards pass are generally different from those in the forward pass.
 
-    Triton calls this as early_config_prune. We replace the placeholder configs using
-    the actual operands (nargs) and launch parameters (kwargs) on a tuning cache miss.
+    In Oct 2026 we tested 18,451 configurations for 62 examples of forward,
+    backwards and double-backwards passes in indexmulkernels. On the GPU used
+    for those tests, we could restrict the search as described below and still
+    come within 3.6% of the best time in each case. Of course, the best choices
+    may be different on other GPUs.
+
+    We use triton's ``early_config_prune`` to do this. Rather than starting with
+    all possible configurations and eliminating most of them, we make the list
+    using the actual arguments to the kernel (nargs and kwargs).
     """
     args = {**nargs, **kwargs}
     y, k = args["Y"], args["K"]
 
-    # 1. Choose output tiles. Ignore singleton axes: envsum usually tiles U and V
-    # (outer product), sensesum tiles U and reduces K (dot), and a scalar times a
-    # vector only needs a single output axis. The adjoints can interchange U and V.
+    # 1. Block sizes for the output. In envsum we take an outer product, so
+    # we need blocks in both U and V. In sensesum we take an inner product
+    # over K and only need blocks in U. In the backwards pass the roles of U
+    # and V can be interchanged. Ignore any axes of length one.
     axes = [i for i, size in enumerate(y.shape[1:]) if size > 1]
     outer = len(axes) >= 2
     dot = len(axes) == 1 and k > 1
-    # One owner is one output row. Below eight owners per SM, also try splitting each
-    # row into more programs with narrower tiles, trading some data reuse for parallelism.
+    # For fewer than eight atoms (or pairs) per multiprocessor, also try smaller
+    # blocks. We may load the same data more often, but have more work to do in parallel.
     device = torch.cuda.get_device_properties(y.device)
     small = len(y) < 8 * device.multi_processor_count
     if outer:
-        # Try both orientations: a wider U tile reuses more of Z, a wider V tile more of X.
+        # Increasing BU lets us reuse more of Z, and increasing BV lets us reuse more of X.
         shapes = [(32, 64), (64, 32), (32, 128), (128, 32), (64, 64)]
         if small:
             shapes += [(16, 32), (32, 16)]
@@ -281,70 +301,78 @@ def _generate_autotune_candidates(configs, nargs, **kwargs):
             shapes.append((32,))
         size = y.shape[axes[0] + 1]
         if size <= 4:
-            # All the normal choices clip to the same width. Splitting even a width-4
-            # output into two programs paid off for narrow input layers in the sweep.
+            # Normally all the block sizes would be reduced to the same value here.
+            # For input layers with as few as four features, we found it was sometimes
+            # faster to divide even these four features between two programs.
             shapes.append((triton.next_power_of_2(size) // 2,))
     else:
         shapes = [(64,), (128,)]
 
-    # 2. Limit BU * BV * BC * BK as a proxy for register pressure. Several measured
-    # optima put 128 float32 elements per thread in one warp. Count half as many
-    # doubles, and scale with the hardware warp width (e.g. 32 or 64 threads). Use
-    # the same tile budget for two warps so we can compare both on the same work.
+    # 2. Limit BU * BV * BC * BK so we don't use too many registers. For several
+    # of the cases we tested, the best choice was one warp with 128 single precision
+    # numbers per thread. Allow half as many for double precision. The number of
+    # threads per warp can be 32 or 64. Use the same limit for two warps so that
+    # we can compare one and two warps for the same block sizes.
     elements_per_thread = 64 if y.dtype == torch.float64 else 128
     budget = elements_per_thread * device.warp_size
     full_k = triton.next_power_of_2(k)
     candidates = []
     seen = set()
     for shape in shapes:
-        # Clip to power-of-two extents for tl.arange. Untiled axes stay at one,
-        # including C when U and V already occupy the two axes of an outer tile.
+        # tl.arange requires powers of two. There is no advantage to larger blocks
+        # once we cover the whole axis. If we divide both U and V into blocks, we
+        # compute just one value of c at a time.
         blocks = [1, 1, 1]
         for axis, tile in zip(axes, shape):
             blocks[axis] = min(tile, triton.next_power_of_2(y.shape[axis + 1]))
         volume = math.prod(blocks)
 
-        # 3. Choose how much of the K reduction to perform at once. BK=1 is a serial
-        # loop; BK >= K reduces the whole dot in one pass. Layout matters because
-        # transposing operands in backward can turn a contiguous K into a strided K.
+        # 3. How much of the inner product do we compute at once? With BK = 1
+        # we sum over k sequentially, whereas for BK >= K we do the entire sum
+        # in one step. Which is faster depends in part on whether the elements
+        # are contiguous in k, which can change in the backwards pass.
         if dot:
             cap = min(256, full_k)
             if args["LAYOUT"] == 15:  # 4 * 3 + 3: K varies fastest in both operands.
-                # BK=16 or 32 won the long contiguous dots: these widths allow vector
-                # loads without the cross-thread reduction cost of a very wide tile.
+                # For long inner products with contiguous inputs we found BK = 16
+                # or 32 was fastest. We can still use vector loads without having to
+                # add up partial sums from as many threads as for larger values of BK.
                 k_tiles = {min(16, cap), min(32, cap), cap}
                 if k <= 32:
                     k_tiles.add(1)
             else:
-                # Short strided dots favored either extreme. For long ones also try
-                # the widest K tile that fits alongside this particular output tile.
+                # For short inner products with non-contiguous inputs either extreme
+                # worked well. For long ones also try the largest BK that fits with
+                # the block sizes we have chosen for the output.
                 k_tiles = {1, cap, min(cap, budget // volume)}
         else:
-            # K=1 for the measured outer products. Allow blocked K for general indexmul.
+            # K = 1 for the outer products we tested, but indexmul also allows K > 1.
             k_tiles = {1, min(full_k, budget // volume)}
 
-        # Several shapes may clip to the same tile. Compile and time each only once.
+        # After reducing the block sizes we may have duplicates. Only try each once.
         for bk in sorted(k_tiles):
             if not bk or volume * bk > budget or (*blocks, bk) in seen:
                 continue
             seen.add((*blocks, bk))
             bu, bv, bc = blocks
             tiles = dict(BU=bu, BV=bv, BC=bc, BK=bk)
-            # 4. One warp usually won, but two helped on small grids and narrow outputs.
-            # Four and eight did not improve on those choices in the sweep.
+            # 4. One warp was usually fastest, although two sometimes helped for
+            # small grids or few output features. Four and eight did not help in our tests.
             for warps in (1, 2):
-                if "DEGREE_BITS" in args:  # Atom-owned: tune the neighbor loop.
-                    # In Nov 2026 Triton pipelined only the innermost loop, so K must
-                    # fit in one pass. With one neighbor there is nothing to overlap.
-                    # Three stages helped outer products, but buffering both operands
-                    # gets expensive. Limit each stage to 16 input elements per thread.
+                if "DEGREE_BITS" in args:  # Sum over neighbors.
+                    # As of Nov 2026, triton could only pipeline the innermost loop.
+                    # To overlap loads for successive neighbors we therefore need BK >= K
+                    # and more than one neighbor. Three stages helped for outer products,
+                    # but we need storage for both inputs at each stage. Allow up to 16
+                    # input elements per thread per stage.
                     loads_per_neighbor = (bu + bv) * bc * bk
                     load_budget = 16 * device.warp_size * warps
                     pipeline = outer and args["DEGREE_BITS"] > 1 and bk >= k and loads_per_neighbor <= load_budget
                     variants = [dict(LOOP_STAGES=s) for s in ((1, 3) if pipeline else (1,))]
-                else:  # Pair-owned: tune the order of (pair, tile) programs instead.
-                    # Both orders won on different dots, even with one tile per pair.
-                    # Only tile-major uses the second grid dimension, limited to 65535.
+                else:  # One result per pair.
+                    # We found examples of inner products where each order was faster,
+                    # even with only one tile per pair. With TILE_MAJOR we use the second
+                    # grid dimension for the tiles, so we can have at most 65535 of them.
                     n_tiles = math.prod(triton.cdiv(n, b) for n, b in zip(y.shape[1:], blocks))
                     variants = [dict(TILE_MAJOR=False)]
                     if dot and n_tiles <= 65535:
@@ -355,8 +383,9 @@ def _generate_autotune_candidates(configs, nargs, **kwargs):
 
 @cache
 def _autotuner(kernel, device):
-    # Triton's key does not include the device. Pruning builds the list from the
-    # actual sizes but is only invoked when at least two configs are supplied.
+    # Keep a separate autotuner for each device, since triton doesn't include
+    # the device in its key. We need at least two configurations here for triton
+    # to call _generate_autotune_candidates and get the actual list.
     key = ["U", "V", "C", "K", "OWNER_BITS", "LAYOUT"]
     if kernel is indexmul_atom_owned:
         key.append("DEGREE_BITS")
@@ -369,11 +398,13 @@ def _autotuner(kernel, device):
 
 
 def _unit_axis(t):
-    """Classify the layout within a row by its smallest-stride axis, not necessarily stride one.
+    """
+    Returns the index of the axis with the smallest stride within one row.
+    The stride need not be one, e.g. for a transpose in the backwards pass.
 
-    Axis 1 is U (X) or V (Z), 2 is C and 3 is K. Ignore the row index and singleton
-    dimensions, whose strides tell us nothing about adjacent loads within a tile.
-    Prefer the last axis on ties and return 0 for a scalar row.
+    Axis 1 is U for X and V for Z, axis 2 is C and axis 3 is K. We ignore axes
+    of length one since we never use their strides. If two strides are equal
+    we prefer the last axis. For a single number per row we return 0.
     """
     axes = [a for a in (1, 2, 3) if t.shape[a] > 1]
     return min(axes, key=lambda a: (t.stride(a), -a), default=0)
@@ -389,13 +420,15 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
         tiles = triton.cdiv(u, meta["BU"]) * triton.cdiv(v, meta["BV"]) * triton.cdiv(c, meta["BC"])
         return (rows, tiles) if meta.get("TILE_MAJOR") else (rows * tiles,)
 
-    # Owner-count buckets span a factor of 16 so batch-size fluctuations rarely trigger retuning.
-    # Mean degree determines whether the neighbor loop pipelines, so keep power-of-two buckets there.
-    # Encode the two fastest axes as base-4 digits. This separates e.g. a transpose
-    # from a contiguous operand without putting batch-dependent strides in the key.
+    # We don't want to repeat the autotuning for small changes in batch size.
+    # Group the numbers of atoms or pairs by factors of 16, and the mean numbers
+    # of neighbors by factors of two, since the latter affect the neighbor loop.
+    # Each input has four possible values of _unit_axis. Combining them this way
+    # distinguishes e.g. a transpose from a contiguous input without including
+    # the actual strides, which can depend on batch size.
     layout = 4 * _unit_axis(x) + _unit_axis(z)
     sizes = dict(U=u, V=v, C=c, K=x.shape[-1], OWNER_BITS=rows.bit_length() // 4, LAYOUT=layout)
-    # Ignore strides of length-one axes, which are never used.
+    # The stride along an axis of length one is immaterial.
     for prefix, operand in (("SX", x), ("SZ", z)):
         for axis, size in enumerate(operand.shape):
             sizes[f"{prefix}{axis}"] = operand.stride(axis) if size > 1 else 0

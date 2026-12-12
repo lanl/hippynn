@@ -1,5 +1,7 @@
 """
-Pure pytorch implementation of the HIP-HOP invariants.
+Pure pytorch implementation of hop_invariants.
+
+See the :doc:`/user_guide/ckernels` section of the documentation for more information.
 """
 import torch
 from typing import Dict, List
@@ -7,9 +9,22 @@ from torch import Tensor
 from ..registry import PolynomialKernels
 
 
-# Note:! Jitting this function with torch.jit.script is broken, memory leak
+# Note: We have encountered a memory leak when using torch.jit.script on this function.
 # The order of the invariants I[i] must match HOP_INVARIANTS in hop_polynomials.
 def calc_invariants(l_max: int, n_max: int, tensor_features, C: List[Tensor]):
+    """
+    Computes the rotational invariants of the tensor features in HIP-HOP-NN.
+
+    We do the same calculation for each feature of each atom, so we combine
+    the atom and feature indices into one index, with ``n_points = n_atoms * nf_out``.
+    The number of components of each tensor feature is ``n_tensor = (l_max + 1)**2``.
+
+    :param l_max: maximum tensor order
+    :param n_max: maximum number of tensors multiplied together in an invariant
+    :param tensor_features: (n_points, n_tensor) floating point tensor
+    :param C: list of tensors giving the Cartesian basis for each order
+    :return: invariants (n_points, n_invariants) floating point tensor
+    """
     intermediates: Dict[str, Tensor] = {}
     invariants: Dict[int, Tensor] = {}
     im = intermediates

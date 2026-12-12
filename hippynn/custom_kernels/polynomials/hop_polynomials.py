@@ -1,23 +1,29 @@
 """
-Representation of the HIP-HOP invariants as polynomials in the components of the tensor features.
+Computes the coefficients of the HIP-HOP-NN invariants as polynomials in the
+components of the tensor features.
 
-A collection of polynomials is stored as its monomials, using:
+We store the monomials of each polynomial consecutively. For example, for
+``2 * x[0] * x[1] + x[2]`` we have two monomials with coefficients 2 and 1.
+Their indices are ``[0, 1]`` and ``[2, -1]``, respectively. The -1 just indicates
+that there is no second factor in the second monomial.
 
-- coefs, shape (n_monomials,): the coefficient of each monomial.
-- terms, shape (n_monomials, degree): the input components multiplied in each monomial, padded with -1.
-- sizes, shape (n_polynomials,): the number of monomials in each polynomial, whose monomials are contiguous.
-- n_input: the number of input components.
+We use the following notation for a set of polynomials:
 
-The gradient of a collection of polynomials p(x), contracted with the gradient g of the output,
-is again a collection of polynomials in the input (x, g), so polynomials can be differentiated to any order.
+* coefs (n_monomials,) floating point tensor of coefficients
+* terms (n_monomials, degree) index tensor indicating the factors in each monomial
+* sizes (n_polynomials,) index tensor giving the number of monomials in each polynomial
+* n_input, the number of components of the input
+
+The polynomials needed for the backwards pass have the same form. See
+:func:`polynomial_derivative` and :doc:`/user_guide/ckernels`.
 """
 import string
 import torch
 import torch.nn.functional as F
 
-# Einsum contractions of tensor features of each order, in the same order as
-# hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants computes them.
-# Keep in sync with calc_invariants by hand: entry i is its I[i].
+# Sums over tensor indices in einsum notation. Entry i gives I[i] in
+# polynomials_pytorch.calc_invariants. If you change the order in one
+# place, be sure to change it in the other as well.
 HOP_INVARIANTS = (
     "",
     "i,i",
@@ -37,17 +43,23 @@ HOP_INVARIANTS = (
 
 def invariant_polynomial(invariant, bases):
     """
-    :param invariant: einsum contraction of tensors, where the order of each tensor is its number of indices.
-    :param bases: dict mapping each order l to the cartesian basis of shape (3,)*l + (2l+1,)
-    :return: coefs, terms of the invariant as a polynomial in the irreducible components of all orders.
+    Computes the polynomial for one invariant. For example, ``"i,ij,j"``
+    specifies the product of a vector, a second order tensor and a vector,
+    summed over i and j.
+
+    :param invariant: indices to sum over, in einsum notation
+    :param bases: dictionary giving the Cartesian basis of shape ``(3,)*l + (2*l+1,)`` for each order l
+    :return: coefs and terms for the polynomial in the irreducible tensor components
     """
     indices = invariant.split(",")
-    # Contract the bases, keeping the basis axis of each tensor, to get coefficients of all monomials.
+    # Do the indicated sums over Cartesian indices, leaving one extra index for
+    # each tensor. These indices tell us which components multiply each coefficient.
     extra = [c for c in string.ascii_letters if c not in invariant][: len(indices)]
     equation = ",".join(i + e for i, e in zip(indices, extra, strict=True)) + "->" + "".join(extra)
     coef_tensor = torch.einsum(equation, *(bases[len(i)] for i in indices))
 
-    # Components of order l start at l**2 in the input. Sort terms of each monomial to combine like terms.
+    # The components of order l start at l**2. Sort the indices within each
+    # monomial so that e.g. x[0]*x[1] and x[1]*x[0] get added together.
     nonzero = coef_tensor.nonzero()
     offsets = torch.tensor([len(i) ** 2 for i in indices])
     terms, inverse = (nonzero + offsets).sort(dim=1).values.unique(dim=0, return_inverse=True)
@@ -58,10 +70,12 @@ def invariant_polynomial(invariant, bases):
 
 def hop_polynomials(l_max, n_max, bases):
     """
-    :param l_max: maximum tensor order.
-    :param n_max: maximum number of tensors in each invariant.
-    :param bases: dict mapping each order up to l_max to its cartesian basis.
-    :return: coefs, terms, sizes, n_input of the invariants as computed by calc_invariants.
+    Computes the polynomials for the invariants used in calc_invariants, in the same order.
+
+    :param l_max: maximum tensor order
+    :param n_max: maximum number of tensors multiplied together in an invariant
+    :param bases: dictionary giving the Cartesian basis for each order through l_max
+    :return: coefs, terms, sizes and n_input as described above
     """
     bases = {l: b.detach().to("cpu", torch.float64) for l, b in bases.items()}
     bases[0] = bases[0].reshape(1)  # The order 0 basis is stored with shape (1, 1).
@@ -80,21 +94,33 @@ def hop_polynomials(l_max, n_max, bases):
 
 def polynomial_derivative(coefs, terms, sizes, n_input):
     """
-    Computes the polynomials sum_j g_j dp_j/dx_i for each input component i, with input (x, g).
+    Computes the polynomials needed in the backwards pass.
 
-    :return: coefs, terms, sizes, n_input of the derivative polynomials, with the same degree.
+    If p is the result of evaluating the original polynomials at x, and g is the
+    gradient of the loss with respect to p, we need ``sum_j g[j] * dp[j]/dx[i]``
+    for each input i. This is a polynomial of the same degree in the combined
+    inputs (x, g).
+
+    :param coefs: (n_monomials,) floating point tensor of coefficients
+    :param terms: (n_monomials, degree) index tensor indicating the factors in each monomial
+    :param sizes: (n_polynomials,) number of monomials in each polynomial
+    :param n_input: number of components of x
+    :return: coefs, terms, sizes and n_input for the backwards pass
     """
     n_monomials, degree = terms.shape
     grad_terms = n_input + torch.repeat_interleave(torch.arange(len(sizes), device=terms.device), sizes)
 
-    # Differentiate each monomial with respect to the term in each position, replacing it by the output gradient.
+    # For each occurrence of x[i] in a monomial of p[j], replace that factor
+    # by g[j]. The indices for g start at n_input, just after the last component of x.
     replace = torch.eye(degree, dtype=torch.bool, device=terms.device)
     d_terms = torch.where(replace, grad_terms[:, None, None], terms[:, None, :])
     d_coefs = coefs[:, None].expand(n_monomials, degree)
     valid = terms >= 0
     wrt, d_terms, d_coefs = terms[valid], d_terms[valid], d_coefs[valid]
 
-    # Combine like terms; sorting descending keeps the -1 padding last. Unique sorts monomials by wrt.
+    # Add up like terms, keeping the -1 padding at the end. The first column
+    # of the keys is the index i we differentiated with respect to, so unique
+    # also puts the monomials for each component of the gradient together.
     d_terms = d_terms.sort(dim=1, descending=True).values
     keys, inverse = torch.cat([wrt[:, None], d_terms], dim=1).unique(dim=0, return_inverse=True)
     d_coefs = d_coefs.new_zeros(keys.shape[0]).index_add_(0, inverse, d_coefs)

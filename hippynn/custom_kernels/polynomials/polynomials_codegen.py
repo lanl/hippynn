@@ -1,21 +1,23 @@
 """
-Compile a polynomial table into a straight-line Gluon kernel.
+Gluon implementation of the polynomial kernels for HIP-HOP-NN.
 
-The gather kernels interpret the coefficients and terms at runtime: every factor
-of every monomial costs a load of its index and a load of the input it names. Here
-the table is turned into source code once, so each factor is a register operand
-and each coefficient is a literal in the instruction stream.
+In the other triton implementations we look up the indices for each monomial
+and then use these indices to look up the components of the tensor features.
+Since we know the polynomials ahead of time, we can instead write out the
+multiplications and additions explicitly, including the coefficients in the
+code. We do this once for the invariants and again for each backwards pass
+using the polynomials from :func:`~hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative`.
 
-Each polynomial has its own section: a barrier, loads of the inputs it uses, and
-the polynomial in nested Horner form stored straight to the output. Without the
-barrier the compiler hoists loads to the top of the kernel. For large derivative
-tables more inputs stay live than a thread has registers and they spill to local
-memory. With one warp per block the barrier has no other warp to wait for.
+For each polynomial we load the inputs we need, evaluate the polynomial in
+Horner form and store the result. Why put a barrier before each polynomial?
+Without it we found that the compiler moved loads up to the beginning of the
+kernel. Particularly for the derivatives we then needed more registers than
+were available and some of the inputs had to be stored in local memory. Since
+we only use one warp per block there are no other warps to wait for.
 
-Gluon states the memory layout explicitly (one point per thread). Inferring a
-layout for every load and store in triton is expensive for higher derivatives.
-The same generator handles the original table and every derivative table from
-:func:`~hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative`.
+Using Gluon we specify the layout explicitly, with one point (one feature of
+one atom) per thread. Having triton infer a layout for each load and store
+can take quite a while for the higher derivatives.
 """
 
 from functools import cache
@@ -30,11 +32,15 @@ from triton.experimental.gluon import language as gl
 
 def table_to_polynomials(coefs, terms, polynomial_sizes):
     """
-    Read a polynomial table into one ``{monomial: coefficient}`` dictionary per polynomial.
+    Converts the coefficients and indices to a list of dictionaries, one for each
+    polynomial. For example, the key ``(0, 0, 3)`` gives the coefficient of
+    ``x[0] * x[0] * x[3]``. We omit the padding (-1), sort the indices and add
+    up like terms, dropping any terms with zero coefficient.
 
-    A monomial is a sorted tuple of input indices, with repeats for powers, so ``(0, 0, 3)`` means
-    x0*x0*x3. Padding entries (-1) are dropped, repeated monomials are summed, and zero coefficients
-    are removed.
+    :param coefs: (n_monomials,) floating point tensor of coefficients
+    :param terms: (n_monomials, degree) index tensor indicating the factors in each monomial
+    :param polynomial_sizes: (n_polynomials,) number of monomials in each polynomial
+    :return: list of dictionaries mapping monomials to coefficients
     """
     coefs, terms, polynomial_sizes = coefs.tolist(), terms.tolist(), polynomial_sizes.tolist()
     polynomials = []
@@ -51,10 +57,13 @@ def table_to_polynomials(coefs, terms, polynomial_sizes):
 
 def horner_expression(polynomial):
     """
-    Write ``polynomial`` as a nested Horner expression over inputs named ``x{i}``.
+    Writes a polynomial in Horner form, using x0, x1, etc. for the inputs.
+    For example, we would write ``x0 * x1 + x0 * x2`` as ``x0 * (x1 + x2)``.
+    We factor out the variable common to the most monomials, then repeat this
+    procedure for the polynomial in parentheses and for the remaining terms.
 
-    Repeatedly takes the input x_v appearing in the most remaining monomials and factors it out of
-    them, giving p = x_v * q_v + x_w * q_w + ... + c, with each quotient q written the same way.
+    :param polynomial: dictionary of coefficients as returned by :func:`table_to_polynomials`
+    :return: python expression for the polynomial as a string
     """
     remaining = {monomial: c for monomial, c in polynomial.items() if monomial}
     terms = []
@@ -83,7 +92,7 @@ UNSPECIALIZED_ARGUMENTS = ("x_row_stride", "x_col_stride", "output_row_stride", 
 
 
 def kernel_source(name, polynomials):
-    """Print a Gluon kernel that evaluates every polynomial, one fenced section each."""
+    """Returns the source for a Gluon kernel evaluating all of the polynomials."""
     # Triton 3.9 renamed thread_barrier to barrier.
     barrier = "gl.barrier()" if hasattr(gl, "barrier") else "gl.thread_barrier()"
     sections = []
@@ -97,8 +106,9 @@ def kernel_source(name, polynomials):
         lines.append(f"gl.store(output_row_ptr + {index} * output_col_stride, {value}, mask=mask)")
         sections.append("\n    ".join(lines))
     body = "\n\n    ".join(sections)
-    # Triton would otherwise compile a separate copy for each stride and size that is 1 or divisible
-    # by 16, i.e. a new compile for many batch shapes; one point per thread gains nothing from that.
+    # Otherwise triton distinguishes sizes and strides equal to 1 or divisible
+    # by 16. We don't gain anything by recompiling for these cases since each
+    # thread only evaluates the polynomials at one point.
     return f'''@gluon.jit(do_not_specialize=[{", ".join(repr(arg) for arg in UNSPECIALIZED_ARGUMENTS)}])
 def {name}(x_ptr, output_ptr, x_row_stride, x_col_stride, output_row_stride, output_col_stride, num_points,
         BLOCK: gl.constexpr):
@@ -118,11 +128,13 @@ def {name}(x_ptr, output_ptr, x_row_stride, x_col_stride, output_row_stride, out
 
 def compile_kernel(name, source):
     """
-    Define the Gluon function in ``source``.
+    Defines the Gluon function given by ``source``.
 
-    The source is registered with linecache so that Gluon (which reads a function's source to compile
-    it) and tracebacks can see it. The file name includes a hash of the source, so distinct kernels
-    with the same name do not collide.
+    Note that Gluon needs to read the python source of the function in order
+    to compile it. Since we haven't written a file, we put the source in
+    linecache ourselves. This also lets us see the code in tracebacks. We
+    include a hash in the file name since different sets of polynomials give
+    us different functions with the same name.
     """
     filename = f"<generated {name} {hashlib.sha1(source.encode()).hexdigest()[:12]}>"
     linecache.cache[filename] = (len(source), None, source.splitlines(True), filename)
@@ -133,13 +145,15 @@ def compile_kernel(name, source):
 
 @cache
 def generated_kernel(coefs, terms, sizes):
-    """Compile once for each table in the polynomial cache, independent of batch size."""
+    """Generates the Gluon function once per set of polynomials, regardless of batch size."""
     name = "evaluate_hop_polynomials"
     return compile_kernel(name, kernel_source(name, table_to_polynomials(coefs, terms, sizes)))
 
 
 def evaluate_polynomials(x, coefs, terms, sizes):
-    """Adjacent threads process adjacent points, so store each output column contiguously."""
+    """Evaluates the polynomials at each point using the generated kernel."""
+    # Consecutive threads work on consecutive points, so we want the points
+    # rather than the polynomials to be contiguous in the output.
     n_points = x.shape[0]
     output = x.new_empty((len(sizes), n_points)).t()
     kernel = generated_kernel(coefs, terms, sizes)

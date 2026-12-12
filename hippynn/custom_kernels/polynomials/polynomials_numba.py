@@ -1,7 +1,8 @@
 """
-numba implementation of hop_invariants, which evaluates the invariants as polynomials in the tensor features on CPU.
+numba implementation of hop_invariants for CPU.
 
-See :mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the representation of the polynomials.
+We evaluate the invariants as polynomials in the tensor features. See
+:mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the notation.
 """
 
 import numba
@@ -11,14 +12,15 @@ from ..registry import PolynomialKernels
 from .autograd_wrapper import get_polynomial_levels, wrap_polynomials
 from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
 
-PYTORCH_L_MAX = 1  #: hop_invariants uses pytorch up to this l_max, which is faster for these few invariants.
+PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
 POINT_BLOCK_SIZE = 256
 
 
 @via_numpy
 @numba.jit(nopython=True, parallel=True)
 def evaluate_polynomials_kernel(x, coefs, terms, sizes):
-    # Each monomial is evaluated on a block of points at once, so x and the output are transposed to make points contiguous.
+    # We evaluate one monomial at a time for a block of points (atom, feature
+    # combinations). Transpose the arrays so these points are contiguous.
     n_points = x.shape[0]
     xt = x.T.copy()
     output = np.zeros((sizes.shape[0], n_points), dtype=x.dtype)
@@ -31,7 +33,7 @@ def evaluate_polynomials_kernel(x, coefs, terms, sizes):
             for _ in range(sizes[poly]):
                 monomial[:] = coefs[monomial_id]
                 for term in terms[monomial_id]:
-                    if term < 0:  # Terms are padded with -1 at the end.
+                    if term < 0:  # The remaining indices are all padding (-1).
                         break
                     monomial *= xt[term, start:end]
                 output[poly, start:end] += monomial

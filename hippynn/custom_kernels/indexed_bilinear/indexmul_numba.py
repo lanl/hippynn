@@ -1,10 +1,10 @@
 """
-Numba CPU implementation of indexmul.
+numba implementation of indexmul for CPU.
 
-As in the triton implementation, each output row belongs to one owner. For a pair
-output this is one pair; for an atom output it is a row of the stable CSR table,
-with a serial loop over its neighbors. Only one thread writes each row, so the
-summation order is independent of the number of threads.
+For sums over neighbors, e.g. envsum, we parallelize over atoms and loop over
+the neighbors of each atom in order. For sums such as sensesum we parallelize
+over pairs instead. In either case only one thread writes to each row, so the
+order of summation does not depend on the number of threads.
 """
 
 import numba
@@ -17,12 +17,14 @@ from .autograd_wrapper import _empty_output, wrap_indexmul
 from .indexmul_pytorch import indexmul as pytorch_indexmul
 
 
-# With reassociation, LLVM parallelized the K reduction in our float32 tests:
-# eight SIMD lanes accumulated partial sums, then combined them in a tree.
-# This avoids hand-written lanes, but the rounding order can vary by target.
+# Allowing reassociation lets LLVM do the sum over k in parallel. In our float32
+# tests it computed eight partial sums at once using SIMD and added them in a tree.
+# This saves us from writing a separate loop for each vector width, although the
+# order of the additions (and hence roundoff) can depend on the CPU.
 @numba.njit(parallel=True, fastmath={"reassoc"}, cache=True)
 def _contract(x, z, alpha, beta, starts, order, y):
-    # Empty index arrays denote pair order. The pair-owned case needs no sorting.
+    # An empty index array means to use the pair number itself. If we have one
+    # output per pair we don't need to sort, so starts and order are also empty.
     for row in numba.prange(y.shape[0]):
         start = starts[row] if starts.size else row
         stop = starts[row + 1] if starts.size else row + 1
@@ -31,7 +33,8 @@ def _contract(x, z, alpha, beta, starts, order, y):
             a = alpha[p] if alpha.size else p
             b = beta[p] if beta.size else p
             if x.shape[3] == 1 and x.shape[2] == 1:
-                # Outer product: there is no K reduction, so vectorize over the contiguous V axis.
+                # For the outer product there is no sum over k. We can vectorize
+                # the innermost loop over v, which is contiguous in both z and y.
                 for u in range(x.shape[1]):
                     xv = x[a, u, 0, 0]
                     for v in range(z.shape[1]):
@@ -58,7 +61,8 @@ def numba_indexmul(x, z, alpha, beta, gamma, output_size):
     else:
         order, _, starts = csr_pointers_cached(gamma, output_size)
         starts, order = starts.numpy(), order.numpy()
-    # Rotated operands often have a strided reduction axis. Copy once rather than per neighbor.
+    # The transposes in the backwards pass can make the last index non-contiguous.
+    # Make a contiguous copy, if needed, before looping over neighbors.
     _contract(
         x.detach().contiguous().numpy(),
         z.detach().contiguous().numpy(),

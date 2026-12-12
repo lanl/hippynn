@@ -6,12 +6,14 @@ from hippynn.custom_kernels.env.autograd_wrapper import wrap_envops
 
 class KernelRegistry:
     """
-    Base class for a family of custom kernel operations.
-    Each subclass keeps its own registry of implementations by name.
+    Base class for registering implementations of a family of custom kernels.
+    For example, MessagePassingKernels keeps track of the implementations of
+    envsum, sensesum and featsum. The same name, e.g. "triton", can be used
+    in several families.
     """
 
-    ops = ()  # Names of the operations provided by each implementation of this family.
-    setting = None  # Name of the setting selecting the implementation of this family, required; see select_implementation.
+    ops = ()  # Names of the functions to provide, in order.
+    setting = None  # Each subclass must specify which setting to use, e.g. USE_ENV_KERNELS.
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -19,8 +21,8 @@ class KernelRegistry:
 
     def __init__(self, impl_name: str, *impls):
         """
-        :param impl_name: name for implementation. Under "auto", the implementation with the active name is used; see select_implementation.
-        :param impls: autograd-capable implementations of each operation in ``ops``.
+        :param impl_name: name of the implementation
+        :param impls: functions supporting pytorch autograd, in the order given by ``ops``
         """
         if len(impls) != len(self.ops):
             raise TypeError(f"{type(self).__name__} requires implementations of {self.ops}")
@@ -64,11 +66,14 @@ class KernelRegistry:
     @classmethod
     def select_implementation(cls, active):
         """
-        Return the implementation selected by the setting of this family, which takes the same values as USE_CUSTOM_KERNELS.
-        "auto" inherits `active`, using the pytorch implementation if this family does not implement it.
+        Selects the implementation to use for this family of kernels.
 
-        :param active: implementation selected for all custom kernels.
-        :return:
+        With the default setting of "auto" we use the implementation selected by
+        set_custom_kernels if available for this family, and otherwise pytorch.
+        True requires one of the recommended implementations. False selects pytorch.
+
+        :param active: name of the implementation selected by set_custom_kernels
+        :return: the selected implementation for this family
         :raises CustomKernelError: if the selected implementation is not available.
         """
         from . import CustomKernelError, _RECOMMENDED_CUSTOM_KERNELS

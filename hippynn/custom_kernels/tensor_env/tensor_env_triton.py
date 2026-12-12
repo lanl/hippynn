@@ -1,17 +1,23 @@
 """
-triton implementation of tensor_envsum, which fuses the outer product of pair tensors and sensitivities into envsum.
+triton implementation of tensor_envsum for GPU.
 
-The kernel evaluates products of four operands: env E[i,t,nu,b], pair tensors T[ij,t], sensitivities s[ij,nu],
-and features z[j,b], where ij is a pair of atoms i and j, t indexes tensor components, nu sensitivities, and b features.
-Output k is the product of all operands except operand k, contracted down to the shape of operand k:
+Rather than storing the outer product of the tensor components and sensitivities
+for each pair, we compute it as needed in the sum over neighbors.
 
-- 0: Tsz[i,t,nu,b] = sum_j T[ij,t] s[ij,nu] z[j,b]. This is tensor_envsum.
-- 1: Esz[ij,t] = sum_{nu,b} E[i,t,nu,b] s[ij,nu] z[j,b]
-- 2: ETz[ij,nu] = sum_{t,b} E[i,t,nu,b] T[ij,t] z[j,b]
-- 3: ETs[j,b] = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] s[ij,nu]
+Let ij denote a pair of atoms i and j, t a tensor component, nu a sensitivity
+index and b a feature index. For tensor_envsum we multiply the pair tensors T,
+the sensitivities s and the features z to obtain the environment E. For the
+backwards pass we need three similar sums, one for each input. We can compute
+all four with the same kernel::
 
-Because of this structure the gradient of every output is again a set of outputs of the same kernel,
-so the operation is differentiable to any order.
+    0: Tsz[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] z[j,b]
+    1: Esz[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] z[j,b]
+    2: ETz[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] z[j,b]
+    3: ETs[j,b]      = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] s[ij,nu]
+
+In the backwards pass for tensor_envsum, E in the last three expressions is
+the gradient of the loss with respect to the environment. As for envsum, these
+operations form a closed system under automatic differentiation.
 """
 import torch
 import triton
@@ -86,7 +92,8 @@ def tensor_products_kernel(
     dtype: tl.constexpr = tl.float32,
 ):
     atom_id = tl.program_id(axis=0)
-    # Triton grids have only three axes, so tensor and sensitivity blocks share the second one.
+    # We only have three grid axes in triton, so we use the second for both
+    # the tensor and sensitivity indices.
     ts_id = tl.program_id(axis=1)
     feat_id = tl.program_id(axis=2)
     num_tensor_blocks: tl.constexpr = tl.cdiv(tensor_size, TENSOR_BLOCK_SIZE)
@@ -115,7 +122,8 @@ def tensor_products_kernel(
     )
     valid_env = valid_tensor[:, None, None] & valid_sens[None, :, None] & valid_feat[None, None, :]
 
-    # Sums over a block-split axis must be accumulated atomically across programs.
+    # If an index we sum over is split between blocks, several programs can
+    # contribute to the same result and we have to use atomic adds.
     single_tensor_block: tl.constexpr = TENSOR_BLOCK_SIZE >= tensor_size
     single_sens_block: tl.constexpr = SENS_BLOCK_SIZE >= sens_size
     single_feat_block: tl.constexpr = FEAT_BLOCK_SIZE >= feat_size
@@ -165,14 +173,22 @@ def tensor_products_kernel(
 
 class TensorProducts(torch.autograd.Function):
     """
-    Computes the selected outputs of the tensor products kernel; see the module docstring.
-    Pairs must be sorted by first atom, with atom_ids and atom_starts as given by `resort_pairs_cached`.
-    Unused operands may be None, and outputs which are not computed are returned as None.
+    Computes the sums indicated by ``compute``, in the order given above.
+
+    The pairs must be sorted by first atom, with atom_ids and atom_starts as
+    returned by :func:`~hippynn.custom_kernels.utils.resort_pairs_cached`.
+    We can pass None for unused inputs. For sums we don't compute we return None.
     """
 
     @staticmethod
     def forward(ctx, env, tensors, sense, features, compute, pair_second, atom_ids, atom_starts):
-        # The kernel indexes operands as contiguous row-major arrays.
+        """
+        Computes one or more of the four sums. For example, for tensor_envsum
+        we pass in None for env and set ``compute = (True, False, False, False)``.
+        In the backwards pass we supply the gradient in place of env and compute
+        whichever of the other three sums we need.
+        """
+        # The kernel assumes all four inputs are contiguous.
         env, tensors, sense, features = (None if op is None else op.contiguous() for op in (env, tensors, sense, features))
         ctx.save_for_backward(env, tensors, sense, features, pair_second, atom_ids, atom_starts)
         ctx.compute = compute
@@ -217,6 +233,8 @@ class TensorProducts(torch.autograd.Function):
                 dtype=dtype,
             )
 
+        # For ETs the kernel sums over t and nu for each pair. We still have
+        # to accumulate onto the second atom of the pair, as in featsum.
         if compute[3]:
             outputs[3] = ref.new_zeros((n_atom, n_feat)).index_add_(0, pair_second, outputs[3])
         return tuple(out if c else None for c, out in zip(compute, outputs, strict=True))
@@ -226,8 +244,11 @@ class TensorProducts(torch.autograd.Function):
         *operands, pair_second, atom_ids, atom_starts = ctx.saved_tensors
         needs_grad = ctx.needs_input_grad[:4]
 
-        # Each output is linear in each operand, so for the gradient g of output k, the gradient of operand m != k
-        # is output m evaluated with operand k replaced by g. Gradients of an operand are summed over k:
+        # Notice that output k is the product of the three inputs other than input k,
+        # summed over the appropriate indices. If g is the gradient of the loss with
+        # respect to output k, we put g in place of input k and compute the other
+        # three sums. For example, for the backwards pass of Tsz we put g in place of E.
+        # If we computed several outputs, we add up the contributions from each:
         #   k=0, g = d/dTsz[i,t,nu,b]: dT[ij,t]     = sum_{nu,b}   g[i,t,nu,b] s[ij,nu] z[j,b]     (Esz with E = g)
         #                              ds[ij,nu]    = sum_{t,b}    g[i,t,nu,b] T[ij,t] z[j,b]      (ETz with E = g)
         #                              dz[j,b]      = sum_{i,t,nu} g[i,t,nu,b] T[ij,t] s[ij,nu]    (ETs with E = g)
@@ -240,8 +261,8 @@ class TensorProducts(torch.autograd.Function):
         #   k=3, g = d/dETs[j,b]:      dE[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] g[j,b]         (Tsz with z = g)
         #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] g[j,b]     (Esz with z = g)
         #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] g[j,b]      (ETz with z = g)
-        # There is one call per output computed in the forward pass, and each call computes every needed operand gradient.
-        # So the backward of tensor_envsum (only Tsz) is one call, and its double backward (Esz, ETz, ETs) is three.
+        # Thus for tensor_envsum (Tsz only) we need just one call for the backwards
+        # pass and up to three for the double-backwards pass (Esz, ETz and ETs).
         grads = [None] * 4
         for k, (computed, grad) in enumerate(zip(ctx.compute, grad_outputs, strict=True)):
             compute = tuple(m != k and needs_grad[m] for m in range(4))

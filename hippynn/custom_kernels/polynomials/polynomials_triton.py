@@ -1,11 +1,13 @@
 """
-triton implementations of hop_invariants, which evaluate the invariants as polynomials in the tensor features.
+triton implementations of hop_invariants for GPU.
 
-"triton" evaluates all polynomials in each program, looping over them. "triton_parallel" evaluates each polynomial
-in a separate program, so polynomials are evaluated in parallel. "triton_codegen" specializes a Gluon kernel
-to each polynomial table instead of interpreting it.
+We have one point for each combination of atom and feature indices. In the
+"triton" implementation each program loops over all the polynomials for a
+block of points. In "triton_parallel" we use a separate program for each
+polynomial in the block. In "triton_codegen" we write out the polynomials
+explicitly in the kernel rather than looking up coefficients and indices.
 
-See :mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the representation of the polynomials.
+See :mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the notation.
 """
 
 import warnings
@@ -28,11 +30,12 @@ if not hasattr(tl, "gather"):
     warnings.warn(msg, stacklevel=2)
     raise ImportError(msg)
 
-PYTORCH_L_MAX = 1  #: hop_invariants uses pytorch up to this l_max, which is faster for these few invariants.
+PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
 
 
 def get_autotune_config():
-    # Configs with more threads than points (num_warps * 32 > POINT_BLOCK_SIZE) fail to compile for small bases.
+    # For small bases we have had compilation errors if there are more
+    # threads than points in a block (num_warps * 32 > POINT_BLOCK_SIZE).
     return [
         triton.Config({"POINT_BLOCK_SIZE": p, "MONOMIAL_BLOCK_SIZE": m}, num_warps=w)
         for p in (128, 256)
@@ -73,8 +76,9 @@ def evaluate_polynomials_kernel(
     MONOMIAL_BLOCK_SIZE: tl.constexpr,
     dtype: tl.constexpr = tl.float32,
 ):
-    # input_size and degree are the (power of 2) number of columns of input and terms.
-    # point_bucket is deliberately unused, it only separates autotuning of n_points by factors of 4.
+    # We have padded the columns of the inputs and the monomial indices to powers
+    # of two. We only use point_bucket for autotuning, so we don't have to repeat
+    # the timings unless the number of points crosses a power of four.
     monomial_ids = tl.arange(0, MONOMIAL_BLOCK_SIZE)[None, :, None]
 
     # Each program evaluates all polynomials on a block of points.
@@ -87,7 +91,7 @@ def evaluate_polynomials_kernel(
     point_mask = point_offsets < n_points
     output_offsets = point_offsets * n_polynomials
 
-    batch_start = 0  # index of the first monomial of the current block of monomials.
+    batch_start = 0  # Index of the first monomial in this block.
     for poly in range(n_polynomials):
         size = tl.load(sizes_ptr + poly)
         output = tl.zeros((POINT_BLOCK_SIZE,), dtype=dtype)
@@ -101,9 +105,10 @@ def evaluate_polynomials_kernel(
             terms_index = terms_index.reshape((1, MONOMIAL_BLOCK_SIZE * degree))
             terms_index = terms_index.broadcast_to((POINT_BLOCK_SIZE, MONOMIAL_BLOCK_SIZE * degree))
 
-            # Gather the terms of each monomial, padding (-1) is replaced by 1 so it does not affect the product.
-            # The index is clamped so that the gather stays in bounds; padded terms are replaced afterwards.
-            # Monomials loaded beyond the end of this polynomial are set to 0.
+            # Look up the factors of each monomial. Don't use -1 as an index!
+            # We read the zeroth component instead and replace it by 1, so the
+            # padding doesn't affect the product. For any extra monomials at the
+            # end of the block we want the whole product to be zero.
             terms = tl.gather(x, tl.maximum(terms_index, 0), 1)
             terms = tl.where(terms_index >= 0, terms, 1)
             terms = terms.reshape((POINT_BLOCK_SIZE, MONOMIAL_BLOCK_SIZE, degree))
@@ -135,8 +140,8 @@ def evaluate_polynomials_parallel_kernel(
     MONOMIAL_BLOCK_SIZE: tl.constexpr,
     dtype: tl.constexpr = tl.float32,
 ):
-    # As evaluate_polynomials_kernel, but each program evaluates one polynomial on a block of points,
-    # starting at its first monomial, offsets[poly].
+    # As in evaluate_polynomials_kernel, except that we compute only one
+    # polynomial for this block of points. Its first monomial is at offsets[poly].
     monomial_ids = tl.arange(0, MONOMIAL_BLOCK_SIZE)
 
     x_pid = tl.program_id(0)
@@ -153,7 +158,7 @@ def evaluate_polynomials_parallel_kernel(
     output = tl.zeros((POINT_BLOCK_SIZE,), dtype=dtype)
 
     for block in range(tl.cdiv(size, MONOMIAL_BLOCK_SIZE)):
-        # Monomials beyond the end of this polynomial are loaded with coefficient 0 and padding terms.
+        # In the last block, use a coefficient of zero for any extra monomials.
         local_ids = block * MONOMIAL_BLOCK_SIZE + monomial_ids
         coef = tl.load(coefs_ptr + start + local_ids, mask=local_ids < size, other=0)[None, :]
 
@@ -173,7 +178,7 @@ def evaluate_polynomials_parallel_kernel(
 
 @cache
 def _gather_table(terms, sizes):
-    """Pad the degree to a power of two and locate the first monomial of each polynomial."""
+    """Pads the monomial indices to a power of two and computes the starting index of each polynomial."""
     degree = terms.shape[1]
     terms = F.pad(terms, (0, triton.next_power_of_2(degree) - degree), value=-1).to(torch.int32).contiguous()
     sizes = sizes.to(torch.int32)
@@ -182,13 +187,13 @@ def _gather_table(terms, sizes):
 
 
 def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
-    """Launch the sequential or parallel gather kernel on one polynomial table."""
+    """Evaluates the polynomials at each point, optionally in parallel over polynomials as well as points."""
     terms, sizes, offsets = _gather_table(terms, sizes)
     n_points, n_input = x.shape
     (n_polynomials,) = sizes.shape
     n_monomials, degree = terms.shape
 
-    input_size = max(triton.next_power_of_2(n_input), 4)  # tl.gather fails to compile on smaller axes.
+    input_size = max(triton.next_power_of_2(n_input), 4)  # tl.gather fails to compile for fewer than four columns.
     x = F.pad(x, (0, input_size - n_input)).contiguous()
     output = x.new_empty((n_points, n_polynomials))
     dtype = tl.float64 if x.dtype == torch.float64 else tl.float32

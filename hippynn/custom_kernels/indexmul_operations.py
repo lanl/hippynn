@@ -1,26 +1,32 @@
 """
-Environment and premix operations as views of the active indexed bilinear contraction.
+Implementations of envsum, sensesum, featsum, mixmsg and angsum using indexmul.
 
-For pair p, i = pair_first[p] is the central atom and j = pair_second[p] is its neighbor.
-The environment kernels call the sensitivity and feature counts n_nu and n_feat.
-In the interaction layer, n_dist counts radial sensitivities, nf_in and nf_out count
-input and output features, and n_tensor counts angular components.
+For envsum, sensesum and featsum we use n_nu sensitivities and n_feat features.
+For mixmsg and angsum we use the notation of the interaction layer, i.e. n_dist
+radial sensitivities, nf_out output features and n_tensor tensor components.
 
-Singleton axes are added and removed with unsqueeze/squeeze, not indexing.
-Indexing such as x[:, :, None] or y[..., 0] records Slice/Select backward nodes,
-each of which allocates a zero tensor of the full input shape and copies into it.
-That cost recurs when the backward passes are themselves differentiated for force training.
+See the :doc:`/user_guide/ckernels` section of the documentation for more information.
 """
 
 from .. import custom_kernels
 from .registry import MessagePassingKernels
 
 
+# Note: We use unsqueeze and squeeze rather than indexing, e.g. x[:, :, None] or y[..., 0].
+# In the backwards pass for a slice or a selection, pytorch can allocate a tensor of zeros
+# as large as the input and copy the gradient into it. We pay for this again when we
+# differentiate the backwards pass in training to forces.
 def envsum(sensitivities, features, pair_first, pair_second):
-    """Build the environment (n_atoms, n_nu, n_feat) by summing outer products over neighbors.
+    """
+    Computes the outer product of the sensitivities of each pair with the features
+    of the atom at pair_second, accumulating the result onto pair_first.
+    The environment of an atom with no neighbors is zero.
 
-    Given sensitivities (n_pairs, n_nu) and features (n_atoms, n_feat), each pair contributes
-    sensitivities[p, k] * features[j, f] to env[i, k, f]. Atoms with no neighbors have a zero environment.
+    :param sensitivities: (n_pairs, n_nu) floating point tensor
+    :param features: (n_atoms, n_feat) floating point tensor
+    :param pair_first: (n_pairs,) index tensor indicating first atom of pair
+    :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :return: env (n_atoms, n_nu, n_feat) floating point tensor
     """
     result = custom_kernels.indexmul(
         sensitivities.unsqueeze(2).unsqueeze(3),
@@ -34,30 +40,52 @@ def envsum(sensitivities, features, pair_first, pair_second):
 
 
 def sensesum(env, features, pair_first, pair_second):
-    """Compute the sensitivity gradient (n_pairs, n_nu) in the original pair order.
+    """
+    Computes the inner product of the environment at pair_first with the features
+    from pair_second, summing over feature indices. There is one result for each
+    pair, in the original order of the pairs.
 
-    Given the environment gradient env (n_atoms, n_nu, n_feat) and features (n_atoms, n_feat),
-    sum env[i, k, f] * features[j, f] over f for each pair p and sensitivity channel k.
+    :param env: (n_atoms, n_nu, n_feat) floating point tensor
+    :param features: (n_atoms, n_feat) floating point tensor
+    :param pair_first: (n_pairs,) index tensor indicating first atom of pair
+    :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :return: sense (n_pairs, n_nu) floating point tensor
     """
     result = custom_kernels.indexmul(env.unsqueeze(2), features.unsqueeze(1).unsqueeze(2), pair_first, pair_second)
     return result.squeeze(3).squeeze(2)
 
 
 def featsum(env, sense, pair_first, pair_second):
-    """Compute the feature gradient (n_atoms, n_feat) by reversing the direction of mixmsg.
+    """
+    Computes the inner product of the sensitivities with the environment at pair_first,
+    summing over sensitivity indices and accumulating the result onto pair_second.
 
-    Given the environment gradient env (n_atoms, n_nu, n_feat) and sense (n_pairs, n_nu),
-    sum sense[p, k] * env[i, k, f] over k. Gather from atom i and accumulate onto atom j.
+    Note that we can use mixmsg for this purpose if we interchange the first and
+    second atoms of each pair.
+
+    :param env: (n_atoms, n_nu, n_feat) floating point tensor
+    :param sense: (n_pairs, n_nu) floating point tensor
+    :param pair_first: (n_pairs,) index tensor indicating first atom of pair
+    :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :return: feat (n_atoms, n_feat) floating point tensor
     """
     return mixmsg(sense, env, pair_first, pair_second)
 
 
 def mixmsg(sense, premixed, pair_second, pair_first=None):
-    """Form radial messages by contracting pair sensitivities with premixed atom features.
+    """
+    Computes the inner product of the radial sensitivities with the features from
+    pair_second, after multiplication of the features by the interaction weights.
+    The sum is over the radial sensitivity indices.
 
-    Given sense (n_pairs, n_dist) and premixed (n_atoms, n_dist, nf_out), sum
-    sense[p, k] * premixed[j, k, a] over k. Without pair_first, return messages
-    (n_pairs, nf_out) for angsum. Otherwise sum onto atoms i and return (n_atoms, nf_out).
+    For HIP-HOP-NN we need the message for each pair to use in angsum. For scalar
+    HIP-NN we can supply pair_first and sum over neighbors at the same time.
+
+    :param sense: (n_pairs, n_dist) floating point tensor
+    :param premixed: (n_atoms, n_dist, nf_out) floating point tensor
+    :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :param pair_first: (n_pairs,) index tensor indicating first atom of pair, or None
+    :return: messages (n_pairs, nf_out) if pair_first is None, otherwise features (n_atoms, nf_out)
     """
     n_atoms = None if pair_first is None else premixed.shape[0]
     result = custom_kernels.indexmul(
@@ -67,11 +95,15 @@ def mixmsg(sense, premixed, pair_second, pair_first=None):
 
 
 def angsum(angular, messages, pair_first, n_atoms):
-    """Accumulate angularly weighted messages into tensor features (n_atoms, n_tensor, nf_out).
+    """
+    Computes the outer product of the angular components of each pair with the
+    message for that pair, accumulating the result onto pair_first.
 
-    Both angular (n_pairs, n_tensor) and messages (n_pairs, nf_out) are in pair order.
-    Each pair contributes angular[p, d] * messages[p, a] to output[i, d, a].
-    Pass the full atom count as n_atoms to include isolated atoms.
+    :param angular: (n_pairs, n_tensor) floating point tensor
+    :param messages: (n_pairs, nf_out) floating point tensor as computed by mixmsg
+    :param pair_first: (n_pairs,) index tensor indicating first atom of pair
+    :param n_atoms: number of atoms, including atoms with no neighbors
+    :return: tensor features (n_atoms, n_tensor, nf_out) floating point tensor
     """
     result = custom_kernels.indexmul(
         angular.unsqueeze(2).unsqueeze(3),

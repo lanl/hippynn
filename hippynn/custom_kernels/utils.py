@@ -12,9 +12,17 @@ from typing import List
 
 
 def get_id_and_starts(key, output_size):
-    """Return all row ids and their boundaries in a sorted key, including empty rows."""
-    # Unlike finding occupied rows with nonzero, this has a known output shape and
-    # does not synchronize CUDA. The reverse sort can wait until backward needs it.
+    """
+    Finds the first pair for each atom in a sorted list of pairs.
+
+    :param key: (n_pairs,) sorted index tensor, e.g. pair_first
+    :param output_size: number of atoms, including atoms with no neighbors
+    :return: atom indices (output_size,) and starting indices (output_size + 1,)
+    """
+    # For an atom with no neighbors, two consecutive starting indices are equal.
+    # Unlike using nonzero to find just the atoms with neighbors, we know the size
+    # of the result ahead of time and don't have to synchronize the GPU. So there
+    # is no need to sort by the second atom until we get to the backwards pass.
     boundaries = torch.arange(output_size + 1, dtype=key.dtype, device=key.device)
     return boundaries[:-1], torch.searchsorted(key, boundaries)
 
@@ -40,7 +48,8 @@ class _CacheEntry:
 
     @staticmethod
     def find(entries, key, output_size):
-        # A fresh sort is asynchronous on CUDA; comparing tensor values with torch.equal is not.
+        # Comparing two tensors with torch.equal would synchronize the GPU,
+        # whereas sorting the pairs again does not.
         for entry in entries:
             if entry.key is key and entry.output_size == output_size and entry.version == key._version:
                 return entry
@@ -48,9 +57,9 @@ class _CacheEntry:
 
     @classmethod
     def lookup_key(cls, key, output_size):
-        """Reuse a pair sort when possible, otherwise compute it without waiting for another thread."""
+        """Looks up the pair indices in the cache. If the cache is busy we just sort the pairs again."""
         global CACHE_LOCK_MISSES
-        if key.is_inference():  # Inference tensors have no mutation counter, so never cache them.
+        if key.is_inference():  # Inference tensors have no version counter to check for in-place changes.
             return cls(key, output_size)
         entries, lock = _CACHE_STORE[key.device]
         if not lock.acquire(blocking=False):
@@ -59,8 +68,9 @@ class _CacheEntry:
         try:
             entry = cls.find(entries, key, output_size)
             if entry is None:
-                # A regular key may first be sorted during inference. Store a permutation
-                # that autograd can save if the same key is later used for training.
+                # We might first sort an ordinary tensor inside torch.inference_mode().
+                # Don't cache an inference tensor for the permutation, since autograd
+                # may need to save it for a backwards pass later on.
                 with torch.inference_mode(False):
                     entry = cls(key, output_size)
                 entries.append(entry)
@@ -69,7 +79,8 @@ class _CacheEntry:
             lock.release()
 
 
-# An indexed contraction and its adjoints may sort three different maps.
+# For envsum we sort by pair_first and for featsum by pair_second.
+# In general indexmul and its backwards passes can use three index tensors.
 N_CACHED_KEYS_PER_DEVICE = 4
 
 
@@ -91,17 +102,30 @@ CACHE_LOCK_MISSES = 0
 
 
 def csr_pointers_cached(key, output_size):
-    """Return the stable pair permutation, row ids and row starts without gathering pair data.
+    """
+    Finds the pairs for each atom without rearranging the sensitivities or features.
 
-    Row i owns the pairs order[starts[i]:starts[i + 1]]. Supply the full output_size
-    from the destination tensor shape, including rows with no pairs.
+    For atom i the pair indices are ``order[starts[i]:starts[i + 1]]``, in the
+    same order as in the original pair list.
+
+    :param key: (n_pairs,) index tensor, e.g. pair_first or pair_second
+    :param output_size: number of output rows, including atoms with no neighbors
+    :return: permutation order, atom indices and starting indices as in :func:`get_id_and_starts`
     """
     entry = _CacheEntry.lookup_key(key, output_size)
     return entry.argsort, entry.key_ids, entry.key_starts
 
 
 def resort_pairs_cached(key, others, output_size):
-    """Apply the cached pair permutation to the key and accompanying tensors."""
+    """
+    Sorts the pairs according to key, using :func:`csr_pointers_cached` so that we
+    can reuse the same permutation in successive interaction layers.
+
+    :param key: (n_pairs,) index tensor, e.g. pair_first or pair_second
+    :param others: list of tensors to sort in the same order as key
+    :param output_size: number of atoms, including atoms with no neighbors
+    :return: permutation, atom indices, starting indices, sorted key and list of sorted tensors
+    """
     order, key_ids, key_starts = csr_pointers_cached(key, output_size)
     return order, key_ids, key_starts, key[order], [o[order] for o in others]
 

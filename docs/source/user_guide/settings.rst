@@ -19,6 +19,10 @@ found in earlier sources.
 Some settings can be directly changed during script execution.
 If possible, this is indicated in the `dynamic` column in the following table.
 
+For the individual custom kernel settings, ``"auto"`` means to use the implementation
+selected by ``USE_CUSTOM_KERNELS`` if available for that operation, and otherwise pytorch.
+See :doc:`/user_guide/ckernels` for examples.
+
 The following settings are available:
 
 .. list-table:: Hippynn Settings Summary
@@ -47,7 +51,7 @@ The following settings are available:
      - Yes
    * - USE_CUSTOM_KERNELS
      - Use custom kernels with triton, numba or cupy. Auto tries to detect the installation. For more info see :doc:`/user_guide/ckernels`.
-     - auto, true, false, pytorch, numba, cupy, triton
+     - auto, true, false, pytorch, numba, cupy, triton, sparse, indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - WARN_LOW_DISTANCES
@@ -81,27 +85,27 @@ The following settings are available:
      - True
      - yes
    * - USE_ENV_KERNELS
-     - Override USE_CUSTOM_KERNELS for the envsum, sensesum and featsum kernels. Auto uses the implementation of USE_CUSTOM_KERNELS. For more info see :doc:`/user_guide/ckernels`.
-     - auto, true, false, pytorch, numba, cupy, triton, indexmul
+     - Override USE_CUSTOM_KERNELS for envsum, sensesum and featsum. To compute these sums using the indexmul kernel, select indexmul.
+     - auto, true, false, pytorch, numba, cupy, triton, sparse, indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_INDEXMUL_KERNELS
-     - Override USE_CUSTOM_KERNELS for the indexed contractions used by premix and the indexmul environment implementation.
+     - Override USE_CUSTOM_KERNELS for indexmul, used in the premix calculation and when USE_ENV_KERNELS is set to indexmul.
      - auto, true, false, pytorch, numba, triton
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - INTERACTION_SCHEDULE
-     - Choose the order of feature mixing and message passing in scalar HIP-NN and HIP-HOP-NN interactions.
+     - Whether to multiply the features by the interaction weights before or after summing over neighbors in scalar HIP-NN and HIP-HOP-NN. See :doc:`/user_guide/ckernels`.
      - postmix, premix, heuristic, auto
      - postmix
      - Yes
    * - USE_TENSOR_ENV_KERNELS
-     - Override USE_CUSTOM_KERNELS for the tensor_envsum kernel of HIP-NN-TS and HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
+     - Override USE_CUSTOM_KERNELS for tensor_envsum, the sum over neighbors in HIP-NN-TS and in the postmix calculation for HIP-HOP-NN.
      - auto, true, false, pytorch, triton
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_POLYNOMIAL_KERNELS
-     - Override USE_CUSTOM_KERNELS for the hop_invariants kernel of HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
+     - Override USE_CUSTOM_KERNELS for hop_invariants, the calculation of rotational invariants in HIP-HOP-NN.
      - auto, true, false, pytorch, numba, triton, triton_parallel, triton_codegen
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`

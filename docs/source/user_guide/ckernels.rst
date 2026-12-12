@@ -148,25 +148,29 @@ The only reason to turn custom kernels off, in general, is to diagnose whether t
 issues with how they are being deployed; if ``numba`` or ``cupy`` is not correctly installed,
 then we have found that sometimes the kernels may silently fail.
 
-The three custom kernels correspond to the interaction sum in hip-nn:
+The three environment kernels correspond to the interaction sum in HIP-NN.
+For a pair :math:`p`, let :math:`p_i` and :math:`p_j` denote the first and second atoms
+of the pair, respectively. We can write the interaction sum as follows:
 
 .. math::
 
     a'_{i,a} = \sum_{\nu,b} V^\nu_{a,b} e^{\nu}_{i,b}
 
-    e^{\nu}_{i,a} = \sum_p s^\nu_{p} z_{p_j,a}
+    e^{\nu}_{i,b} = \sum_{p:p_i=i} s^\nu_{p} z_{p_j,b}
 
-Where :math:`a` is the pre-activation for an interaction layer using input features :math:`z`.
+Here :math:`z` are the input features, :math:`s` are the sensitivities and :math:`V` are the
+interaction weights. The contribution to the pre-activation from the neighbors of atom
+:math:`i` is :math:`a'_{i,a}`. The intermediate quantity :math:`e` is referred to as the environment.
 
-For envsum, sensesum, featsum:
+For envsum, sensesum and featsum, respectively, we have:
 
 .. math::
 
-    e^{\nu}_{i,a} = \sum_p s^\nu_{p} z_{p_j,a}
+    e^{\nu}_{i,a} = \sum_{p:p_i=i} s^\nu_{p} z_{p_j,a}
 
-    s_{p,\nu} = \sum_{a} e^{\nu}_{p_i,a} z_{p_j,a}
+    s^\nu_{p} = \sum_{a} e^{\nu}_{p_i,a} z_{p_j,a}
 
-    f_{j,a} = \sum_{\nu,i} e_{p_i,\nu,a} s_{p_i,a}
+    f_{j,a} = \sum_{p:p_j=j}\sum_\nu e^\nu_{p_i,a} s^\nu_p
 
 These three functions form a closed system under automatic differentiation, and are linked to each
 other in pytorch's autograd, thereby supporting custom kernels in backwards passes and in
@@ -174,84 +178,168 @@ double-backwards passes associated with Force training or similar features.
 
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
-``USE_CUSTOM_KERNELS`` selects the implementation of all kernel families; each family also has its own setting
-(``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``, ``USE_POLYNOMIAL_KERNELS``) which overrides it.
-These default to ``auto``, which inherits the implementation selected by ``USE_CUSTOM_KERNELS``.
-The family settings are read when :func:`~hippynn.custom_kernels.set_custom_kernels` is called.
 
 
-Interaction schedules and indexed contractions
-----------------------------------------------
+Tensor Message Passing
+----------------------
 
-Scalar HIP-NN and HIP-HOP-NN can apply the learned interaction weights before or after summing
-neighbor contributions. ``INTERACTION_SCHEDULE`` controls this order independently of the kernel family settings:
+In HIP-NN-TS and HIP-HOP-NN, we also have a tensor associated with each pair of atoms.
+For example, for the vector interaction, this is just the unit vector :math:`\hat{r}_p`
+pointing along the line joining the two atoms. If we denote the components of the tensor
+by :math:`T^t_p`, the sum over neighbors becomes
 
-* ``postmix`` (default) computes :func:`~hippynn.custom_kernels.envsum` or
-  :func:`~hippynn.custom_kernels.tensor_envsum`, then applies the weights by matrix multiplication.
-* ``premix`` applies the weights to the atom features first. It contracts the result with the radial
-  sensitivities and sums the messages with the angular components. For scalar interactions a single
-  contraction sums directly onto atoms. This avoids the full tensor environment but can be more
-  expensive when the input feature dimension is small.
-* ``heuristic`` chooses the schedule with fewer estimated forward multiply-adds, using ``postmix``
-  on ties or when there are no pairs. It runs only the chosen schedule. Individual kernels may
-  still compile and autotune.
-* ``auto`` compares the same counts and, when they are within a factor of ten, times the two
-  warmed-up forwards. The timed choice is cached per device, dtype, active kernels and shape,
-  grouping similar atom and neighbor counts. The first call can include compilation of both schedules.
+.. math::
 
-Neither selection method accounts for backward time. Different orders may round differently.
+    e^{t,\nu}_{i,a} = \sum_{p:p_i=i} T^t_p s^\nu_p z_{p_j,a}.
 
-The premix contractions use :func:`~hippynn.custom_kernels.indexmul`, which multiplies rows selected by
-pair indices and optionally sums them into output rows. Both adjoints are the same contraction with
-permuted operands and indices. ``USE_INDEXMUL_KERNELS`` selects ``pytorch``, ``numba`` (CPU) or
-``triton`` (GPU, with CPU fallback). For example, to use automatic scheduling and the tiled GPU kernels::
+One way to accomplish this is to take the outer product of :math:`T` and :math:`s` for each
+pair, and use the result in place of the sensitivities in :func:`~hippynn.custom_kernels.envsum`.
+This is what the pytorch implementation of :func:`~hippynn.custom_kernels.tensor_envsum` does.
+The disadvantage is that we now have to store :math:`N_\mathrm{tensor}` times as many
+sensitivities for each pair of atoms.
+
+The triton implementation computes the outer product inside the loop over neighbors,
+so that we don't have to store it for all of the pairs. As with envsum, we can use the
+same products and sums, with different indices summed over, to compute the derivatives
+with respect to the pair tensors, sensitivities and features. On the CPU we revert to
+the pytorch implementation of tensor_envsum, which can still use a custom kernel for envsum.
+
+
+Order of the Interaction Sum
+----------------------------
+
+In writing the interaction sum above, we first summed over the neighbors of each atom
+and then multiplied the environment by the interaction weights. We could just as well
+have multiplied the features of each atom by the weights *before* summing over its neighbors.
+For example, in the case of HIP-HOP-NN we have
+
+.. math::
+
+    q^\nu_{j,a} = \sum_b V^\nu_{a,b} z_{j,b}
+
+    m_{p,a} = \sum_\nu s^\nu_p q^\nu_{p_j,a}
+
+    a'_{i,t,a} = \sum_{p:p_i=i} T^t_p m_{p,a}.
+
+Notice that the matrix multiplication involving :math:`V` now needs to be done only once
+per atom, rather than once per atom for each tensor component. Also, we no longer have to
+store the tensor environment. For scalar HIP-NN, we simply omit :math:`T` and accumulate
+:math:`m` directly onto the first atom of each pair. In this case, the sum over neighbors
+involves the *output* features instead of the *input* features. This can be considerably
+more work, for example in the first interaction layer of a network with very few elements.
+
+We refer to these two orders of summation as ``"postmix"`` and ``"premix"``, respectively.
+You can select either one using ``INTERACTION_SCHEDULE``. The default is ``"postmix"``.
+Changing the order does not change the network or its parameters, although there can be
+differences due to roundoff. This setting applies to scalar HIP-NN and HIP-HOP-NN, but not
+to the vector and quadrupole interaction layers of HIP-NN-TS or to the calculation of invariants.
+
+If you would rather not choose the order yourself, there are two other options:
+
+* ``"heuristic"`` estimates the number of multiplications and additions in the forward pass
+  and uses the order requiring fewer of them. If the estimates are equal, we use ``"postmix"``.
+* ``"auto"`` uses the same estimate if one order requires more than ten times as much work
+  as the other. Otherwise, we run both calculations once to allow for compilation, then time
+  three forward passes of each and use the one with the shorter median time. We save this
+  choice for subsequent batches with similar numbers of atoms and neighbors, for the same
+  layer dimensions, device, floating point type and kernel implementations.
+
+Both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
+pass into account. With ``"heuristic"`` we only run one of the two calculations, but there
+may still be some start-up time associated with compilation and autotuning of the kernels.
+
+
+The indexmul Kernel
+-------------------
+
+Consider the last two sums in the premix calculation above. In the first, ``mixmsg``, we
+take an inner product over sensitivities, much as we do in featsum. In the second, ``angsum``,
+we take an outer product for each pair and accumulate the result onto the first atom, as in envsum.
+The difference is that :math:`m` is already specified for each *pair*, whereas the features
+in envsum are specified for each *atom*.
+
+We can do all of these operations with one kernel, :func:`~hippynn.custom_kernels.indexmul`.
+For each pair, we specify which rows of the two inputs to multiply, and which row of the
+output to add the result to. For example, to compute envsum, we use the sensitivities of
+pair :math:`p`, the features of atom :math:`p_j`, and add the outer product to the environment
+of atom :math:`p_i`. To compute sensesum, we use the environment of atom :math:`p_i` and
+the features of atom :math:`p_j`, and store their inner product over features for pair :math:`p`.
+As with the three environment kernels, the backwards and double-backwards passes can be
+written in terms of the same operation.
+
+The premix calculation uses indexmul. You can also use it for envsum, sensesum and featsum
+by setting ``USE_ENV_KERNELS`` to ``"indexmul"``. There are pytorch, numba (CPU) and triton
+(GPU) implementations of indexmul. The numba implementation reverts to pytorch on the GPU,
+and the triton implementation uses numba on the CPU if available, and otherwise pytorch.
+
+
+Polynomial Invariants
+---------------------
+
+In HIP-HOP-NN we use :func:`~hippynn.custom_kernels.hop_invariants` to compute rotationally
+invariant quantities from the tensor features. For example, if one of the features is a
+vector :math:`v`, one such quantity is
+
+.. math::
+
+    v \cdot v = v_x^2 + v_y^2 + v_z^2.
+
+On the left we have an inner product, and on the right we have a polynomial in the components
+of :math:`v`. The same is true of the more complicated sums over tensor indices used in
+HIP-HOP-NN. The pytorch implementation, :func:`~hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`,
+performs these sums directly. For the custom kernels we work out the coefficients of the
+polynomials once, and then evaluate the same polynomials for every feature of every atom.
+
+There is a further convenience in writing the invariants this way. If the invariants are
+:math:`P_j(x)`, and :math:`g_j` is the derivative of the loss with respect to :math:`P_j`,
+then in the backwards pass we need to compute
+
+.. math::
+
+    \frac{\partial L}{\partial x_i} = \sum_j g_j \frac{\partial P_j}{\partial x_i}.
+
+This is itself a polynomial in :math:`x` and :math:`g`, so we can use the same kernel for
+the backwards pass, and again for the double-backwards pass when training to forces.
+
+On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL_KERNELS``:
+
+* ``"triton"`` computes all the invariants for a group of tensor features in one triton program.
+* ``"triton_parallel"`` uses a separate program for each polynomial in the group. This gives
+  us more parallelism if there are very few atoms or features.
+* ``"triton_codegen"`` generates the code to evaluate the polynomials, rather than looking up
+  the coefficients and indices during the calculation. We generate a new kernel the first time
+  each order of derivative is needed, but not for different batch sizes or strides of the input.
+  This option requires triton's experimental Gluon package and an NVIDIA GPU.
+
+The triton implementations require ``triton>=3.3`` and revert to numba on the CPU if it is
+available, and otherwise to pytorch. For ``l_max <= 1`` there are so few invariants that it
+is faster to use pytorch directly. Both the numba and triton implementations do this
+(see ``PYTORCH_L_MAX`` in :mod:`~hippynn.custom_kernels.polynomials.polynomials_numba` and
+:mod:`~hippynn.custom_kernels.polynomials.polynomials_triton`).
+
+To compare the speed with pytorch for each value of ``l_max``, with ``n_max=4``, run::
+
+    python -m hippynn.custom_kernels.polynomials.test_speed_polynomials
+
+
+Selecting Custom Kernels
+------------------------
+
+In general, you need only set ``USE_CUSTOM_KERNELS``. If you wish to use different implementations
+for different operations, you can do so using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
+``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. The default for each of these is
+``"auto"``, meaning to use the implementation selected by ``USE_CUSTOM_KERNELS`` if it is
+available for that operation, and otherwise to use pytorch.
+
+For example, to have hippynn choose the order of the interaction sum, and use the triton
+implementation of indexmul even for the ordinary environment sums, you could do the following::
 
     import hippynn
 
     hippynn.settings.INTERACTION_SCHEDULE = "auto"
+    hippynn.settings.USE_ENV_KERNELS = "indexmul"
     hippynn.custom_kernels.set_custom_kernels("triton")
 
-To use indexmul for the existing environment operations as well, set ``USE_ENV_KERNELS="indexmul"``
-before calling ``set_custom_kernels``. With ``USE_TENSOR_ENV_KERNELS="pytorch"`` the tensor environment
-also uses the selected envsum. With ``USE_TENSOR_ENV_KERNELS="triton"`` it uses the fused kernel on GPU.
-The schedule does not change the vector or quadrupole layers, or polynomial evaluation.
-
-
-Tensor message passing and polynomial invariants
-------------------------------------------------
-
-HIP-NN-TS and HIP-HOP-NN use two further families of kernels, which follow the active implementation:
-if the implementation set by :func:`~hippynn.custom_kernels.set_custom_kernels` provides them, they are used,
-and otherwise the pytorch versions are used, unless their settings override this. Currently ``"triton"`` provides both,
-and ``"numba"`` provides :func:`~hippynn.custom_kernels.hop_invariants`. On CPU tensors the triton versions fall back to
-the numba version of :func:`~hippynn.custom_kernels.hop_invariants` if it is available, and otherwise to the pytorch versions.
-
-:func:`~hippynn.custom_kernels.tensor_envsum` is the envsum of the outer product of
-pair tensors :math:`T` (such as the unit vectors :math:`\hat{r}_p`) and sensitivities:
-
-.. math::
-
-    e^{t,\nu}_{i,a} = \sum_p T^t_{p} s^\nu_{p} z_{p_j,a}
-
-The pytorch version forms the sensitivities :math:`T^t_{p} s^\nu_{p}` and calls the active envsum.
-The triton version fuses the product into the sum, so these are never stored.
-Each of its gradients is a product of all operands but one, which the same kernel computes,
-so it is differentiable to any order. Its setting is ``USE_TENSOR_ENV_KERNELS``.
-
-:func:`~hippynn.custom_kernels.hop_invariants` computes the HIP-HOP-NN invariants of the tensor features.
-The pytorch version is :func:`~hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`.
-The triton version represents each invariant as a polynomial in the components of the tensor features,
-and evaluates all of them in one kernel. The derivative of a polynomial is again a polynomial,
-so this is also differentiable to any order. It requires ``triton>=3.3``.
-``USE_POLYNOMIAL_KERNELS="triton_parallel"`` selects a variant whose kernel evaluates each polynomial in a separate program,
-which gives more parallelism when there are few tensor features.
-On NVIDIA GPUs with Triton's experimental Gluon package, ``USE_POLYNOMIAL_KERNELS="triton_codegen"``
-generates a straight-line kernel for each polynomial table, including each derivative order on first use.
-The same kernel handles different batch sizes and input strides.
-The numba version evaluates the same polynomials on CPU.
-Its setting is ``USE_POLYNOMIAL_KERNELS``.
-For ``l_max<=1`` there are few invariants and the pytorch version is faster, so both use it instead
-(see ``PYTORCH_L_MAX`` in :mod:`~hippynn.custom_kernels.polynomials.polynomials_triton`
-and :mod:`~hippynn.custom_kernels.polynomials.polynomials_numba`).
-The speed of these versions can be compared with the pytorch version, using the invariants of ``n_max=4`` at each ``l_max``,
-by running ``python -m hippynn.custom_kernels.polynomials.test_speed_polynomials``.
+Note that :func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel
+settings when it is called, whereas you can change ``INTERACTION_SCHEDULE`` directly
+between calls to the interaction layer. See :doc:`settings` for a list of the available options.

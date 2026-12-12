@@ -1,13 +1,14 @@
 """
-Contraction order for scalar HIP-NN and HIP-HOP interactions, independent of kernel selection.
+Order of summation in the interaction layers of scalar HIP-NN and HIP-HOP-NN.
 
-For the HIP-NN interaction term VSZ, V denotes the learned interaction weights, S the
-sensitivities and Z the input features. In postmix we form the environment E = SZ and
-compute VE. In premix we form Q = VZ and contract Q with S. The weights are shared
-across pairs and angular components and there is no nonlinearity between these steps.
+In the interaction sum VSZ, V denotes the interaction weights, S the sensitivities
+and Z the input features. Ordinarily we compute the environment E = SZ and then
+multiply by V (postmix). Since we use the same weights for all neighbors and all
+tensor components, we can also multiply V by Z first and then sum over neighbors
+using S (premix). There is no nonlinearity between the two operations.
 
-Both orders use ordinary pytorch operations and the active custom kernels. Autograd
-differentiates the chosen composition, so no schedule-specific backward is needed.
+In either case pytorch autograd takes care of the backwards pass using the
+kernels for the individual operations. See :doc:`/user_guide/ckernels`.
 """
 
 from statistics import median
@@ -20,14 +21,14 @@ from .indexmul_operations import angsum, mixmsg
 
 
 def postmix(sense, features, weights, pair_first, pair_second, angular=None):
-    """Sum the environment first, then mix distance and feature channels with one matrix product."""
+    """Computes the environment and then multiplies it by the interaction weights."""
     n_dist, nf_out, nf_in = weights.shape
     if angular is None:
         env = custom_kernels.envsum(sense, features, pair_first, pair_second)
     else:
         env = custom_kernels.tensor_envsum(angular, sense, features, pair_first, pair_second)
-    # The environment reshape is a view; only the smaller weights are permuted and copied.
-    # The weight permutation can be eliminated by reshaping the initialization.
+    # We would rather copy the weights than the environment, which is usually much larger.
+    # We could avoid this copy too by changing the order of the indices when initializing the weights.
     flat_weights = weights.transpose(1, 2).reshape(n_dist * nf_in, nf_out)
     result = torch.mm(env.reshape(-1, n_dist * nf_in), flat_weights)
     if angular is not None:
@@ -36,12 +37,12 @@ def postmix(sense, features, weights, pair_first, pair_second, angular=None):
 
 
 def premix(sense, features, weights, pair_first, pair_second, angular=None):
-    """Mix features once per atom, then form radial messages and sum their angular components."""
+    """Multiplies the atom features by the interaction weights before summing over neighbors."""
     n_dist, nf_out, nf_in = weights.shape
     premixed = torch.mm(features, weights.reshape(n_dist * nf_out, nf_in).t())
     premixed = premixed.reshape(features.shape[0], n_dist, nf_out)
     if angular is None:
-        # Accumulate directly, without a message tensor or an angular column of ones.
+        # No need to store a message for every pair and multiply it by 1 in angsum.
         return mixmsg(sense, premixed, pair_second, pair_first)
     messages = mixmsg(sense, premixed, pair_second)
     return angsum(angular, messages, pair_first, features.shape[0])
@@ -52,7 +53,7 @@ _schedule_cache = {}
 
 @torch.no_grad()
 def _time_schedules(args, device):
-    """Compare warm forwards only; neither trial becomes part of the autograd graph."""
+    """Times the forward passes after the first call to each, with autograd turned off."""
     timings = {premix: [], postmix: []}
     for schedule in timings:
         schedule(*args)
@@ -83,21 +84,24 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
     n_dist, nf_out, nf_in = weights.shape
     n_tensor = 1 if angular is None else angular.shape[1]
 
-    # Count forward multiply-adds. For pair p, i is pair_first[p] and j is pair_second[p].
-    # Premix: apply V to each atom's features Z once, before visiting its neighbors.
+    # Estimate the number of multiply-adds in the forward pass. For pair p, let
+    # i = pair_first[p] and j = pair_second[p]. The indices k, f, a and d refer to the
+    # radial sensitivities, input features, output features and tensor components, respectively.
+
+    # Premix: Multiply the features Z by the weights V once for each atom.
     #   mm:     Q[j,k,a] = sum_f V[k,a,f] Z[j,f]
     #   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]
     #   angsum: Y[i,d,a] += T[p,d] M[p,a]
-    # For scalar interactions mixmsg sums directly onto i, so there is no separate angsum.
+    # For scalar HIP-NN we sum directly onto atom i in mixmsg, so there is no angsum.
     premix_mm_cost = n_atoms * n_dist * nf_out * nf_in
     mixmsg_cost = n_pairs * nf_out * n_dist
     angsum_cost = 0 if angular is None else n_pairs * n_tensor * nf_out
     premix_cost = premix_mm_cost + mixmsg_cost + angsum_cost
 
-    # Postmix: accumulate the environment E, then apply V separately for each tensor component.
+    # Postmix: Compute the environment E, then multiply by V for each tensor component.
     #   envsum or tensor_envsum: E[i,d,k,f] += (T[p,d] S[p,k]) Z[j,f]
     #   mm:                     Y[i,d,a] = sum_{k,f} V[k,a,f] E[i,d,k,f]
-    # Count the accumulation, not the separate cost of forming T*S. For scalar envsum, T is just 1.
+    # We neglect the cost of forming T*S. For scalar HIP-NN we can just take T = 1.
     envsum_cost = n_pairs * n_tensor * n_dist * nf_in
     postmix_mm_cost = n_atoms * n_tensor * nf_out * n_dist * nf_in
     postmix_cost = envsum_cost + postmix_mm_cost
@@ -105,14 +109,16 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
     if schedule == "heuristic":
         return premix if premix_cost < postmix_cost else postmix
 
-    # In auto mode, skip compiling and allocating the more expensive schedule only for a large cost difference.
-    # Otherwise time both: the counts ignore memory traffic and the relative speeds of mm and indexed sums.
+    # This estimate doesn't account for memory access or for how much faster we can do
+    # a matrix multiplication than a sum over neighbors. Unless the estimates differ by
+    # more than a factor of ten, we time both ways of computing the interaction sum.
     if postmix_cost > 10 * premix_cost:
         return premix
     if premix_cost > 10 * postmix_cost:
         return postmix
 
-    # Bucket atom count and mean neighbor count so nearby batches reuse the choice.
+    # Group similar numbers of atoms and neighbors so we don't have to repeat the
+    # timings every time the number of atoms or pairs in a batch changes slightly.
     degree = (n_pairs + n_atoms - 1) // n_atoms
     key = (
         features.device,
@@ -134,12 +140,23 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
 
 def interaction_sum(sense, features, weights, pair_first, pair_second, angular=None):
     """
-    Compute the weighted interaction, omitting the self term and bias.
+    Computes the contribution of the neighbors to the interaction layer, i.e.
+    the interaction sum without the self-interaction or bias.
 
-    Contract sense (n_pairs, n_dist), features (n_atoms, nf_in) and weights (n_dist, nf_out, nf_in)
-    with optional angular components (n_pairs, n_tensor). For each central atom, sum
-    angular[p,d] * sense[p,k] * weights[k,a,f] * features[pair_second[p],f] over k, f and its pairs p.
-    Return (n_atoms, n_tensor, nf_out), or (n_atoms, nf_out) when the angular factor is omitted.
+    For each pair p with first atom i and second atom j we have::
+
+        output[i,d,a] += sum_{k,f} angular[p,d] * sense[p,k] * weights[k,a,f] * features[j,f]
+
+    For scalar HIP-NN we omit the angular factor and the index d. The order of
+    summation is determined by ``INTERACTION_SCHEDULE``. See :doc:`/user_guide/ckernels`.
+
+    :param sense: (n_pairs, n_dist) floating point tensor of radial sensitivities
+    :param features: (n_atoms, nf_in) floating point tensor of input features
+    :param weights: (n_dist, nf_out, nf_in) floating point tensor of interaction weights
+    :param pair_first: (n_pairs,) index tensor indicating first atom of pair
+    :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :param angular: (n_pairs, n_tensor) floating point tensor, or None for scalar HIP-NN
+    :return: features (n_atoms, nf_out) if angular is None, otherwise (n_atoms, n_tensor, nf_out)
     """
     args = sense, features, weights, pair_first, pair_second, angular
     schedule = _select_schedule(*args)

@@ -1,5 +1,5 @@
 """
-Custom Kernels for hip-nn interaction sum.
+Custom kernels for the HIP-NN interaction sum and HIP-HOP-NN invariants.
 
 This module provides implementations in pytorch, numba, cupy, and triton.
 
@@ -24,7 +24,7 @@ Depending on your available packages, you may have the following options:
   if encountering a result that this implementation cannot cover..
 * "numba": numba implementation of custom kernels, beats pytorch-based kernels.
 * "cupy": cupy implementation of custom kernels, better than numba
-* "indexmul": express the environment operations through the active indexed bilinear kernel.
+* "indexmul": computes envsum, sensesum and featsum using the implementation of indexmul selected by USE_INDEXMUL_KERNELS.
 * "triton": triton-based custom kernels, uses auto-tuning and the triton compiler.
   This is usually the best option.
 
@@ -35,17 +35,16 @@ For more information, see :doc:`/user_guide/ckernels`
 
 """
 # Dev notes:
-# For a new implmentation, make a new MessagePassingKernels object in your implementation file.
-# This will register your implementation with the system.
-# Then do the following:
-#   - Add your implementation name to _POSSIBLE_CUSTOM_KERNELS
-#   - Add an import block for the file to the populate_custom_kernels() function.
-# If your custom kernel has constraints on what devices or hardware configurations are possible,
-# the have your module raise an ImportError. You may also want to use
-# warnings.warn to warn the user of why the implementation is not available.
-# Implementations of other kernel families (TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels)
-# are registered under the same name, and are used when that name is active; otherwise
-# set_custom_kernels uses the pytorch implementation of that family.
+# To register your kernels, import the appropriate class from registry.py and
+# make an instance of it in your implementation file. For example, for envsum,
+# sensesum and featsum, make a MessagePassingKernels object.
+# Add an import for your module in populate_custom_kernel_availability().
+# If the implementation requires particular hardware, raise ImportError on
+# unsupported systems. You may want to use warnings.warn to explain why.
+#
+# Add names which can be passed to set_custom_kernels to _POSSIBLE_CUSTOM_KERNELS.
+# If you use the same name in another family, e.g. "triton" for PolynomialKernels,
+# set_custom_kernels will select it as well unless the user specifies otherwise.
 import warnings
 from typing import Union
 import torch
@@ -53,7 +52,7 @@ from .. import settings
 from .registry import MessagePassingKernels, TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels
 from .env import env_pytorch
 from .indexed_bilinear import indexmul_pytorch
-from . import indexmul_operations  # Register the indexmul implementation of the environment operations.
+from . import indexmul_operations  # Registers envsum, sensesum and featsum using indexmul.
 from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
 from .schedules import interaction_sum
@@ -124,9 +123,12 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         - :func:`hippynn.custom_kernels.indexmul`
         - :func:`hippynn.custom_kernels.hop_invariants`
 
-    `active` selects the implementation of all kernel families, unless overridden by the setting of a family
-    (``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``, ``USE_POLYNOMIAL_KERNELS``), which take the same values.
-    These default to "auto", which uses `active` if the family implements it, and otherwise pytorch.
+    For example, if you set ``active`` to "triton", we use the triton
+    implementation of each of these functions if available, and otherwise
+    pytorch. You can select the implementations separately by changing
+    ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS`` or
+    ``USE_POLYNOMIAL_KERNELS`` before calling this function. See :doc:`/user_guide/settings`
+    for the options available for each set of kernels.
 
     Special non-implementation-name values are:
         - True: - Use the best GPU kernel from recommended implementations, error if none are available.
@@ -179,7 +181,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
 
     # Ok, finally set the implementation. Note that get_implementation
     # will error with type CustomKernelError if not found.
-    MessagePassingKernels.get_implementation(active)  # Error even if USE_ENV_KERNELS overrides active.
+    MessagePassingKernels.get_implementation(active)  # Check the name even if USE_ENV_KERNELS is set separately.
     env_kernels = MessagePassingKernels.select_implementation(active)
     envsum = env_kernels.envsum
     sensesum = env_kernels.sensesum
@@ -221,7 +223,7 @@ envsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.envsum` for 
 sensesum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.sensesum` for more information.
 featsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.featsum` for more information.
 tensor_envsum = None  #: See :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum` for more information.
-indexmul = None  #: See :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_pytorch.indexmul`.
+indexmul = None  #: See :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_pytorch.indexmul` for more information.
 hop_invariants = None  #: See :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants` for more information.
 
 try:
