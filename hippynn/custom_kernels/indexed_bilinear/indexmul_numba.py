@@ -13,7 +13,7 @@ import torch
 
 from ..registry import IndexMulKernels
 from ..utils import csr_pointers_cached
-from .autograd_wrapper import _indexmul, _empty_output, indexmul
+from .autograd_wrapper import _empty_output, wrap_indexmul
 from .indexmul_pytorch import indexmul as pytorch_indexmul
 
 
@@ -46,8 +46,7 @@ def _contract(x, z, alpha, beta, starts, order, y):
                             y[row, u, v, c] += value
 
 
-@_indexmul.register_kernel("cpu")
-def _cpu_indexmul(x, z, alpha, beta, gamma, output_size):
+def numba_indexmul(x, z, alpha, beta, gamma, output_size):
     if x.dtype not in (torch.float32, torch.float64):
         return pytorch_indexmul(x, z, alpha, beta, gamma, output_size)
     output = _empty_output(x, z, alpha, beta, gamma, output_size).zero_()
@@ -72,9 +71,5 @@ def _cpu_indexmul(x, z, alpha, beta, gamma, output_size):
     return output
 
 
-def numba_indexmul(x, z, alpha, beta, gamma=None, output_size=None):
-    impl = indexmul if x.device.type == "cpu" else pytorch_indexmul
-    return impl(x, z, alpha, beta, gamma, output_size)
-
-
-numba_indexmul_kernels = IndexMulKernels("numba", numba_indexmul)
+indexmul = wrap_indexmul("numba", cpu=numba_indexmul)
+numba_indexmul_kernels = IndexMulKernels("numba", indexmul)

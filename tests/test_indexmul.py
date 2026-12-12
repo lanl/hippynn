@@ -14,10 +14,11 @@ from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule
 
 
 @pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
+@pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
 @pytest.mark.parametrize("empty", [False, True])
-def test_indexmul(implementation, empty):
+def test_indexmul(implementation, device, empty):
+    # Exercise each implementation's device fallback through double backward too.
     indexmul = IndexMulKernels.get_implementation(implementation).indexmul
-    device = "cuda" if implementation == "triton" else "cpu"
     gen = torch.Generator().manual_seed(0)
     x = torch.randn(3, 2, 2, 3, generator=gen, dtype=torch.float64).to(device).requires_grad_()
     z = torch.randn(2, 3, 2, 3, generator=gen, dtype=torch.float64).to(device).requires_grad_()

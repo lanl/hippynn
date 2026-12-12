@@ -31,7 +31,12 @@ import triton.language as tl
 
 from ..registry import IndexMulKernels
 from ..utils import _lock_device, csr_pointers_cached
-from .autograd_wrapper import _indexmul, _empty_output, indexmul
+from .autograd_wrapper import _empty_output, wrap_indexmul
+
+try:
+    from .indexmul_numba import numba_indexmul
+except ImportError:
+    numba_indexmul = None  # Use the PyTorch fallback on CPU.
 
 
 @triton.jit
@@ -374,8 +379,7 @@ def _unit_axis(t):
     return min(axes, key=lambda a: (t.stride(a), -a), default=0)
 
 
-@_indexmul.register_kernel("cuda")
-def _cuda_indexmul(x, z, alpha, beta, gamma, output_size):
+def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     y = _empty_output(x, z, alpha, beta, gamma, output_size)
     if not x.numel() or not z.numel() or not y.numel() or (gamma is not None and not len(gamma)):
         return y.zero_()
@@ -405,4 +409,5 @@ def _cuda_indexmul(x, z, alpha, beta, gamma, output_size):
     return y
 
 
+indexmul = wrap_indexmul("triton", cpu=numba_indexmul, cuda=triton_indexmul)
 triton_indexmul_kernels = IndexMulKernels("triton", indexmul)
