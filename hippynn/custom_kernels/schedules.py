@@ -69,22 +69,42 @@ def _time_schedules(args, device):
 
 
 def _select_schedule(sense, features, weights, pair_first, pair_second, angular):
-    n, p = features.shape[0], sense.shape[0]
-    if not p:
+    n_atoms, n_pairs = features.shape[0], sense.shape[0]
+    if not n_pairs:
         return postmix
-    k, a, f = weights.shape
-    d = 1 if angular is None else angular.shape[1]
-    # Use multiply-add counts to avoid compiling and allocating a clearly inferior alternative.
-    pre = n * f * k * a + p * k * a + (p * d * a if angular is not None else 0)
-    post = p * d * k * f + n * d * k * f * a
-    if post > 10 * pre:
+    n_dist, n_out, n_in = weights.shape
+    n_tensor = 1 if angular is None else angular.shape[1]
+
+    # Count forward multiply-adds. For pair p, i is pair_first[p] and j is pair_second[p].
+    # Premix: apply V to each atom's features Z once, before visiting its neighbors.
+    #   mm:     Q[j,k,a] = sum_f V[k,a,f] Z[j,f]
+    #   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]
+    #   angsum: Y[i,d,a] += T[p,d] M[p,a]
+    # For scalar interactions mixmsg sums directly onto i, so there is no separate angsum.
+    premix_mm_cost = n_atoms * n_dist * n_out * n_in
+    mixmsg_cost = n_pairs * n_out * n_dist
+    angsum_cost = 0 if angular is None else n_pairs * n_tensor * n_out
+    premix_cost = premix_mm_cost + mixmsg_cost + angsum_cost
+
+    # Postmix: accumulate the environment E, then apply V separately for each tensor component.
+    #   envsum or tensor_envsum: E[i,d,k,f] += (T[p,d] S[p,k]) Z[j,f]
+    #   mm:                     Y[i,d,a] = sum_{k,f} V[k,a,f] E[i,d,k,f]
+    # Count the accumulation, not the separate cost of forming T*S. For scalar envsum, T is just 1.
+    envsum_cost = n_pairs * n_tensor * n_dist * n_in
+    postmix_mm_cost = n_atoms * n_tensor * n_out * n_dist * n_in
+    postmix_cost = envsum_cost + postmix_mm_cost
+
+    # Skip compiling and allocating the more expensive schedule only for a large cost difference.
+    # Otherwise time both: the counts ignore memory traffic and the relative speeds of mm and indexed sums.
+    if postmix_cost > 10 * premix_cost:
         return premix
-    if pre > 10 * post:
+    if premix_cost > 10 * postmix_cost:
         return postmix
 
     # Bucket atom count and mean neighbor count so nearby batches reuse the choice.
-    degree = (p + n - 1) // n
-    key = (features.device, features.dtype, weights.shape, angular is None, d, (n - 1).bit_length(), (degree - 1).bit_length(),
+    degree = (n_pairs + n_atoms - 1) // n_atoms
+    key = (features.device, features.dtype, weights.shape, angular is None, n_tensor,
+           (n_atoms - 1).bit_length(), (degree - 1).bit_length(),
            custom_kernels.indexmul, custom_kernels.envsum, custom_kernels.tensor_envsum)
     if key not in _schedule_cache:
         args = sense, features, weights, pair_first, pair_second, angular
