@@ -20,7 +20,7 @@ def test_indexmul(implementation, empty):
     x = torch.randn(3, 2, 2, 3, generator=gen, dtype=torch.float64).to(device).requires_grad_()
     z = torch.randn(2, 3, 2, 3, generator=gen, dtype=torch.float64).to(device).requires_grad_()
     # Repeated pairs and both interior and trailing empty output rows.
-    alpha, beta, gamma = torch.tensor([[0, 2, 1, 0], [1, 0, 1, 1], [2, 0, 0, 2]], device=device)[:, :0 if empty else 4]
+    alpha, beta, gamma = torch.tensor([[0, 2, 1, 0], [1, 0, 1, 1], [2, 0, 0, 2]], device=device)[:, : 0 if empty else 4]
     result = indexmul(x, z, alpha, beta, gamma, 4)
     expected = torch.einsum("puck,pvck->puvc", x[alpha], z[beta])
     torch.testing.assert_close(result, x.new_zeros(4, 2, 3, 2).index_add_(0, gamma, expected))

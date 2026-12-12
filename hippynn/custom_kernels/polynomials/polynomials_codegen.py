@@ -17,6 +17,7 @@ layout for every load and store in triton is expensive for higher derivatives.
 The same generator handles the original table and every derivative table from
 :func:`~hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative`.
 """
+
 from functools import cache
 import collections
 import hashlib
@@ -143,6 +144,13 @@ def evaluate_polynomials(x, coefs, terms, sizes):
     output = x.new_empty((len(sizes), n_points)).t()
     kernel = generated_kernel(coefs, terms, sizes)
     kernel[(triton.cdiv(n_points, 32),)](
-        x, output, *x.stride(), *output.stride(), n_points, BLOCK=32, num_warps=1, num_stages=1,
+        x,
+        output,
+        *x.stride(),
+        *output.stride(),
+        n_points,
+        BLOCK=32,
+        num_warps=1,
+        num_stages=1,
     )
     return output

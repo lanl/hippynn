@@ -19,8 +19,7 @@ from .indexmul_pytorch import indexmul as pytorch_indexmul
 
 
 @torch.library.custom_op("hippynn::indexmul", mutates_args=())
-def _indexmul(x: Tensor, z: Tensor, alpha: Tensor | None, beta: Tensor | None,
-              gamma: Tensor | None, output_size: int | None) -> Tensor:
+def _indexmul(x: Tensor, z: Tensor, alpha: Tensor | None, beta: Tensor | None, gamma: Tensor | None, output_size: int | None) -> Tensor:
     return pytorch_indexmul(x, z, alpha, beta, gamma, output_size)
 
 

@@ -60,9 +60,15 @@ def _cpu_indexmul(x, z, alpha, beta, gamma, output_size):
         order, _, starts = csr_pointers_cached(gamma, output_size)
         starts, order = starts.numpy(), order.numpy()
     # Rotated operands often have a strided reduction axis. Copy once rather than per neighbor.
-    _contract(x.detach().contiguous().numpy(), z.detach().contiguous().numpy(),
-              alpha.numpy() if alpha is not None else empty, beta.numpy() if beta is not None else empty,
-              starts, order, output.numpy())
+    _contract(
+        x.detach().contiguous().numpy(),
+        z.detach().contiguous().numpy(),
+        alpha.numpy() if alpha is not None else empty,
+        beta.numpy() if beta is not None else empty,
+        starts,
+        order,
+        output.numpy(),
+    )
     return output
 
 

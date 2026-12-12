@@ -7,6 +7,7 @@ to each polynomial table instead of interpreting it.
 
 See :mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the representation of the polynomials.
 """
+
 import warnings
 from functools import cache, partial
 import torch
@@ -195,14 +196,35 @@ def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
     if parallel:
         grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]), n_polynomials)
         evaluate_polynomials_parallel_kernel[grid](
-            x, coefs, terms, sizes, offsets, output,
-            n_polynomials, n_monomials, input_size, n_points, point_bucket, degree, dtype=dtype,
+            x,
+            coefs,
+            terms,
+            sizes,
+            offsets,
+            output,
+            n_polynomials,
+            n_monomials,
+            input_size,
+            n_points,
+            point_bucket,
+            degree,
+            dtype=dtype,
         )
     else:
         grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]),)
         evaluate_polynomials_kernel[grid](
-            x, coefs, terms, sizes, output,
-            n_polynomials, n_monomials, input_size, n_points, point_bucket, degree, dtype=dtype,
+            x,
+            coefs,
+            terms,
+            sizes,
+            output,
+            n_polynomials,
+            n_monomials,
+            input_size,
+            n_points,
+            point_bucket,
+            degree,
+            dtype=dtype,
         )
     return output
 

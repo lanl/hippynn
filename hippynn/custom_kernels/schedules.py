@@ -114,9 +114,18 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
 
     # Bucket atom count and mean neighbor count so nearby batches reuse the choice.
     degree = (n_pairs + n_atoms - 1) // n_atoms
-    key = (features.device, features.dtype, weights.shape, angular is None, n_tensor,
-           (n_atoms - 1).bit_length(), (degree - 1).bit_length(),
-           custom_kernels.indexmul, custom_kernels.envsum, custom_kernels.tensor_envsum)
+    key = (
+        features.device,
+        features.dtype,
+        weights.shape,
+        angular is None,
+        n_tensor,
+        (n_atoms - 1).bit_length(),
+        (degree - 1).bit_length(),
+        custom_kernels.indexmul,
+        custom_kernels.envsum,
+        custom_kernels.tensor_envsum,
+    )
     if key not in _schedule_cache:
         args = sense, features, weights, pair_first, pair_second, angular
         _schedule_cache[key] = _time_schedules(args, features.device)

@@ -3,6 +3,7 @@ numba implementation of hop_invariants, which evaluates the invariants as polyno
 
 See :mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the representation of the polynomials.
 """
+
 import numba
 import numpy as np
 from ..env.tensor_wrapper import via_numpy

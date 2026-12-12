@@ -10,7 +10,6 @@ import torch
 from ..utils import _lock_device
 from .hop_polynomials import hop_polynomials, polynomial_derivative
 
-
 _POLYNOMIAL_CACHE = {}
 
 

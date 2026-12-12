@@ -35,9 +35,33 @@ from .autograd_wrapper import _indexmul, _empty_output, indexmul
 
 
 @triton.jit
-def _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U: tl.constexpr, V: tl.constexpr, C: tl.constexpr, K: tl.constexpr,
-                   SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3,
-                   BU: tl.constexpr, BV: tl.constexpr, BC: tl.constexpr, BK: tl.constexpr, dtype: tl.constexpr):
+def _contract_tile(
+    X,
+    Z,
+    ALPHA,
+    BETA,
+    p,
+    u,
+    v,
+    c,
+    U: tl.constexpr,
+    V: tl.constexpr,
+    C: tl.constexpr,
+    K: tl.constexpr,
+    SX0,
+    SX1,
+    SX2,
+    SX3,
+    SZ0,
+    SZ1,
+    SZ2,
+    SZ3,
+    BU: tl.constexpr,
+    BV: tl.constexpr,
+    BC: tl.constexpr,
+    BK: tl.constexpr,
+    dtype: tl.constexpr,
+):
     """Return the [BU, BV, BC] tile of sum_k X[a, u, c, k] * Z[b, v, c, k] for pair p."""
     # Select each input row once, before stepping through K in blocks of BK. An absent
     # map means the operand is already in pair order (e.g. sensitivities in envsum).
@@ -57,8 +81,9 @@ def _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U: tl.constexpr, V: tl.constex
         acc = tl.zeros((BU,), dtype)
         for inner in range(tl.cdiv(K, BK)):
             k = inner * BK + tl.arange(0, BK)
-            xx = tl.load(X + u[:, None] * SX1 + c[:, None] * SX2 + k[None, :] * SX3,
-                         mask=(u[:, None] < U) & (k[None, :] < K), other=0).to(dtype)
+            xx = tl.load(X + u[:, None] * SX1 + c[:, None] * SX2 + k[None, :] * SX3, mask=(u[:, None] < U) & (k[None, :] < K), other=0).to(
+                dtype
+            )
             zz = tl.load(Z + v * SZ1 + c * SZ2 + k * SZ3, mask=k < K, other=0).to(dtype)
             acc += tl.sum(xx * zz[None, :], axis=1)
         return tl.reshape(acc, (BU, 1, 1))
@@ -69,8 +94,9 @@ def _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U: tl.constexpr, V: tl.constex
         for inner in range(tl.cdiv(K, BK)):
             k = inner * BK + tl.arange(0, BK)
             xx = tl.load(X + u * SX1 + c * SX2 + k * SX3, mask=k < K, other=0).to(dtype)
-            zz = tl.load(Z + v[:, None] * SZ1 + c[:, None] * SZ2 + k[None, :] * SZ3,
-                         mask=(v[:, None] < V) & (k[None, :] < K), other=0).to(dtype)
+            zz = tl.load(Z + v[:, None] * SZ1 + c[:, None] * SZ2 + k[None, :] * SZ3, mask=(v[:, None] < V) & (k[None, :] < K), other=0).to(
+                dtype
+            )
             acc += tl.sum(zz * xx[None, :], axis=1)
         return tl.reshape(acc, (1, BV, 1))
 
@@ -79,10 +105,16 @@ def _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U: tl.constexpr, V: tl.constex
     acc = tl.zeros((BU, BV, BC), dtype)
     for inner in range(tl.cdiv(K, BK)):
         k = inner * BK + tl.arange(0, BK)
-        xx = tl.load(X + u[:, None, None] * SX1 + c[None, :, None] * SX2 + k[None, None, :] * SX3,
-                     mask=(u[:, None, None] < U) & (c[None, :, None] < C) & (k[None, None, :] < K), other=0).to(dtype)
-        zz = tl.load(Z + v[:, None, None] * SZ1 + c[None, :, None] * SZ2 + k[None, None, :] * SZ3,
-                     mask=(v[:, None, None] < V) & (c[None, :, None] < C) & (k[None, None, :] < K), other=0).to(dtype)
+        xx = tl.load(
+            X + u[:, None, None] * SX1 + c[None, :, None] * SX2 + k[None, None, :] * SX3,
+            mask=(u[:, None, None] < U) & (c[None, :, None] < C) & (k[None, None, :] < K),
+            other=0,
+        ).to(dtype)
+        zz = tl.load(
+            Z + v[:, None, None] * SZ1 + c[None, :, None] * SZ2 + k[None, None, :] * SZ3,
+            mask=(v[:, None, None] < V) & (c[None, :, None] < C) & (k[None, None, :] < K),
+            other=0,
+        ).to(dtype)
         # Broadcast across U and V, keeping channels independent. For K=1 (envsum,
         # angsum) this is just an outer product per channel. No pair product is stored.
         acc += tl.sum(xx[:, None, :, :] * zz[None, :, :, :], axis=3)
@@ -112,10 +144,35 @@ def _store(Y, acc, row, u, v, c, U: tl.constexpr, V: tl.constexpr, C: tl.constex
 
 
 @triton.jit(do_not_specialize=["OWNER_BITS", "DEGREE_BITS", "LAYOUT"])
-def _atom_owned(X, Z, ALPHA, BETA, Y, STARTS, ORDER,
-                U: tl.constexpr, V: tl.constexpr, C: tl.constexpr, K: tl.constexpr,
-                SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, OWNER_BITS, DEGREE_BITS, LAYOUT,
-                BU: tl.constexpr, BV: tl.constexpr, BC: tl.constexpr, BK: tl.constexpr, LOOP_STAGES: tl.constexpr):
+def _atom_owned(
+    X,
+    Z,
+    ALPHA,
+    BETA,
+    Y,
+    STARTS,
+    ORDER,
+    U: tl.constexpr,
+    V: tl.constexpr,
+    C: tl.constexpr,
+    K: tl.constexpr,
+    SX0,
+    SX1,
+    SX2,
+    SX3,
+    SZ0,
+    SZ1,
+    SZ2,
+    SZ3,
+    OWNER_BITS,
+    DEGREE_BITS,
+    LAYOUT,
+    BU: tl.constexpr,
+    BV: tl.constexpr,
+    BC: tl.constexpr,
+    BK: tl.constexpr,
+    LOOP_STAGES: tl.constexpr,
+):
     """Sum all pairs with gamma[p] == atom into one tile of that atom's output."""
     # Each atom gets n_tiles consecutive programs, one per disjoint tile of [U, V, C].
     dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
@@ -132,16 +189,37 @@ def _atom_owned(X, Z, ALPHA, BETA, Y, STARTS, ORDER,
     stop = tl.load(STARTS + atom + 1)
     for edge in tl.range(start, stop, num_stages=LOOP_STAGES):
         p = tl.load(ORDER + edge)
-        acc += _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3,
-                              BU, BV, BC, BK, dtype)
+        acc += _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
     _store(Y, acc, atom, u, v, c, U, V, C)
 
 
 @triton.jit(do_not_specialize=["OWNER_BITS", "LAYOUT"])
-def _pair_owned(X, Z, ALPHA, BETA, Y,
-                U: tl.constexpr, V: tl.constexpr, C: tl.constexpr, K: tl.constexpr,
-                SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, OWNER_BITS, LAYOUT,
-                BU: tl.constexpr, BV: tl.constexpr, BC: tl.constexpr, BK: tl.constexpr, TILE_MAJOR: tl.constexpr):
+def _pair_owned(
+    X,
+    Z,
+    ALPHA,
+    BETA,
+    Y,
+    U: tl.constexpr,
+    V: tl.constexpr,
+    C: tl.constexpr,
+    K: tl.constexpr,
+    SX0,
+    SX1,
+    SX2,
+    SX3,
+    SZ0,
+    SZ1,
+    SZ2,
+    SZ3,
+    OWNER_BITS,
+    LAYOUT,
+    BU: tl.constexpr,
+    BV: tl.constexpr,
+    BC: tl.constexpr,
+    BK: tl.constexpr,
+    TILE_MAJOR: tl.constexpr,
+):
     """One pair contributes to each row, so no CSR lookup or neighbor reduction is needed."""
     dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
     # Both grids cover the same (pair, tile) combinations. Tile-major puts consecutive
@@ -156,8 +234,7 @@ def _pair_owned(X, Z, ALPHA, BETA, Y,
         p = pid // n_tiles
         tile = pid % n_tiles
     u, v, c = _tile_indices(tile, V, C, BU, BV, BC)
-    acc = _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3,
-                         BU, BV, BC, BK, dtype)
+    acc = _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
     _store(Y, acc, p, u, v, c, U, V, C)
 
 
@@ -278,8 +355,12 @@ def _autotuner(kernel, device):
     key = ["U", "V", "C", "K", "OWNER_BITS", "LAYOUT"]
     if kernel is _atom_owned:
         key.append("DEGREE_BITS")
-    return triton.autotune(configs=[triton.Config({}, num_warps=w) for w in (1, 2)], key=key,
-                           prune_configs_by={"early_config_prune": _generate_autotune_candidates}, cache_results=True)(kernel)
+    return triton.autotune(
+        configs=[triton.Config({}, num_warps=w) for w in (1, 2)],
+        key=key,
+        prune_configs_by={"early_config_prune": _generate_autotune_candidates},
+        cache_results=True,
+    )(kernel)
 
 
 def _unit_axis(t):
