@@ -3,8 +3,8 @@ Tiled Triton implementation of indexmul. Each program owns one tile of one outpu
 so it can accumulate all contributions locally and write the result once, without atomics.
 
 The two kernels differ in how they find the pairs contributing to a row. With gamma
-(envsum, featsum), _atom_owned visits the neighbors of one atom in sorted order. Without
-it (sensesum), _pair_owned needs just one pair and can skip sorting and the neighbor loop.
+(envsum, featsum), indexmul_atom_owned visits one atom's neighbors in sorted order.
+Without gamma (sensesum), indexmul_pair_owned skips sorting and the neighbor loop.
 Both use the same tile coordinates, contraction and output layout::
 
     parallel for row, tile in the output grid:
@@ -144,7 +144,7 @@ def _store(Y, acc, row, u, v, c, U: tl.constexpr, V: tl.constexpr, C: tl.constex
 
 
 @triton.jit(do_not_specialize=["OWNER_BITS", "DEGREE_BITS", "LAYOUT"])
-def _atom_owned(
+def indexmul_atom_owned(
     X,
     Z,
     ALPHA,
@@ -194,7 +194,7 @@ def _atom_owned(
 
 
 @triton.jit(do_not_specialize=["OWNER_BITS", "LAYOUT"])
-def _pair_owned(
+def indexmul_pair_owned(
     X,
     Z,
     ALPHA,
@@ -353,7 +353,7 @@ def _autotuner(kernel, device):
     # Triton's key does not include the device. Pruning builds the list from the
     # actual sizes but is only invoked when at least two configs are supplied.
     key = ["U", "V", "C", "K", "OWNER_BITS", "LAYOUT"]
-    if kernel is _atom_owned:
+    if kernel is indexmul_atom_owned:
         key.append("DEGREE_BITS")
     return triton.autotune(
         configs=[triton.Config({}, num_warps=w) for w in (1, 2)],
@@ -397,11 +397,11 @@ def _cuda_indexmul(x, z, alpha, beta, gamma, output_size):
             sizes[f"{prefix}{axis}"] = operand.stride(axis) if size > 1 else 0
     with _lock_device(x):
         if gamma is None:
-            _autotuner(_pair_owned, x.device)[grid](x, z, alpha, beta, y, **sizes)
+            _autotuner(indexmul_pair_owned, x.device)[grid](x, z, alpha, beta, y, **sizes)
         else:
             order, _, starts = csr_pointers_cached(gamma, rows)
             sizes["DEGREE_BITS"] = triton.cdiv(len(gamma), rows).bit_length()
-            _autotuner(_atom_owned, x.device)[grid](x, z, alpha, beta, y, starts, order, **sizes)
+            _autotuner(indexmul_atom_owned, x.device)[grid](x, z, alpha, beta, y, starts, order, **sizes)
     return y
 
 
