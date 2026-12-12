@@ -29,9 +29,9 @@ def test_pair_sort_after_inference():
     clear_pair_cache()
     key = torch.tensor([2, 0, 2, 0])
     with torch.inference_mode():
-        resort_pairs_cached(key, [])
+        resort_pairs_cached(key, [], 4)
     values = torch.randn(4, requires_grad=True)
-    _, _, _, _, (sorted_values,) = resort_pairs_cached(key, [values])
+    _, _, _, _, (sorted_values,) = resort_pairs_cached(key, [values], 4)
     sorted_values.sum().backward()
     torch.testing.assert_close(values.grad, torch.ones_like(values))
 
@@ -40,7 +40,7 @@ def test_pair_sort_after_inference():
 def test_pair_sort(sort):
     key = torch.tensor([2, 0, 2, 0])
     values = torch.arange(len(key))
-    for size, ids, starts in [(None, [0, 2], [0, 2, 4]), (3, [0, 1, 2], [0, 2, 2, 4]), (4, [0, 1, 2, 3], [0, 2, 2, 4, 4])]:
+    for size, ids, starts in [(3, [0, 1, 2], [0, 2, 2, 4]), (4, [0, 1, 2, 3], [0, 2, 2, 4, 4])]:
         order, rows, bounds, sorted_key, (other,) = sort(key, [values], output_size=size)
         assert order.tolist() == other.tolist() == [1, 3, 0, 2]
         assert sorted_key.tolist() == [0, 0, 2, 2]
@@ -52,14 +52,12 @@ def test_pair_sort(sort):
 def test_csr_pointers_cached():
     clear_pair_cache()
     key = torch.tensor([2, 0, 2, 0])
-    order, ids, starts = csr_pointers_cached(key)
-    assert ids.tolist() == [0, 2]
-    assert starts.tolist() == [0, 2, 4]
-    assert resort_pairs_cached(key.clone(), [])[0] is order
     order, ids, starts = csr_pointers_cached(key, 4)
     assert ids.tolist() == [0, 1, 2, 3]
     assert starts.tolist() == [0, 2, 2, 4, 4]
-    assert resort_pairs_cached(key, [], output_size=4)[0] is order
+    # Environment gathers reuse the indexmul permutation, but not for a distinct tensor.
+    assert resort_pairs_cached(key, [], 4)[0] is order
+    assert resort_pairs_cached(key.clone(), [], 4)[0] is not order
     key[0] = 0
     order, _, starts = csr_pointers_cached(key, 4)
     assert starts.tolist() == [0, 3, 3, 4, 4]

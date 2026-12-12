@@ -260,7 +260,7 @@ class TensorProducts(torch.autograd.Function):
 def tensor_envsum(tensors, sense, features, pair_first, pair_second):
     if features.device.type == "cpu" or pair_first.shape[0] == 0:
         return tensor_envsum_alternative(tensors, sense, features, pair_first, pair_second)
-    _, atom_ids, atom_starts, _, (tensors, sense, pair_second) = resort_pairs_cached(pair_first, [tensors, sense, pair_second])
+    _, atom_ids, atom_starts, _, (tensors, sense, pair_second) = resort_pairs_cached(pair_first, [tensors, sense, pair_second], features.shape[0])
     compute = (True, False, False, False)
     env = TensorProducts.apply(None, tensors, sense, features, compute, pair_second, atom_ids, atom_starts)[0]
     n_atom, n_tensor, n_nu, n_feat = env.shape

@@ -11,24 +11,15 @@ import collections
 from typing import List
 
 
-def get_id_and_starts(key, output_size=None):
-    """Return row ids and boundaries of a sorted key, keeping empty rows if output_size is given."""
-    if output_size is not None:
-        boundaries = torch.arange(output_size + 1, dtype=key.dtype, device=key.device)
-        return boundaries[:-1], torch.searchsorted(key, boundaries)
-    n_items = key.shape[0]
-    if not n_items:
-        return key, key.new_zeros(1, dtype=torch.long)
-    key_diff = key[:-1] - key[1:]
-    key_start = torch.nonzero(key_diff)[:, 0] + 1
-    start = torch.zeros((1,), device=key.device, dtype=torch.long)
-    end = n_items * torch.ones((1,), device=key.device, dtype=torch.long)
-    key_start = torch.cat([start, key_start, end])
-    key_ids = key[key_start[:-1]]
-    return key_ids, key_start
+def get_id_and_starts(key, output_size):
+    """Return all row ids and their boundaries in a sorted key, including empty rows."""
+    # Unlike finding occupied rows with nonzero, this has a known output shape and
+    # does not synchronize CUDA. The reverse sort can wait until backward needs it.
+    boundaries = torch.arange(output_size + 1, dtype=key.dtype, device=key.device)
+    return boundaries[:-1], torch.searchsorted(key, boundaries)
 
 
-def resort_pairs(key, others: List[torch.Tensor], output_size=None):
+def resort_pairs(key, others: List[torch.Tensor], output_size):
     keysort, argsort = torch.sort(key, stable=True)
     others = [o[argsort] for o in others]
     key_ids, key_starts = get_id_and_starts(keysort, output_size)
@@ -49,19 +40,10 @@ class _CacheEntry:
 
     @staticmethod
     def find(entries, key, output_size):
-        # Try identity across the whole cache before any torch.equal can synchronize the GPU.
+        # A fresh sort is asynchronous on CUDA; comparing tensor values with torch.equal is not.
         for entry in entries:
             if entry.key is key and entry.output_size == output_size and entry.version == key._version:
                 return entry
-
-        # Compact row construction already synchronizes in nonzero, so comparing values
-        # can save a sort. With dense row pointers a fresh sort is fully asynchronous.
-        if output_size is None:
-            for entry in entries:
-                if entry.output_size is not None or entry.version != entry.key._version:
-                    continue
-                if entry.key.dtype == key.dtype and torch.equal(entry.key, key):
-                    return entry
         return None
 
     @classmethod
@@ -108,17 +90,17 @@ def clear_pair_cache():
 CACHE_LOCK_MISSES = 0
 
 
-def csr_pointers_cached(key, output_size=None):
+def csr_pointers_cached(key, output_size):
     """Return the stable pair permutation, row ids and row starts without gathering pair data.
 
-    By default only occupied rows are represented. Pass output_size to include empty rows
-    so that row i owns the pairs order[starts[i]:starts[i + 1]].
+    Row i owns the pairs order[starts[i]:starts[i + 1]]. Supply the full output_size
+    from the destination tensor shape, including rows with no pairs.
     """
     entry = _CacheEntry.lookup_key(key, output_size)
     return entry.argsort, entry.key_ids, entry.key_starts
 
 
-def resort_pairs_cached(key, others, output_size=None):
+def resort_pairs_cached(key, others, output_size):
     """Apply the cached pair permutation to the key and accompanying tensors."""
     order, key_ids, key_starts = csr_pointers_cached(key, output_size)
     return order, key_ids, key_starts, key[order], [o[order] for o in others]

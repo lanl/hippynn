@@ -6,7 +6,7 @@ import warnings
 import torch
 import triton
 import triton.language as tl
-from ..utils import csr_pointers_cached, resort_pairs_cached
+from ..utils import resort_pairs_cached
 from ..registry import MessagePassingKernels
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
@@ -181,9 +181,7 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
 def envsum(sense, features, pfirst, psecond):
     if sense.device == torch.device("cpu"):
         return envsum_alternative(sense, features, pfirst, psecond)
-    psecond_hold = psecond
-    argsort, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond])
-    csr_pointers_cached(psecond_hold)  # Precompute the permutation for backward.
+    _, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond], features.shape[0])
     return envsum_triton(sense, features, pfirst, psecond, atom1_ids, atom1_starts, out_env=None)
 
 
@@ -347,9 +345,7 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
 def featsum(env, sense, pfirst, psecond):
     if env.device == torch.device("cpu"):
         return featsum_alternative(env, sense, pfirst, psecond)
-    pfirst_hold = pfirst
-    argsort, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst])
-    csr_pointers_cached(pfirst_hold)  # Precompute the permutation for backward.
+    _, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst], env.shape[0])
     return featsum_triton(env, sense, pfirst, psecond, atom2_ids, atom2_starts, out_feat=None)
 
 
