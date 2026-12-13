@@ -19,52 +19,77 @@ In the backwards pass for tensor_envsum, E in the last three expressions is
 the gradient of the loss with respect to the environment. As for envsum, these
 operations form a closed system under automatic differentiation.
 """
+
+from itertools import product
+
 import torch
 import triton
 import triton.language as tl
+from ..triton_autotune import autotuner
 from ..utils import _lock_device, resort_pairs_cached
 from ..registry import TensorMessagePassingKernels
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
 
 
-def config_pruner(configs, nargs, **kwargs):
-    """
-    Trims the unnecessary config options based on the tensor, sens. and feat. sizes.
+def _tensor_tiles(tensor, feat, reduce_feat, compute_ets, fused, level):
+    """Yield sensitivity block, feature block and warp count, preferred tile first."""
+    forward = not (reduce_feat or compute_ets)
+    if feat <= 16:
+        # Few features: work on more sensitivities per program.
+        s = 32 if tensor <= 4 else 8
+        for w in (2, 1) if forward else (1, 2):
+            yield s, 16, w
+    elif tensor <= 4:
+        # With few tensor components we can often span the sensitivities
+        # and features in one tile, avoiding atomic adds in the backwards pass.
+        if forward:
+            yield (8, 128, 1) if tensor == 1 else (4, 64, 2)
+        wide = (32, 128, 2 if tensor == 1 else 4)
+        narrow = (32, 64, 1 if tensor == 1 else 2)
+        yield from (wide, narrow) if reduce_feat else (narrow, wide)
+        if tensor > 1:
+            yield 32, 128, 2
+            yield 4, 128, 1
+    elif fused and compute_ets:
+        # For ETs in the double backwards pass we reduce over both tensor
+        # and sensitivity indices while accumulating a new environment.
+        yield 4, 64, 2
+        yield 4, 128, 4
+    else:
+        yield 4, 128, 2
+        yield 4, 64, 2
+        if feat > 128:
+            yield 4, 256, 4
+            yield 4, 64, 1
+        else:
+            yield (8, 128, 4) if forward else (4, 128, 4)
 
-    Returns a list rather than a generator: newer triton versions call ``len()`` on the pruned configs.
-    """
-    p2_sizes = [triton.next_power_of_2(nargs[k]) for k in ("tensor_size", "sens_size", "feat_size")]
-    block_names = ("TENSOR_BLOCK_SIZE", "SENS_BLOCK_SIZE", "FEAT_BLOCK_SIZE")
-
-    used = set()
-    pruned = []
-    for config in configs:
-        block_sizes = tuple(min(p2, config.kwargs[k]) for p2, k in zip(p2_sizes, block_names, strict=True))
-        if (block_sizes, config.num_stages, config.num_warps) in used:
-            continue
-        used.add((block_sizes, config.num_stages, config.num_warps))
-        pruned.append(
-            triton.Config(dict(zip(block_names, block_sizes, strict=True)), num_stages=config.num_stages, num_warps=config.num_warps)
-        )
-    return pruned
+    if level == "moderate":
+        yield from product((4, 8), (64, 128, 256), (2, 4))
+        if tensor <= 4:
+            yield from product((16, 32), (64, 128), (1, 2))
+    elif level == "full":
+        yield from product((4, 8, 16, 32), (64, 128, 256), (1, 2, 4, 8))
 
 
-def get_autotune_config():
-    return [
-        triton.Config({"TENSOR_BLOCK_SIZE": 16, "SENS_BLOCK_SIZE": s, "FEAT_BLOCK_SIZE": f}, num_warps=w, num_stages=n)
-        for f in (64, 128, 256)
-        for s in (4, 8)
-        for w in (2, 4, 8)
-        for n in (2, 3, 4, 5, 6)
-    ]
+def _tensor_configs(kernel, args, level, warp_size):
+    tensor = min(16, triton.next_power_of_2(args["tensor_size"]))
+    sens = triton.next_power_of_2(args["sens_size"])
+    feat = triton.next_power_of_2(args["feat_size"])
+    reduce_feat = args["compute_esz"] or args["compute_etz"]
+    fused = args["compute_tsz"] and (reduce_feat or args["compute_ets"])
+    # Allow for two live environment tiles when we both read and write one.
+    budget = warp_size * (128 if fused else 256)
+    if args["dtype"] == tl.float64:
+        budget //= 2
+    for s, f, w in _tensor_tiles(tensor, feat, reduce_feat, args["compute_ets"], fused, level):
+        s, f = min(s, sens), min(f, feat)
+        if tensor * s * f <= budget * w:
+            blocks = dict(TENSOR_BLOCK_SIZE=tensor, SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f)
+            for stages in range(2, 7) if level == "full" else (2,):
+                yield triton.Config(blocks, num_warps=w, num_stages=stages)
 
 
-@triton.autotune(
-    configs=get_autotune_config(),
-    key=["tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets"],
-    prune_configs_by={"early_config_prune": config_pruner},
-    reset_to_zero=["out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"],
-)
 @triton.jit
 def tensor_products_kernel(
     out_tsz_ptr,
@@ -216,7 +241,14 @@ class TensorProducts(torch.autograd.Function):
             triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]),
         )
         with _lock_device(ref):
-            tensor_products_kernel[grid](
+            kernel = autotuner(
+                tensor_products_kernel,
+                ref.device,
+                ("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets"),
+                _tensor_configs,
+                reset_to_zero=("out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"),
+            )
+            kernel[grid](
                 *outputs,
                 env,
                 tensors,
