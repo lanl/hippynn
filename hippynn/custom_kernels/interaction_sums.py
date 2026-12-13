@@ -168,6 +168,7 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
             1 if angular is None else angular.shape[1],
             (n_atoms - 1).bit_length(),
             (degree - 1).bit_length(),
+            settings.TRITON_AUTOTUNE,
             custom_kernels.indexmul,
             custom_kernels.envsum,
             custom_kernels.tensor_envsum,

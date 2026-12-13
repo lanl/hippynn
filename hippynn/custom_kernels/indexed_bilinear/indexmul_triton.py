@@ -28,7 +28,7 @@ example, a transpose can give us a stride proportional to the number of atoms
 or pairs. We don't want to recompile every time this number changes.
 """
 
-from functools import cache
+from itertools import product
 import math
 
 import torch
@@ -36,6 +36,7 @@ import triton
 import triton.language as tl
 
 from ..registry import IndexMulKernels
+from ..triton_autotune import autotuner
 from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
 
@@ -258,40 +259,128 @@ def indexmul_pair_owned(
     _store(Y, acc, p, u, v, c, U, V, C)
 
 
-def _generate_autotune_candidates(configs, nargs, **kwargs):
+def _fast_tiles(sizes, k, atom, contiguous):
+    """Output tile on the active axes, K tile, warps and whether to pipeline or use tile-major order."""
+    if len(sizes) >= 2:
+        # Outer products: cover the shorter axis if possible, and reuse the
+        # other input across a long tile. Also try blocking the other way.
+        m, n = sizes[:2]
+        wide = (128, 32) if n <= 32 and m > n else (32, 128)
+        yield wide, 1, 2 if min(m, n) <= 4 else 1, m * n > 256
+        yield (32, 64), 1, 1, True
+        yield (64, 32), 1, 1, True
+        yield wide, 1, 2, False
+    elif not sizes or k == 1:
+        yield (128,), 1, 1, False
+        yield (64,), 1, 2, False
+    elif contiguous:
+        # K varies fastest in both operands. Use vector loads over 16 or 32
+        # elements, except when K is so short we can just loop over it.
+        if k <= 4:
+            yield (256,), 1, 2, False
+            yield (128,), 4, 1, True
+        else:
+            yield (64,), 32, 1, True
+            yield (128,), 16, 1, True
+            yield (64,), 256, 1, False
+            yield (128,), 32, 2, False
+    elif atom:
+        # Strided K, summing over neighbors: fill the tile budget. For very
+        # narrow layers try splitting even the few output features in two.
+        yield (64,), 256, 1, False
+        yield (128,), 256, 1, False
+        yield (32,), 256, 2, False
+        if sizes[0] <= 4:
+            yield (triton.next_power_of_2(sizes[0]) // 2,), 256, 1, False
+    else:
+        # Strided K, one result per pair: compare a sequential sum with a
+        # parallel reduction, preferring the sequential sum for short K.
+        if k <= 16:
+            yield (256,), 1, 1, False
+            yield (256,), 256, 1, True
+        else:
+            yield (128,), 256, 1, True
+            yield (256,), 1, 1, False
+        yield (128,), 256, 1, False
+        yield (128,), 1, 2, False
+
+
+def _indexmul_configs(kernel, args, level, warp_size):
     """
-    Generates the list of configurations to try when autotuning indexmul.
+    Try the short list first, then widen the search for moderate and full.
 
-    Trying all combinations of block sizes, numbers of warps and orders of the
-    programs takes quite a while. Also, the sizes and strides we need in the
-    backwards pass are generally different from those in the forward pass.
-
-    In Oct 2026 we tested 18,451 configurations for 62 examples of forward,
-    backwards and double-backwards passes in indexmulkernels. On the GPU used
-    for those tests, we could restrict the search as described below and still
-    come within 3.6% of the best time in each case. Of course, the best choices
-    may be different on other GPUs.
-
-    We use triton's ``early_config_prune`` to do this. Rather than starting with
-    all possible configurations and eliminating most of them, we make the list
-    using the actual arguments to the kernel (nargs and kwargs).
+    The October 2026 indexmulkernels sweep measured 18,451 configurations
+    over 62 forward, backward and double-backward cases. Replaying the short
+    list against those times kept a configuration within 3.7% of the best
+    for each case. The best choices may differ on other GPUs.
     """
-    args = {**nargs, **kwargs}
     y, k = args["Y"], args["K"]
-
-    # 1. Block sizes for the output. In envsum we take an outer product, so
-    # we need blocks in both U and V. In sensesum we take an inner product
-    # over K and only need blocks in U. In the backwards pass the roles of U
-    # and V can be interchanged. Ignore any axes of length one.
-    axes = [i for i, size in enumerate(y.shape[1:]) if size > 1]
+    atom = kernel is indexmul_atom_owned
+    contiguous = args["LAYOUT"] == 15  # 4 * 3 + 3: K varies fastest in both operands.
+    axes = [i for i, n in enumerate(y.shape[1:]) if n > 1]
+    sizes = [y.shape[i + 1] for i in axes]
     outer = len(axes) >= 2
     dot = len(axes) == 1 and k > 1
-    # For fewer than 2048 atoms (or pairs), also try smaller blocks so we have
-    # more work to do in parallel. Use OWNER_BITS rather than the exact number
-    # of rows so every batch with the same autotuning key gets the same choices.
+    full_k = triton.next_power_of_2(k)
+
+    # Limit BU * BV * BC * BK to 128 single precision numbers per thread
+    # of one warp. Use the same tiles when comparing different warp counts.
+    budget = (64 if y.dtype == torch.float64 else 128) * warp_size
+
+    def output_blocks(shape):
+        blocks = [1, 1, 1]
+        for axis, tile in zip(axes, shape):
+            blocks[axis] = min(tile, triton.next_power_of_2(y.shape[axis + 1]))
+        return blocks
+
+    def configs(blocks, bk, warps, alternate, full=False):
+        bu, bv, bc = blocks
+        tiles = dict(BU=bu, BV=bv, BC=bc, BK=bk)
+        if atom:
+            # Triton pipelines the innermost loop. To overlap neighbor loads
+            # we need a one-trip K loop and room to buffer the two inputs.
+            loads = (bu + bv) * bc * bk
+            pipeline = outer and args["DEGREE_BITS"] > 1 and bk >= k and loads <= 16 * warp_size * warps
+            stages = (1, 2, 3) if full else (3 if alternate and pipeline else 1,)
+            for s in stages:
+                yield triton.Config(dict(tiles, LOOP_STAGES=s), num_warps=warps, num_stages=1)
+        else:
+            # Tile-major order uses the second grid dimension for output tiles.
+            n_tiles = math.prod(triton.cdiv(n, b) for n, b in zip(y.shape[1:], blocks))
+            if full and n_tiles <= 65535:
+                orders = (False, True)
+            else:
+                orders = (alternate and dot and n_tiles <= 65535,)
+            for tile_major in orders:
+                yield triton.Config(dict(tiles, TILE_MAJOR=tile_major), num_warps=warps, num_stages=1)
+
+    for shape, bk, warps, alternate in _fast_tiles(sizes, k, atom, contiguous):
+        blocks = output_blocks(shape)
+        bk = min(bk, full_k, budget // math.prod(blocks))
+        if bk:
+            yield from configs(blocks, bk, warps, alternate)
+    if level in ("off", "fast"):
+        return
+
+    if level == "full":
+        # Wide research sweep. Vary all axes independently, including C.
+        options = [range(min(8, (n - 1).bit_length()) + 1) for n in (*y.shape[1:], k)]
+        for powers in product(*options):
+            volume = 1 << sum(powers)
+            if volume > budget:
+                continue
+            *blocks, bk = (1 << power for power in powers)
+            for warps in (1, 2, 4, 8):
+                if 2 * volume >= warp_size * warps:
+                    yield from configs(blocks, bk, warps, False, full=True)
+
+    # Moderate: explore shape, warp count and program order independently.
+    # Keep these choices even in the full sweep: very small tiles can fall
+    # below the half-a-warp cutoff above.
+    # For fewer than 2048 owners, try narrower tiles for more parallelism.
+    # Use the bucket in the tuning key rather than the exact batch size.
     small = args["OWNER_BITS"] < 3
     if outer:
-        # Increasing BU lets us reuse more of Z, and increasing BV lets us reuse more of X.
         shapes = [(32, 64), (64, 32), (32, 128), (128, 32), (64, 64)]
         if small:
             shapes += [(16, 32), (32, 16)]
@@ -299,103 +388,29 @@ def _generate_autotune_candidates(configs, nargs, **kwargs):
         shapes = [(64,), (128,), (256,)]
         if small:
             shapes.append((32,))
-        size = y.shape[axes[0] + 1]
-        if size <= 4:
-            # Normally all the block sizes would be reduced to the same value here.
-            # For input layers with as few as four features, we found it was sometimes
-            # faster to divide even these four features between two programs.
-            shapes.append((triton.next_power_of_2(size) // 2,))
+        if sizes[0] <= 4:
+            shapes.append((triton.next_power_of_2(sizes[0]) // 2,))
     else:
         shapes = [(64,), (128,)]
 
-    # 2. Limit BU * BV * BC * BK so we don't use too many registers. For several
-    # of the cases we tested, the best choice was one warp with 128 single precision
-    # numbers per thread. Allow half as many for double precision. The number of
-    # threads per warp can be 32 or 64. Use the same limit for two warps so that
-    # we can compare one and two warps for the same block sizes.
-    device = torch.cuda.get_device_properties(y.device)
-    elements_per_thread = 64 if y.dtype == torch.float64 else 128
-    budget = elements_per_thread * device.warp_size
-    full_k = triton.next_power_of_2(k)
-    candidates = []
-    seen = set()
     for shape in shapes:
-        # tl.arange requires powers of two. There is no advantage to larger blocks
-        # once we cover the whole axis. If we divide both U and V into blocks, we
-        # compute just one value of c at a time.
-        blocks = [1, 1, 1]
-        for axis, tile in zip(axes, shape):
-            blocks[axis] = min(tile, triton.next_power_of_2(y.shape[axis + 1]))
-        volume = math.prod(blocks)
-
-        # 3. How much of the inner product do we compute at once? With BK = 1
-        # we sum over k sequentially, whereas for BK >= K we do the entire sum
-        # in one step. Which is faster depends in part on whether the elements
-        # are contiguous in k, which can change in the backwards pass.
-        if dot:
-            cap = min(256, full_k)
-            if args["LAYOUT"] == 15:  # 4 * 3 + 3: K varies fastest in both operands.
-                # For long inner products with contiguous inputs we found BK = 16
-                # or 32 was fastest. We can still use vector loads without having to
-                # add up partial sums from as many threads as for larger values of BK.
-                k_tiles = {min(16, cap), min(32, cap), cap}
-                if k <= 32:
-                    k_tiles.add(1)
-            else:
-                # For short inner products with non-contiguous inputs either extreme
-                # worked well. For long ones also try the largest BK that fits with
-                # the block sizes we have chosen for the output.
-                k_tiles = {1, cap, min(cap, budget // volume)}
+        blocks = output_blocks(shape)
+        limit = min(full_k, budget // math.prod(blocks))
+        if not limit:
+            continue
+        if dot and contiguous:
+            k_tiles = {min(b, full_k) for b in (16, 32, 256)}
+            if k <= 32:
+                k_tiles.add(1)
         else:
-            # K = 1 for the outer products we tested, but indexmul also allows K > 1.
-            k_tiles = {1, min(full_k, budget // volume)}
-
-        # After reducing the block sizes we may have duplicates. Only try each once.
+            k_tiles = {1, limit}
+            if dot:
+                k_tiles.add(min(256, full_k))
         for bk in sorted(k_tiles):
-            if not bk or volume * bk > budget or (*blocks, bk) in seen:
-                continue
-            seen.add((*blocks, bk))
-            bu, bv, bc = blocks
-            tiles = dict(BU=bu, BV=bv, BC=bc, BK=bk)
-            # 4. One warp was usually fastest, although two sometimes helped for
-            # small grids or few output features. Four and eight did not help in our tests.
-            for warps in (1, 2):
-                if "DEGREE_BITS" in args:  # Sum over neighbors.
-                    # As of Nov 2026, triton could only pipeline the innermost loop.
-                    # To overlap loads for successive neighbors we therefore need BK >= K
-                    # and more than one neighbor. Three stages helped for outer products,
-                    # but we need storage for both inputs at each stage. Allow up to 16
-                    # input elements per thread per stage.
-                    loads_per_neighbor = (bu + bv) * bc * bk
-                    load_budget = 16 * device.warp_size * warps
-                    pipeline = outer and args["DEGREE_BITS"] > 1 and bk >= k and loads_per_neighbor <= load_budget
-                    variants = [dict(LOOP_STAGES=s) for s in ((1, 3) if pipeline else (1,))]
-                else:  # One result per pair.
-                    # We found examples of inner products where each order was faster,
-                    # even with only one tile per pair. With TILE_MAJOR we use the second
-                    # grid dimension for the tiles, so we can have at most 65535 of them.
-                    n_tiles = math.prod(triton.cdiv(n, b) for n, b in zip(y.shape[1:], blocks))
-                    variants = [dict(TILE_MAJOR=False)]
-                    if dot and n_tiles <= 65535:
-                        variants.append(dict(TILE_MAJOR=True))
-                candidates.extend(triton.Config({**tiles, **v}, num_warps=warps, num_stages=1) for v in variants)
-    return candidates
-
-
-@cache
-def _autotuner(kernel, device):
-    # Keep a separate autotuner for each device, since triton doesn't include
-    # the device in its key. We need at least two configurations here for triton
-    # to call _generate_autotune_candidates and get the actual list.
-    key = ["U", "V", "C", "K", "OWNER_BITS", "LAYOUT"]
-    if kernel is indexmul_atom_owned:
-        key.append("DEGREE_BITS")
-    return triton.autotune(
-        configs=[triton.Config({}, num_warps=w) for w in (1, 2)],
-        key=key,
-        prune_configs_by={"early_config_prune": _generate_autotune_candidates},
-        cache_results=True,
-    )(kernel)
+            if bk <= limit:
+                for warps in (1, 2):
+                    yield from configs(blocks, bk, warps, False)
+                    yield from configs(blocks, bk, warps, True)
 
 
 def _unit_axis(t):
@@ -433,13 +448,16 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     for prefix, operand in (("SX", x), ("SZ", z)):
         for axis, size in enumerate(operand.shape):
             sizes[f"{prefix}{axis}"] = operand.stride(axis) if size > 1 else 0
+    key = ("U", "V", "C", "K", "OWNER_BITS", "LAYOUT")
     with _lock_device(x):
         if gamma is None:
-            _autotuner(indexmul_pair_owned, x.device)[grid](x, z, alpha, beta, y, **sizes)
+            kernel = autotuner(indexmul_pair_owned, x.device, key, _indexmul_configs)
+            kernel[grid](x, z, alpha, beta, y, **sizes)
         else:
             order, _, starts = csr_pointers_cached(gamma, rows)
             sizes["DEGREE_BITS"] = triton.cdiv(len(gamma), rows).bit_length()
-            _autotuner(indexmul_atom_owned, x.device)[grid](x, z, alpha, beta, y, starts, order, **sizes)
+            kernel = autotuner(indexmul_atom_owned, x.device, key + ("DEGREE_BITS",), _indexmul_configs)
+            kernel[grid](x, z, alpha, beta, y, starts, order, **sizes)
     return y
 
 

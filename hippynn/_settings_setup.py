@@ -97,6 +97,13 @@ def kernel_handler(kernel_string):
     return kernel
 
 
+def autotune_handler(level):
+    level = level.lower()
+    if level not in ("off", "fast", "moderate", "full"):
+        raise ValueError("TRITON_AUTOTUNE must be off, fast, moderate or full")
+    return level
+
+
 def schedule_handler(schedule):
     schedule = schedule.lower()
     if schedule not in ("postmix", "premix", "heuristic", "auto"):
@@ -155,6 +162,7 @@ DEFAULT_SETTINGS = {
     "USE_TENSOR_ENV_KERNELS": ("auto", kernel_handler),
     "USE_INDEXMUL_KERNELS": ("auto", kernel_handler),
     "INTERACTION_SCHEDULE": ("postmix", schedule_handler),
+    "TRITON_AUTOTUNE": ("fast", autotune_handler),
     "USE_POLYNOMIAL_KERNELS": ("auto", kernel_handler),
 }
 
