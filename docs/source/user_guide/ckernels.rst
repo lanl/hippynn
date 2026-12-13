@@ -396,6 +396,40 @@ implementation of indexmul even for the ordinary environment sums, you could do 
     hippynn.settings.USE_ENV_KERNELS = "indexmul"
     hippynn.custom_kernels.set_custom_kernels("triton")
 
+For HIP-HOP-NN this still allows the triton implementation of ``tensor_envsum`` in
+postmix. To use indexmul for both orders, also set ``USE_TENSOR_ENV_KERNELS = "pytorch"``
+before calling :func:`~hippynn.custom_kernels.set_custom_kernels`. The pytorch implementation
+forms the outer product of the tensor components and sensitivities and calls ``envsum``,
+which we have selected to use indexmul.
+
 Note that :func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel
-settings when it is called, whereas you can change ``INTERACTION_SCHEDULE`` directly
-between calls to the interaction layer. See :doc:`settings` for a list of the available options.
+settings when it is called, whereas you can change ``INTERACTION_SCHEDULE`` and
+``TRITON_AUTOTUNE`` directly between calls to the interaction layer. See :doc:`settings`
+for a list of the available options.
+
+
+Autotuning the triton kernels
+-----------------------------
+
+Once we have chosen a kernel, we still have to decide how much work to give each
+triton program. For example, in ``envsum`` we can compute all the features for a
+few sensitivities at a time, or work on fewer features and more sensitivities.
+We can time several such choices the first time we encounter a new layer size.
+The backwards pass may need different timings from the forward pass.
+
+``TRITON_AUTOTUNE`` controls how many configurations we try for ``indexmul``,
+``envsum``, ``tensor_envsum`` and their derivatives:
+
+* ``"off"`` uses a single configuration chosen from the sizes and layout of the inputs.
+* ``"fast"`` (default) tries a short list of configurations that worked well in our tests.
+* ``"moderate"`` tries more block sizes and numbers of warps. This may help for layer
+  sizes or GPUs different from those we tested.
+* ``"full"`` also varies parameters such as the number of pipeline stages over a wide
+  range of block sizes. This can take many minutes even for a single network.
+
+We reuse the choice for similar inputs on the same device at the same tuning level.
+Recent versions of triton can also save the timings to disk for use in later runs.
+Even with ``TRITON_AUTOTUNE = "off"``, triton still has to compile the kernels, and
+``INTERACTION_SCHEDULE = "auto"`` can still time the two orders of summation.
+To avoid both sets of timings you can, for example, leave ``INTERACTION_SCHEDULE``
+at its default of ``"postmix"`` and set ``hippynn.settings.TRITON_AUTOTUNE = "off"``.

@@ -102,6 +102,11 @@ The following settings are available:
      - postmix, premix, heuristic, auto
      - postmix
      - Yes
+   * - TRITON_AUTOTUNE
+     - How many configurations to try for the triton interaction kernels. See :doc:`/user_guide/ckernels`.
+     - off, fast, moderate, full
+     - fast
+     - Yes
    * - USE_TENSOR_ENV_KERNELS
      - Override USE_CUSTOM_KERNELS for tensor_envsum, the sum over neighbors in HIP-NN-TS and in the postmix calculation for HIP-HOP-NN.
      - auto, true, false, pytorch, triton
