@@ -124,10 +124,10 @@ def test_heuristic_schedule(kernel_settings):
     assert interaction_sums._select_schedule(sense[:0], features, weights, i[:0], j[:0], angular[:0]) is interaction_sums.postmix
 
 
-def test_auto_schedule(kernel_settings, monkeypatch):
+def test_auto_schedule(kernel_settings):
     kernel_settings.INTERACTION_SCHEDULE = "auto"
     custom_kernels.set_custom_kernels("pytorch")
-    monkeypatch.setattr(interaction_sums, "_schedule_cache", {})
+    custom_kernels.clear_schedule_cache()
     i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
     args = torch.randn(3, 2), torch.randn(4, 5), torch.randn(2, 3, 5), i, j
     expected = interaction_sums.postmix(*args)
@@ -138,6 +138,55 @@ def test_auto_schedule(kernel_settings, monkeypatch):
     custom_kernels.set_custom_kernels("pytorch")
     torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
     assert len(interaction_sums._schedule_cache) == 2
+    custom_kernels.clear_schedule_cache()
+    assert not interaction_sums._schedule_cache
+
+
+def test_auto_schedule_fallback(kernel_settings):
+    kernel_settings.INTERACTION_SCHEDULE = "auto"
+    custom_kernels.set_custom_kernels("pytorch")
+    custom_kernels.clear_schedule_cache()
+    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
+    weights = torch.randn(2, 3, 5, requires_grad=True)
+    args = torch.randn(3, 2), torch.randn(4, 5), weights, i, j
+    expected = interaction_sums.postmix(*args)
+
+    with (
+        patch.object(custom_kernels, "indexmul", wraps=custom_kernels.indexmul) as indexmul,
+        patch.object(custom_kernels, "envsum", wraps=custom_kernels.envsum) as envsum,
+    ):
+        # Fail during warmup. The surviving sum must run with autograd and be reused next time.
+        envsum.side_effect = torch.OutOfMemoryError("environment too large")
+        with pytest.warns(RuntimeWarning, match=r"postmix failed.*premix.*\nerror message: .*environment too large"):
+            actual = custom_kernels.interaction_sum(*args)
+        torch.testing.assert_close(actual, expected)
+        torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))
+        torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
+        envsum.assert_called_once()
+
+        # Now fail on the cached choice without changing the cache key.
+        envsum.side_effect = None
+        indexmul.side_effect = ValueError("premix unavailable")
+        with pytest.warns(RuntimeWarning, match="premix failed.*postmix"):
+            torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
+        indexmul.reset_mock()
+        torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
+        indexmul.assert_not_called()
+    custom_kernels.clear_schedule_cache()
+
+
+def test_auto_schedule_both_fail(kernel_settings):
+    kernel_settings.INTERACTION_SCHEDULE = "auto"
+    custom_kernels.set_custom_kernels("pytorch")
+    custom_kernels.clear_schedule_cache()
+    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
+    args = torch.randn(3, 2), torch.randn(4, 5), torch.randn(2, 3, 5), i, j
+    first, second = ValueError("premix unavailable"), RuntimeError("postmix unavailable")
+    with patch.object(custom_kernels, "indexmul", side_effect=first), patch.object(custom_kernels, "envsum", side_effect=second):
+        with pytest.raises(ExceptionGroup) as caught:
+            custom_kernels.interaction_sum(*args)
+    assert caught.value.exceptions == (first, second)
+    assert not interaction_sums._schedule_cache
 
 
 @pytest.mark.parametrize("hop", [False, True])

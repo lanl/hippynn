@@ -248,6 +248,12 @@ If you would rather not choose the order yourself, there are two other options:
   three forward passes of each and use the one with the shorter median time. We save this
   choice for subsequent batches with similar numbers of atoms and neighbors, for the same
   layer dimensions, device, floating point type and kernel implementations.
+  To repeat the timings, call ``hippynn.custom_kernels.clear_schedule_cache()``.
+
+With ``"auto"``, if one order fails during timing or during the forward pass, we try the
+other. For example, there might not be enough memory to store the tensor environment in
+``"postmix"``. If the other order works, we issue a warning with the original error message.
+If neither works, we raise both errors together in an ``ExceptionGroup``.
 
 Both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
 pass into account. With ``"heuristic"`` we only run one of the two calculations, but there
