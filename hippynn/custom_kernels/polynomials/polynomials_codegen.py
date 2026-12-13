@@ -30,7 +30,7 @@ from triton.experimental import gluon
 from triton.experimental.gluon import language as gl
 
 from ..registry import PolynomialKernels
-from .autograd_wrapper import wrap_polynomial_evaluation
+from .autograd_wrapper import PolynomialLevels, wrap_polynomial_evaluation
 from .fused_polynomials import fused_polynomials
 
 try:
@@ -173,6 +173,8 @@ def generate_level(program):
 def evaluate_polynomials(x, level):
     """Evaluate the polynomials at each point using the generated kernel."""
     program, kernel = level
+    if x.ndim != 2 or x.shape[1] != program.n_input:
+        raise ValueError(f"Expected a matrix with {program.n_input} input columns.")
     # Consecutive threads work on consecutive points, so we want the points
     # rather than the polynomials to be contiguous in the output.
     n_points = x.shape[0]
@@ -190,7 +192,9 @@ def evaluate_polynomials(x, level):
     return output
 
 
-_codegen = wrap_polynomial_evaluation(evaluate_polynomials, lambda level: generate_level(level[0].derivative()))
+_codegen = wrap_polynomial_evaluation(
+    "triton_codegen", evaluate_polynomials, lambda level: generate_level(level[0].derivative()), device="cuda", points_contiguous=True
+)
 
 
 def hop_invariants(l_max, n_max, tensor_features, C):
@@ -202,13 +206,13 @@ def hop_invariants(l_max, n_max, tensor_features, C):
     key = l_max, n_max
     if key not in _GENERATED_LEVELS:
         program = fused_polynomials(l_max, n_max, dict(enumerate(C)))
-        _GENERATED_LEVELS[key] = [generate_level(program)]
+        _GENERATED_LEVELS[key] = PolynomialLevels(generate_level(program), len(program.outputs))
 
     # Save point-contiguous inputs for the backwards passes. The extra copy
     # need not pay for itself if we only evaluate the invariants once.
     if torch.is_grad_enabled() and tensor_features.requires_grad:
         tensor_features = tensor_features.t().contiguous().t()
-    return _codegen(tensor_features, _GENERATED_LEVELS[key], 0)
+    return _codegen(tensor_features, _GENERATED_LEVELS[key])
 
 
 triton_codegen_polynomial_kernels = PolynomialKernels("triton_codegen", hop_invariants)

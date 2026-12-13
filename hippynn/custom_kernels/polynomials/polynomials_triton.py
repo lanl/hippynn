@@ -17,7 +17,7 @@ import triton
 import triton.language as tl
 from ..registry import PolynomialKernels
 from ..triton_autotune import launch
-from .autograd_wrapper import wrap_polynomials
+from .autograd_wrapper import evaluate_invariants, wrap_polynomial_table
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
 try:
@@ -237,14 +237,14 @@ def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
     return output
 
 
-_sequential = wrap_polynomials(evaluate_polynomials)
-_parallel = wrap_polynomials(partial(evaluate_polynomials, parallel=True))
+_sequential = wrap_polynomial_table("triton", evaluate_polynomials, device="cuda")
+_parallel = wrap_polynomial_table("triton_parallel", partial(evaluate_polynomials, parallel=True), device="cuda")
 
 
 def _hop_invariants(l_max, n_max, tensor_features, C, evaluate):
     if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
-    return evaluate(l_max, n_max, tensor_features, C)
+    return evaluate_invariants(evaluate, l_max, n_max, tensor_features, C)
 
 
 def hop_invariants(l_max, n_max, tensor_features, C, parallel=False):

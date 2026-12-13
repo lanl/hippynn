@@ -74,6 +74,24 @@ def test_hop_invariants(implementation, l_max, n_max, dtype, kernel_at_all_l_max
     torch.testing.assert_close(torch.autograd.grad(dx, (x, g), h), torch.autograd.grad(ref_dx, (x, g), h))
 
 
+@pytest.mark.skipif("numba" not in POLYNOMIAL_KERNELS_AVAILABLE, reason="Requires numba")
+def test_compiled_polynomials():
+    """Same input and output shapes, but different polynomials and derivatives."""
+    from hippynn.custom_kernels.polynomials.autograd_wrapper import PolynomialLevels
+    from hippynn.custom_kernels.polynomials.polynomials_numba import evaluate_polynomials
+
+    evaluate = torch.compile(evaluate_polynomials, fullgraph=True, dynamic=True, backend="aot_eager")
+    x = torch.randn(5, 2, requires_grad=True)
+    for c in (2.0, -3.0):
+        table = torch.tensor([1.0, c]), torch.tensor([[0, 1], [1, 1]]), torch.tensor([2]), 2
+        polynomials = PolynomialLevels(table, n_outputs=1)
+        result = evaluate(x, polynomials)
+        a, b = x.unbind(dim=1)
+        expected = (a * b + c * b.square()).unsqueeze(1)
+        torch.testing.assert_close(result, expected)
+        torch.testing.assert_close(torch.autograd.grad(result.sum(), x), torch.autograd.grad(expected.sum(), x))
+
+
 @pytest.mark.parametrize("l_max,n_max", LN_MAX)
 def test_invariant_counts(l_max, n_max):
     """The invariants computed match the counts the HIP-HOP interaction layer is sized by."""
