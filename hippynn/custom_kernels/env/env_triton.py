@@ -7,7 +7,7 @@ from itertools import product
 import torch
 import triton
 import triton.language as tl
-from ..triton_autotune import WIDE_TILES, autotuner, launch
+from ..triton_autotune import WIDE_TILES, get_autotuner, launch
 from ..utils import resort_pairs_cached
 from ..registry import MessagePassingKernels
 
@@ -93,8 +93,8 @@ def _env_configs(kernel, args, level, warp_size, small_grid):
             yield triton.Config(dict(SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=2)
 
 
-def _env_autotuner(kernel, device, owners):
-    return autotuner(kernel, device, ("sens_size", "feat_size"), _env_configs, owners=owners)
+def _get_env_autotuner(kernel, device, owners):
+    return get_autotuner(kernel, device, ("sens_size", "feat_size"), _env_configs, owners=owners)
 
 
 @triton.jit
@@ -163,7 +163,7 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
     grid = lambda META: (n_atom_with_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]), triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
     launch(
-        _env_autotuner(envsum_kernel, features.device, n_atom_with_pairs),
+        _get_env_autotuner(envsum_kernel, features.device, n_atom_with_pairs),
         grid,
         out_env,
         sensitivities.contiguous(),
@@ -257,7 +257,7 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
 
     grid = lambda META: (n_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]))
     launch(
-        _env_autotuner(sensesum_kernel, env.device, n_pairs),
+        _get_env_autotuner(sensesum_kernel, env.device, n_pairs),
         grid,
         out_sense,
         env.contiguous(),
@@ -338,7 +338,7 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
     grid = lambda META: (n_atoms_with_pairs, triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
     launch(
-        _env_autotuner(featsum_kernel, env.device, n_atoms_with_pairs),
+        _get_env_autotuner(featsum_kernel, env.device, n_atoms_with_pairs),
         grid,
         out_feat,
         env.contiguous(),

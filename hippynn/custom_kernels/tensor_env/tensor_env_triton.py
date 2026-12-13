@@ -26,7 +26,7 @@ import torch
 from torch import Tensor
 import triton
 import triton.language as tl
-from ..triton_autotune import autotuner, launch
+from ..triton_autotune import get_autotuner, launch
 from ..utils import _lock_device, resort_pairs, resort_pairs_cached
 from ..registry import TensorMessagePassingKernels
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
@@ -261,7 +261,7 @@ def tensor_products(
         triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]),
     )
     with _lock_device(ref):
-        kernel = autotuner(
+        kernel = get_autotuner(
             tensor_products_kernel,
             ref.device,
             ("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets"),

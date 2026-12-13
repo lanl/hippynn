@@ -420,3 +420,6 @@ This is the default (``TRITON_AUTOTUNE = "fast"``).
 To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``. We still have to compile
 the kernels. To try more configurations, use ``"moderate"`` or ``"full"``. The latter
 can take several minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
+
+We keep the results for each setting separately. For example, if you switch from
+``"fast"`` to ``"off"`` and back to ``"fast"``, we can reuse the original timings.
