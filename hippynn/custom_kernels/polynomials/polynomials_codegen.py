@@ -8,16 +8,14 @@ multiplications and additions explicitly, including the coefficients in the
 code. We do this once for the invariants and again for each backwards pass
 using the polynomials from :func:`~hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative`.
 
-For each polynomial we load the inputs we need, evaluate the polynomial in
-Horner form and store the result. Why put a barrier before each polynomial?
-Without it we found that the compiler moved loads up to the beginning of the
-kernel. Particularly for the derivatives we then needed more registers than
-were available and some of the inputs had to be stored in local memory. Since
-we only use one warp per block there are no other warps to wait for.
+Each thread evaluates all of the polynomials at one point, i.e. for one
+feature of one atom. We use Gluon to specify this layout explicitly, since
+having triton infer a layout for each load and store can take quite a while
+for the higher derivatives.
 
-Using Gluon we specify the layout explicitly, with one point (one feature of
-one atom) per thread. Having triton infer a layout for each load and store
-can take quite a while for the higher derivatives.
+For example, given the monomials ``x0*x1`` and ``x0*x2``, we generate code to load
+columns 0, 1 and 2, compute ``x0 * (x1 + x2)``, and store one column of the
+output. We repeat this for each polynomial in the table.
 """
 
 from functools import cache
@@ -44,24 +42,29 @@ def table_to_polynomials(coefs, terms, polynomial_sizes):
     """
     Converts the coefficients and indices to a list of dictionaries, one for each
     polynomial. For example, the key ``(0, 0, 3)`` gives the coefficient of
-    ``x[0] * x[0] * x[3]``. We omit the padding (-1), sort the indices and add
-    up like terms, dropping any terms with zero coefficient.
+    ``x[0] * x[0] * x[3]``. We have already combined like terms and dropped zero
+    coefficients when computing the invariants or their derivatives. Here we just
+    omit the padding (-1) and put the factors in the same order in both cases.
 
     :param coefs: (n_monomials,) floating point tensor of coefficients
     :param terms: (n_monomials, degree) index tensor indicating the factors in each monomial
     :param polynomial_sizes: (n_polynomials,) number of monomials in each polynomial
     :return: list of dictionaries mapping monomials to coefficients
     """
-    coefs, terms, polynomial_sizes = coefs.tolist(), terms.tolist(), polynomial_sizes.tolist()
+    coefs = coefs.tolist()
+    terms = terms.tolist()
+    polynomial_sizes = polynomial_sizes.tolist()
+
     polynomials = []
-    monomial_index = 0
+    start = 0
     for size in polynomial_sizes:
-        polynomial = collections.defaultdict(float)
-        for _ in range(size):
-            monomial = tuple(sorted(term for term in terms[monomial_index] if term >= 0))
-            polynomial[monomial] += coefs[monomial_index]
-            monomial_index += 1
-        polynomials.append({monomial: c for monomial, c in polynomial.items() if c != 0.0})
+        polynomial = {}
+        for row in range(start, start + size):
+            monomial = tuple(sorted(index for index in terms[row] if index >= 0))
+            polynomial[monomial] = coefs[row]
+        polynomials.append(polynomial)
+        start += size
+
     return polynomials
 
 
@@ -75,27 +78,36 @@ def horner_expression(polynomial):
     :param polynomial: dictionary of coefficients as returned by :func:`table_to_polynomials`
     :return: python expression for the polynomial as a string
     """
-    remaining = {monomial: c for monomial, c in polynomial.items() if monomial}
-    terms = []
+    # The empty tuple denotes the constant term. There is nothing to factor out of it.
+    remaining = polynomial.copy()
+    constant = remaining.pop((), 0.0)
+    summands = []
+
     while remaining:
-        monomials_containing = collections.Counter(v for monomial in remaining for v in set(monomial))
-        v, _ = monomials_containing.most_common(1)[0]
+        # Count each variable only once per monomial, even in e.g. x0 * x0 * x1.
+        counts = collections.Counter(index for monomial in remaining for index in set(monomial))
+        variable, _ = counts.most_common(1)[0]
+
+        # Write the remaining polynomial as x[variable] * quotient + remainder.
+        # Remove just one factor from each of the monomials in the first part.
+        divisible = [monomial for monomial in remaining if variable in monomial]
         quotient = {}
-        for monomial in [monomial for monomial in remaining if v in monomial]:
-            reduced = list(monomial)
-            reduced.remove(v)
-            quotient[tuple(reduced)] = remaining.pop(monomial)
-        q = horner_expression(quotient)
-        if q == "1.0":
-            terms.append(f"x{v}")
-        elif " + " in q:
-            terms.append(f"x{v} * ({q})")
+        for monomial in divisible:
+            factors = list(monomial)
+            factors.remove(variable)
+            quotient[tuple(factors)] = remaining.pop(monomial)
+
+        expression = horner_expression(quotient)
+        if expression == "1.0":
+            summands.append(f"x{variable}")
+        elif " + " in expression:
+            summands.append(f"x{variable} * ({expression})")
         else:
-            terms.append(f"x{v} * {q}")
-    constant = polynomial.get((), 0.0)
-    if constant != 0.0 or not terms:
-        terms.append(repr(constant))
-    return " + ".join(terms)
+            summands.append(f"x{variable} * {expression}")
+
+    if constant != 0.0 or not summands:
+        summands.append(repr(constant))
+    return " + ".join(summands)
 
 
 UNSPECIALIZED_ARGUMENTS = ("x_row_stride", "x_col_stride", "output_row_stride", "output_col_stride", "num_points")
@@ -105,21 +117,37 @@ def kernel_source(name, polynomials):
     """Returns the source for a Gluon kernel evaluating all of the polynomials."""
     # Triton 3.9 renamed thread_barrier to barrier.
     barrier = "gl.barrier()" if hasattr(gl, "barrier") else "gl.thread_barrier()"
+
     sections = []
-    for index, polynomial in enumerate(polynomials):
-        inputs = sorted({v for monomial in polynomial for v in monomial})
-        value = horner_expression(polynomial)
-        if not inputs:
-            value = f"gl.full([BLOCK], {value}, output_ptr.dtype.element_ty, layout)"
-        lines = [f"# polynomial {index}", barrier]
-        lines += [f"x{i} = gl.load(x_row_ptr + {i} * x_col_stride, mask=mask, other=0.0)" for i in inputs]
-        lines.append(f"gl.store(output_row_ptr + {index} * output_col_stride, {value}, mask=mask)")
+    for output_column, polynomial in enumerate(polynomials):
+        lines = [f"# polynomial {output_column}"]
+
+        # We don't need to synchronize the threads. Without this barrier we found
+        # that triton hoisted loads for many polynomials to the start of the kernel.
+        # Keeping all those inputs in registers at once led to spills to local memory,
+        # particularly in the backwards passes. Put the barrier before the loads for
+        # each polynomial to reduce register pressure. With one warp per block there
+        # are no other warps to wait for.
+        lines.append(barrier)
+
+        input_columns = sorted({index for monomial in polynomial for index in monomial})
+        for column in input_columns:
+            lines.append(f"x{column} = gl.load(x_row_ptr + {column} * x_col_stride, mask=mask, other=0.0)")
+
+        expression = horner_expression(polynomial)
+        if not input_columns:
+            # For a constant polynomial (including a zero derivative) we still
+            # need one value per point, with the same layout as the other results.
+            expression = f"gl.full([BLOCK], {expression}, output_ptr.dtype.element_ty, layout)"
+        lines.append(f"gl.store(output_row_ptr + {output_column} * output_col_stride, {expression}, mask=mask)")
         sections.append("\n    ".join(lines))
+
     body = "\n\n    ".join(sections)
+
     # Otherwise triton distinguishes sizes and strides equal to 1 or divisible
     # by 16. We don't gain anything by recompiling for these cases since each
     # thread only evaluates the polynomials at one point.
-    return f'''@gluon.jit(do_not_specialize=[{", ".join(repr(arg) for arg in UNSPECIALIZED_ARGUMENTS)}])
+    return f'''@gluon.jit(do_not_specialize={list(UNSPECIALIZED_ARGUMENTS)!r})
 def {name}(x_ptr, output_ptr, x_row_stride, x_col_stride, output_row_stride, output_col_stride, num_points,
         BLOCK: gl.constexpr):
     """Evaluates {len(polynomials)} polynomials, one point per thread."""
@@ -157,7 +185,9 @@ def compile_kernel(name, source):
 def generated_kernel(coefs, terms, sizes):
     """Generates the Gluon function once per set of polynomials, regardless of batch size."""
     name = "evaluate_hop_polynomials"
-    return compile_kernel(name, kernel_source(name, table_to_polynomials(coefs, terms, sizes)))
+    polynomials = table_to_polynomials(coefs, terms, sizes)
+    source = kernel_source(name, polynomials)
+    return compile_kernel(name, source)
 
 
 def evaluate_polynomials(x, coefs, terms, sizes):
