@@ -337,8 +337,11 @@ def _indexmul_configs(kernel, args, level, warp_size, small_grid):
         bu, bv, bc = blocks
         tiles = dict(BU=bu, BV=bv, BC=bc, BK=bk)
         if atom:
-            # Triton pipelines the innermost loop. To overlap neighbor loads
-            # we need a one-trip K loop and room to buffer the two inputs.
+            # With three stages we can start loading the inputs for the next
+            # neighbor while computing the contribution of this one. Since
+            # triton pipelines the innermost loop, we want all of K to fit in
+            # one block. We also need room to store the extra input values.
+            # With "full" we try all three stage counts for each block size.
             loads = (bu + bv) * bc * bk
             pipeline = outer and args["DEGREE_BITS"] > 1 and bk >= k and loads <= 16 * warp_size * warps
             stages = (1, 2, 3) if full else (3 if alternate and pipeline else 1,)

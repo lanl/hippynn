@@ -21,11 +21,16 @@ except ImportError:
 
 def _env_tiles(kernel, sens, feat, level, warp_size, small_grid):
     """Yield (sensitivity block, feature block, warps), preferred tile first."""
-    # In input layers with few features, work on more sensitivities at a
-    # time. For featsum we sum over sensitivities, so a single warp can
-    # avoid communicating partial sums between warps.
+    # In envsum we can compute all the features for a few sensitivities at
+    # a time, or vice versa. In the backwards pass we sum over features in
+    # sensesum and over sensitivities in featsum. Thus even for the same
+    # layer we may want three different block sizes.
+
+    # In the input layer there are often very few features, so we can
+    # work on more sensitivities at a time.
     if feat <= 16:
         if kernel is featsum_kernel:
+            # With one warp we don't have to add partial sums from different warps.
             yield (16 if sens <= 32 else 256), 16, 1
         yield 256, 16, 2
         yield 256, 16, 1

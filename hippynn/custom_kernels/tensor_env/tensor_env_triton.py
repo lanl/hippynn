@@ -91,7 +91,11 @@ def _tensor_configs(kernel, args, level, warp_size, small_grid):
     feat = triton.next_power_of_2(args["feat_size"])
     reduce_feat = args["compute_esz"] or args["compute_etz"]
     fused = args["compute_tsz"] and (reduce_feat or args["compute_ets"])
-    # Allow for two live environment tiles when we both read and write one.
+    # In the double backwards pass we may need both the sum over neighbors
+    # (Tsz) and one or more of the other three sums. We then have to keep
+    # a block of the input environment as well as the corresponding block
+    # of Tsz while looping over neighbors. Allow half as many elements per
+    # block in this case.
     budget = warp_size * (128 if fused else 256)
     if args["dtype"] == tl.float64:
         budget //= 2

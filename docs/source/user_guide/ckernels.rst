@@ -411,27 +411,10 @@ for a list of the available options.
 Autotuning the triton kernels
 -----------------------------
 
-Once we have chosen a kernel, we still have to decide how much work to give each
-triton program. For example, in ``envsum`` we can compute all the features for a
-few sensitivities at a time, or work on fewer features and more sensitivities.
-We can time several such choices the first time we encounter a new layer size.
-The backwards pass may need different timings from the forward pass.
+The first time we use ``envsum``, ``tensor_envsum``, ``indexmul`` or their derivatives
+for a given layer size, triton tries a few configurations and uses the fastest one.
+This is the default (``TRITON_AUTOTUNE = "fast"``).
 
-``TRITON_AUTOTUNE`` controls how many configurations we try for ``indexmul``,
-``envsum``, ``tensor_envsum`` and their derivatives:
-
-* ``"off"`` uses a single configuration chosen from the sizes and layout of the inputs.
-* ``"fast"`` (default) tries a short list of configurations that worked well in our tests.
-* ``"moderate"`` tries more block sizes and numbers of warps. On GPUs with 64 threads
-  per warp, we can try larger blocks. When there are few atoms or pairs relative to
-  the number of multiprocessors, we also try smaller blocks to give the GPU more
-  work to do in parallel.
-* ``"full"`` also varies parameters such as the number of pipeline stages over a wide
-  range of block sizes. This can take many minutes even for a single network.
-
-We reuse the choice for similar inputs on the same device at the same tuning level.
-Recent versions of triton can also save the timings to disk for use in later runs.
-Even with ``TRITON_AUTOTUNE = "off"``, triton still has to compile the kernels, and
-``INTERACTION_SCHEDULE = "auto"`` can still time the two orders of summation.
-To avoid both sets of timings you can, for example, leave ``INTERACTION_SCHEDULE``
-at its default of ``"postmix"`` and set ``hippynn.settings.TRITON_AUTOTUNE = "off"``.
+To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``. We still have to compile
+the kernels. To try more configurations, use ``"moderate"`` or ``"full"``. The latter
+can take several minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
