@@ -325,11 +325,21 @@ To compare the speed with pytorch for each value of ``l_max``, with ``n_max=4``,
 Selecting Custom Kernels
 ------------------------
 
-In general, you need only set ``USE_CUSTOM_KERNELS``. If you wish to use different implementations
-for different operations, you can do so using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
+With the default setting of ``USE_CUSTOM_KERNELS = "auto"``, we use the first available
+recommendation for each family of kernels. For example, if we can use triton for envsum but
+not for the polynomials, we can still use numba for the polynomials. We don't need to time
+any calculations to make this choice.
+
+If you specify a package instead, we use the recommended implementations from that package
+only, reverting to pytorch for operations for which none are available. For example, with
+``USE_CUSTOM_KERNELS = "triton"`` we try ``"triton_codegen"`` for the polynomials, followed by
+``"triton"`` and then ``"pytorch"``.
+
+You can also select particular implementations using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
 ``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. The default for each of these is
-``"auto"``, meaning to use the implementation selected by ``USE_CUSTOM_KERNELS`` if it is
-available for that operation, and otherwise to use pytorch.
+``"auto"``, meaning to follow the rule above. If you set ``USE_POLYNOMIAL_KERNELS = "triton"``,
+we use that particular implementation even if ``"triton_codegen"`` is available. If you ask for
+an implementation that is unavailable, we raise an error.
 
 For example, to have hippynn choose the order of the interaction sum, and use the triton
 implementation of indexmul even for the ordinary environment sums, you could do the following::

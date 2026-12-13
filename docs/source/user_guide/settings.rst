@@ -19,9 +19,12 @@ found in earlier sources.
 Some settings can be directly changed during script execution.
 If possible, this is indicated in the `dynamic` column in the following table.
 
-For the individual custom kernel settings, ``"auto"`` means to use the implementation
-selected by ``USE_CUSTOM_KERNELS`` if available for that operation, and otherwise pytorch.
-See :doc:`/user_guide/ckernels` for examples.
+With ``USE_CUSTOM_KERNELS`` set to ``"auto"``, we select the first available recommended
+implementation separately for each family of kernels. A package name restricts the choice to
+that package, with pytorch as a fallback. For each individual kernel setting, ``"auto"``
+follows this global choice, whereas a name specifies an exact implementation. For example,
+``USE_CUSTOM_KERNELS = "triton"`` allows ``"triton_codegen"`` for the polynomials, but
+``USE_POLYNOMIAL_KERNELS = "triton"`` does not. See :doc:`/user_guide/ckernels` for examples.
 
 The following settings are available:
 

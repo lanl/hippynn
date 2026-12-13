@@ -5,7 +5,6 @@ import pytest
 import torch
 import hippynn
 
-from hippynn.custom_kernels import _RECOMMENDED_CUSTOM_KERNELS
 from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
 from hippynn.custom_kernels.utils import clear_pair_cache, csr_pointers_cached, resort_pairs, resort_pairs_cached
@@ -15,7 +14,7 @@ if torch.cuda.is_available():
     CUDA_STATUSES.append(True)
 
 ENV_KERNELS_AVAILABLE = MessagePassingKernels.get_available_implementations()
-TEST_KERNELS = sorted(set(ENV_KERNELS_AVAILABLE).union(_RECOMMENDED_CUSTOM_KERNELS))
+TEST_KERNELS = sorted(set(ENV_KERNELS_AVAILABLE).union(MessagePassingKernels.recommended))
 
 KERNEL_PARAMETRIZATION = []
 for kname in TEST_KERNELS:

@@ -35,6 +35,7 @@ The global selection is stored in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_A
 For more information, see :doc:`/user_guide/ckernels`
 
 """
+
 # Dev notes:
 # To register your kernels, import the appropriate class from registry.py and
 # make an instance of it in your implementation file. For example, for envsum,
@@ -43,9 +44,8 @@ For more information, see :doc:`/user_guide/ckernels`
 # If the implementation has additional requirements, raise ImportError with
 # an explanation. We warn the user and continue with the other implementations.
 #
-# Add names which can be passed to set_custom_kernels to _POSSIBLE_CUSTOM_KERNELS.
-# If you use the same name in another family, e.g. "triton" for PolynomialKernels,
-# set_custom_kernels will select it as well unless the user specifies otherwise.
+# For automatic selection, add your implementation to the family's recommended
+# list in registry.py. Start the name with the package name, e.g. triton_codegen.
 import warnings
 from contextlib import contextmanager
 from typing import Union
@@ -144,20 +144,18 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         - :func:`hippynn.custom_kernels.indexmul`
         - :func:`hippynn.custom_kernels.hop_invariants`
 
-    For example, if you set ``active`` to "triton", we use the triton
-    implementation of each of these functions if available, and otherwise
-    pytorch. You can select the implementations separately by changing
-    ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS`` or
-    ``USE_POLYNOMIAL_KERNELS`` before calling this function. See :doc:`/user_guide/settings`
-    for the options available for each set of kernels.
+    With ``"auto"`` we use the first available recommendation for each family.
+    If you specify a package, e.g. ``"triton"``, we consider only implementations
+    using that package, reverting to pytorch if necessary. For example, for the
+    polynomials we try ``"triton_codegen"`` before ``"triton"``.
 
-    Special non-implementation-name values are:
-        - True: - Use the best GPU kernel from recommended implementations, error if none are available.
-        - False: - equivalent to "pytorch"
-        - "auto": - Equivalently to True if recommended is available, else equivalent to "pytorch"
+    You can select particular implementations by changing ``USE_ENV_KERNELS``,
+    ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS`` or ``USE_POLYNOMIAL_KERNELS``
+    before calling this function. See :doc:`/user_guide/settings`.
 
-    :param active: implementation name to activate
-    :return: active, actual implementation selected.
+    :param active: package name or ``"auto"``. True requires an available accelerator;
+        False is equivalent to ``"pytorch"``.
+    :return: the global selection, which can be ``"auto"`` when families choose independently
     """
     populate_custom_kernel_availability()
 
@@ -169,47 +167,38 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     if isinstance(active, str):
         active = active.lower()
 
-    if active not in _POSSIBLE_CUSTOM_KERNELS:
-        warnings.warn(f"Using non-standard custom kernel implementation: {active}")
-
-    # Our goal is that this if-block is to handle the cases for values in the range of
-    # [True, "auto"] and turn them into the suitable actual implementation.
-    if any((impl in CUSTOM_KERNELS_AVAILABLE) for impl in _RECOMMENDED_CUSTOM_KERNELS):
-        # If recommended custom kernels are available,
-        # then True reverts to "auto" and "False" reverts to "pytorch".
-        if active is True:
-            active = "auto"
-        if active == "auto":
-            for impl_case in _RECOMMENDED_CUSTOM_KERNELS:
-                if impl_case in CUSTOM_KERNELS_AVAILABLE:
-                    active = impl_case
-                    break  # exit the for loop, we found the best choice.
-    else:
-        # In this case, no recommended kernel is available.
-        # Use pytorch if active=="auto", and error if active==True.
-        if active == "auto":
+    families = MessagePassingKernels, TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels
+    if active is True or active == "auto":
+        # True requires at least one accelerated implementation, not one for every family.
+        accelerated = any(
+            name != "pytorch" and name in family.recommended for family in families for name in family.get_available_implementations()
+        )
+        if not accelerated:
+            if active is True:
+                raise CustomKernelError("Custom kernels were required, but no recommended acceleration is available.")
             warnings.warn(
-                "triton, cupy and numba are not available: "
-                "Custom kernels will be disabled and performance may be degraded.\n"
-                "To silence this warning, set HIPPYNN_USE_CUSTOM_KERNELS=False", stacklevel=2)
-            active = "pytorch"
-        elif active is True:
-            # The user explicitly set a custom kernel implementation to true, but no recommended ones.
-            raise CustomKernelError(
-                "Triton, numba and cupy were not found. " +
-                f"Recommended custom kernels are not available, "
-                f"but they were required by library setting: {active}")
+                "No recommended custom kernels are available. Performance may be degraded.\n"
+                "To silence this warning, set HIPPYNN_USE_CUSTOM_KERNELS=False",
+                stacklevel=2,
+            )
+        active = "auto"
+    elif active not in CUSTOM_KERNELS_AVAILABLE:
+        # We also accept individual implementation names such as "sparse".
+        if not any(active in family.get_available_implementations(hidden=True) for family in families):
+            raise CustomKernelError(f"Unavailable custom kernel package or implementation: {active}")
 
-    # In addition to package names we accept individual environment implementations, e.g. sparse.
-    if active not in CUSTOM_KERNELS_AVAILABLE and active not in MessagePassingKernels.get_available_implementations(hidden=True):
-        raise CustomKernelError(f"Unavailable custom kernel implementation: {active}")
+    # A bad setting in any family should leave all the previous selections in place.
     env_kernels = MessagePassingKernels.select_implementation(active)
+    tensor_kernels = TensorMessagePassingKernels.select_implementation(active)
+    indexmul_kernels = IndexMulKernels.select_implementation(active)
+    polynomial_kernels = PolynomialKernels.select_implementation(active)
+
     envsum = env_kernels.envsum
     sensesum = env_kernels.sensesum
     featsum = env_kernels.featsum
-    tensor_envsum = TensorMessagePassingKernels.select_implementation(active).tensor_envsum
-    indexmul = IndexMulKernels.select_implementation(active).indexmul
-    hop_invariants = PolynomialKernels.select_implementation(active).hop_invariants
+    tensor_envsum = tensor_kernels.tensor_envsum
+    indexmul = indexmul_kernels.indexmul
+    hop_invariants = polynomial_kernels.hop_invariants
     CUSTOM_KERNELS_ACTIVE = active
 
     return active
@@ -217,28 +206,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
 
 CUSTOM_KERNELS_AVAILABLE = []  #: Packages available for custom kernels on this system.
 
-_POSSIBLE_CUSTOM_KERNELS = (
-    True,
-    False,
-    "triton",
-    "numba",
-    "cupy",
-    "pytorch",
-    "sparse",
-    "indexmul",
-    "auto",  # This means, if possible, use order in _RECOMMENDED_CUSTOM_KERNELS below.
-)
-
-# These are in order of preference! If you change the order, you change the default for "auto".
-_RECOMMENDED_CUSTOM_KERNELS = (
-    "triton",
-    "numba",
-    "cupy",
-)
-
-try_custom_kernels = settings.USE_CUSTOM_KERNELS
-
-CUSTOM_KERNELS_ACTIVE = None  #: Which custom kernel implementation is currently active.
+CUSTOM_KERNELS_ACTIVE = None  #: Global selection, before applying the individual kernel settings.
 
 envsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.envsum` for more information.
 sensesum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.sensesum` for more information.
@@ -248,13 +216,11 @@ indexmul = None  #: See :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_
 hop_invariants = None  #: See :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants` for more information.
 
 try:
-    set_custom_kernels(try_custom_kernels)
-except CustomKernelError as eee:
-    raise  # We re-raise custom kernel releated errors.
-except Exception as ee:
-    warnings.warn(f"Custom kernels are disabled due to an unexpected error:\n"
-                  f"\t{ee}", stacklevel=2)
-    del ee
+    set_custom_kernels(settings.USE_CUSTOM_KERNELS)
+except CustomKernelError:
+    raise
+except Exception as error:
+    warnings.warn(f"Custom kernels are disabled due to an unexpected error:\n\t{error}", stacklevel=2)
     # Since we don't know what caused the error in the above,
     # let's not re-call the function.
     envsum = env_pytorch.envsum
@@ -264,5 +230,3 @@ except Exception as ee:
     indexmul = indexmul_pytorch.indexmul
     hop_invariants = polynomials_pytorch.calc_invariants
     CUSTOM_KERNELS_ACTIVE = False
-
-del try_custom_kernels

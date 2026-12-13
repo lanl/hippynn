@@ -14,6 +14,7 @@ class KernelRegistry:
 
     ops = ()  # Names of the functions to provide, in order.
     setting = None  # Each subclass must specify which setting to use, e.g. USE_ENV_KERNELS.
+    recommended = ("pytorch",)  # In order of preference, with pytorch last.
 
     def __init_subclass__(cls, **kwargs):
         super().__init_subclass__(**kwargs)
@@ -39,13 +40,9 @@ class KernelRegistry:
 
     @classmethod
     def get_implementation(cls, impl_name):
-        """
-
-        :param impl_name:
-        :return:
-        :raises CustomKernelError: if implementation is not available or known.
-        """
+        """Look up an implementation by its exact name, irrespective of the kernel settings."""
         from . import CustomKernelError
+
         try:
             impl = cls._registered_implementations[impl_name.lower()]
         except KeyError:
@@ -68,43 +65,53 @@ class KernelRegistry:
         """
         Selects the implementation to use for this family of kernels.
 
-        With the default setting of "auto" we use the implementation selected by
-        set_custom_kernels if available for this family, and otherwise pytorch.
-        True requires one of the recommended implementations. False selects pytorch.
+        With the default setting of "auto", use the first available recommendation
+        for the requested package. If no package was specified, consider them all.
+        An explicit family setting selects one particular implementation instead.
 
-        :param active: name of the implementation selected by set_custom_kernels
+        :param active: global selection passed to set_custom_kernels
         :return: the selected implementation for this family
-        :raises CustomKernelError: if the selected implementation is not available.
+        :raises CustomKernelError: if a required implementation is not available
         """
-        from . import CustomKernelError, _RECOMMENDED_CUSTOM_KERNELS
+        from . import CUSTOM_KERNELS_AVAILABLE, CustomKernelError
 
-        impl_name = getattr(settings, cls.setting)
-        if impl_name is False:
-            impl_name = "pytorch"
-        elif impl_name is True:
-            recommended = [k for k in _RECOMMENDED_CUSTOM_KERNELS if k in cls._registered_implementations]
-            if not recommended:
-                raise CustomKernelError(f"Recommended {cls.__name__} are not available, but they were required by {cls.setting}")
-            impl_name = recommended[0]
-        elif impl_name == "auto":
-            impl_name = active if active in cls._registered_implementations else "pytorch"
-        return cls.get_implementation(impl_name)
+        choice = getattr(settings, cls.setting)
+        if choice is False:
+            return cls.get_implementation("pytorch")
+        if choice is True:
+            active = "auto"  # Require an accelerated implementation, regardless of the global setting.
+        elif choice != "auto":
+            return cls.get_implementation(choice)
+        elif active != "auto" and active not in CUSTOM_KERNELS_AVAILABLE:
+            # A specific implementation such as "sparse" rather than a package name.
+            return cls.get_implementation(active if active in cls._registered_implementations else "pytorch")
+
+        for name in cls.recommended:
+            # For example, both triton_codegen and triton use the triton package.
+            package = name.partition("_")[0]
+            if package not in CUSTOM_KERNELS_AVAILABLE or name not in cls._registered_implementations:
+                continue
+            if name == "pytorch" and choice is True:
+                raise CustomKernelError(f"{cls.setting} requires accelerated {cls.__name__}, but none are available.")
+            if active == "auto" or package == active or name == "pytorch":
+                return cls.get_implementation(name)
+
+        raise CustomKernelError(f"No implementation of {cls.__name__} is available.")
 
 
 class MessagePassingKernels(KernelRegistry):
     ops = ("envsum", "sensesum", "featsum")
     setting = "USE_ENV_KERNELS"
+    recommended = ("triton", "numba", "cupy", "pytorch")
 
-    def __new__(cls, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True,
-                 compiler=None):
+    def __new__(cls, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True, compiler=None):
         """
         __new__ is specialized so handle the case where compilation errors.
         """
         if compiler is not None:
             try:
-                envsum_impl, sensesum_impl, featsum_impl = \
-                    map(compiler, (envsum_impl, sensesum_impl, featsum_impl))
-            except Exception as e:    
+                envsum_impl, sensesum_impl, featsum_impl = map(compiler, (envsum_impl, sensesum_impl, featsum_impl))
+            except Exception as e:
                 w = RuntimeWarning(*e.args)
                 w.with_traceback(e.__traceback__)
                 warnings.warn(w)
@@ -112,10 +119,15 @@ class MessagePassingKernels(KernelRegistry):
                 return None
         return super().__new__(cls)
 
-
-
-    def __init__(self, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True,
-                 compiler=None,):
+    def __init__(
+        self,
+        impl_name: str,
+        envsum_impl,
+        sensesum_impl,
+        featsum_impl,
+        wrap=True,
+        compiler=None,
+    ):
         """
         :param impl_name: name for implementation.
         :param envsum_impl: non-autograd-wrapped envsum implementation
@@ -124,7 +136,6 @@ class MessagePassingKernels(KernelRegistry):
         :param wrap: set to false if implementations are already autograd-capable.
         """
 
-        
         self.envsum_impl = envsum_impl
         self.sensesum_impl = sensesum_impl
         self.featsum_impl = featsum_impl
@@ -146,6 +157,7 @@ class TensorMessagePassingKernels(KernelRegistry):
 
     ops = ("tensor_envsum",)
     setting = "USE_TENSOR_ENV_KERNELS"
+    recommended = ("triton", "pytorch")
 
 
 class IndexMulKernels(KernelRegistry):
@@ -153,6 +165,7 @@ class IndexMulKernels(KernelRegistry):
 
     ops = ("indexmul",)
     setting = "USE_INDEXMUL_KERNELS"
+    recommended = ("triton", "numba", "pytorch")
 
 
 class PolynomialKernels(KernelRegistry):
@@ -160,3 +173,4 @@ class PolynomialKernels(KernelRegistry):
 
     ops = ("hop_invariants",)
     setting = "USE_POLYNOMIAL_KERNELS"
+    recommended = ("triton_codegen", "triton", "numba", "pytorch")
