@@ -19,7 +19,8 @@ for kname in TEST_KERNELS:
     marks = pytest.mark.skipif(skip, reason=f"hop_invariants implementation {kname!r} not available")
     KERNEL_PARAMETRIZATION.append(pytest.param(kname, marks=marks))
 
-LN_MAX = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
+LAYER_ORDERS = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
+POLYNOMIAL_ORDERS = [*LAYER_ORDERS, (3, 5), (4, 7)]
 TOLERANCES = {torch.float32: dict(rtol=1e-4, atol=1e-4), torch.float64: {}}
 
 
@@ -42,7 +43,7 @@ def make_features(l_max, implementation, dtype=torch.float64):
 
 
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
-@pytest.mark.parametrize("l_max,n_max", LN_MAX + [(3, 5), (4, 7)])
+@pytest.mark.parametrize("l_max,n_max", POLYNOMIAL_ORDERS)
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64], ids=str)
 def test_hop_invariants(implementation, l_max, n_max, dtype, kernel_at_all_l_max):
     if n_max > 4 and implementation in ("triton", "triton_parallel"):
@@ -92,7 +93,7 @@ def test_compiled_polynomials():
         torch.testing.assert_close(torch.autograd.grad(result.sum(), x), torch.autograd.grad(expected.sum(), x))
 
 
-@pytest.mark.parametrize("l_max,n_max", LN_MAX)
+@pytest.mark.parametrize("l_max,n_max", LAYER_ORDERS)
 def test_invariant_counts(l_max, n_max):
     """The invariants computed match the counts the HIP-HOP interaction layer is sized by."""
     x = torch.randn(3, (l_max + 1) ** 2)
