@@ -36,7 +36,7 @@ import triton
 import triton.language as tl
 
 from ..registry import IndexMulKernels
-from ..triton_autotune import autotuner
+from ..triton_autotune import WIDE_TILES, autotuner
 from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
 
@@ -305,7 +305,7 @@ def _fast_tiles(sizes, k, atom, contiguous):
         yield (128,), 1, 2, False
 
 
-def _indexmul_configs(kernel, args, level, warp_size):
+def _indexmul_configs(kernel, args, level, warp_size, small_grid):
     """
     Try the short list first, then widen the search for moderate and full.
 
@@ -377,16 +377,15 @@ def _indexmul_configs(kernel, args, level, warp_size):
     # Moderate: explore shape, warp count and program order independently.
     # Keep these choices even in the full sweep: very small tiles can fall
     # below the half-a-warp cutoff above.
-    # For fewer than 2048 owners, try narrower tiles for more parallelism.
-    # Use the bucket in the tuning key rather than the exact batch size.
-    small = args["OWNER_BITS"] < 3
     if outer:
         shapes = [(32, 64), (64, 32), (32, 128), (128, 32), (64, 64)]
-        if small:
+        if warp_size > 32:
+            shapes.extend(WIDE_TILES)
+        if small_grid or level == "full":
             shapes += [(16, 32), (32, 16)]
     elif dot:
         shapes = [(64,), (128,), (256,)]
-        if small:
+        if small_grid or level == "full":
             shapes.append((32,))
         if sizes[0] <= 4:
             shapes.append((triton.next_power_of_2(sizes[0]) // 2,))
@@ -411,6 +410,11 @@ def _indexmul_configs(kernel, args, level, warp_size):
                 for warps in (1, 2):
                     yield from configs(blocks, bk, warps, False)
                     yield from configs(blocks, bk, warps, True)
+                # More warps can help fill the GPU when the number of resident
+                # blocks is limiting. Try one order for tiles with enough work
+                # to give each of the four warps at least eight elements per lane.
+                if math.prod(blocks) * bk >= 4 * warp_size * 8:
+                    yield from configs(blocks, bk, 4, False)
 
 
 def _unit_axis(t):
@@ -451,12 +455,12 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     key = ("U", "V", "C", "K", "OWNER_BITS", "LAYOUT")
     with _lock_device(x):
         if gamma is None:
-            kernel = autotuner(indexmul_pair_owned, x.device, key, _indexmul_configs)
+            kernel = autotuner(indexmul_pair_owned, x.device, key, _indexmul_configs, owners=rows)
             kernel[grid](x, z, alpha, beta, y, **sizes)
         else:
             order, _, starts = csr_pointers_cached(gamma, rows)
             sizes["DEGREE_BITS"] = triton.cdiv(len(gamma), rows).bit_length()
-            kernel = autotuner(indexmul_atom_owned, x.device, key + ("DEGREE_BITS",), _indexmul_configs)
+            kernel = autotuner(indexmul_atom_owned, x.device, key + ("DEGREE_BITS",), _indexmul_configs, owners=rows)
             kernel[grid](x, z, alpha, beta, y, starts, order, **sizes)
     return y
 

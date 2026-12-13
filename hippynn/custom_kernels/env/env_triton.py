@@ -7,7 +7,7 @@ from itertools import product
 import torch
 import triton
 import triton.language as tl
-from ..triton_autotune import autotuner
+from ..triton_autotune import WIDE_TILES, autotuner
 from ..utils import resort_pairs_cached
 from ..registry import MessagePassingKernels
 
@@ -19,7 +19,7 @@ except ImportError:
     from .env_pytorch import envsum as envsum_alternative, sensesum as sensesum_alternative, featsum as featsum_alternative
 
 
-def _env_tiles(kernel, sens, feat, level):
+def _env_tiles(kernel, sens, feat, level, warp_size, small_grid):
     """Yield (sensitivity block, feature block, warps), preferred tile first."""
     # In input layers with few features, work on more sensitivities at a
     # time. For featsum we sum over sensitivities, so a single warp can
@@ -58,26 +58,38 @@ def _env_tiles(kernel, sens, feat, level):
         yield 32, 128, 1
 
     if level == "moderate":
-        for s, f in ((32, 32), (32, 64), (64, 32), (64, 64), (128, 32)):
-            for w in (1, 2):
-                yield s, f, w
+        # Compare the same tile at different amounts of work per thread.
+        for s, f in ((32, 32), (32, 64), (64, 32), (64, 64), (128, 32), (32, 128)):
+            yield s, f, 1
+            yield s, f, 2
+            if min(s, sens) * min(f, feat) >= 4 * warp_size * 8:
+                yield s, f, 4
+        if warp_size > 32:
+            for s, f in WIDE_TILES:
+                yield s, f, 1
+        if small_grid:
+            # Splitting a reduction axis doesn't increase the number of programs.
+            if kernel is not featsum_kernel:
+                yield 16, 32, 1
+            if kernel is not sensesum_kernel:
+                yield 32, 16, 1
     elif level == "full":
         # Include the original four- and eight-warp configurations as well.
         yield from product((16, 32, 64, 128, 256), (16, 32, 64, 128, 256), (1, 2, 4, 8))
 
 
-def _env_configs(kernel, args, level, warp_size):
+def _env_configs(kernel, args, level, warp_size, small_grid):
     sens, feat = args["sens_size"], args["feat_size"]
     budget = (64 if args["dtype"] == tl.float64 else 128) * warp_size
-    for s, f, w in _env_tiles(kernel, sens, feat, level):
+    for s, f, w in _env_tiles(kernel, sens, feat, level, warp_size, small_grid):
         s = min(s, triton.next_power_of_2(sens))
         f = min(f, triton.next_power_of_2(feat))
         if s * f <= budget * w:
             yield triton.Config(dict(SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=2)
 
 
-def _env_autotuner(kernel, device):
-    return autotuner(kernel, device, ("sens_size", "feat_size"), _env_configs)
+def _env_autotuner(kernel, device, owners):
+    return autotuner(kernel, device, ("sens_size", "feat_size"), _env_configs, owners=owners)
 
 
 @triton.jit
@@ -145,7 +157,7 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
 
     grid = lambda META: (n_atom_with_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]), triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    _env_autotuner(envsum_kernel, features.device)[grid](
+    _env_autotuner(envsum_kernel, features.device, n_atom_with_pairs)[grid](
         out_env,
         sensitivities,
         features,
@@ -237,7 +249,9 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
         dtype = tl.float64
 
     grid = lambda META: (n_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]))
-    _env_autotuner(sensesum_kernel, env.device)[grid](out_sense, env, features, pair_first, pair_second, n_pairs, n_nu, n_feat, dtype=dtype)
+    _env_autotuner(sensesum_kernel, env.device, n_pairs)[grid](
+        out_sense, env, features, pair_first, pair_second, n_pairs, n_nu, n_feat, dtype=dtype
+    )
     return out_sense
 
 
@@ -306,7 +320,7 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
 
     grid = lambda META: (n_atoms_with_pairs, triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    _env_autotuner(featsum_kernel, env.device)[grid](
+    _env_autotuner(featsum_kernel, env.device, n_atoms_with_pairs)[grid](
         out_feat,
         env,
         sense,

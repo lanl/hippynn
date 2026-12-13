@@ -31,7 +31,7 @@ from ..registry import TensorMessagePassingKernels
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
 
 
-def _tensor_tiles(tensor, feat, reduce_feat, compute_ets, fused, level):
+def _tensor_tiles(tensor, feat, reduce_feat, compute_ets, fused, level, small_grid):
     """Yield sensitivity block, feature block and warp count, preferred tile first."""
     forward = not (reduce_feat or compute_ets)
     if feat <= 16:
@@ -66,13 +66,26 @@ def _tensor_tiles(tensor, feat, reduce_feat, compute_ets, fused, level):
 
     if level == "moderate":
         yield from product((4, 8), (64, 128, 256), (2, 4))
+        # A single warp avoids reductions between warps. More of these
+        # tiles fit the live element budget on a 64-lane wavefront.
+        yield 4, 64, 1
+        yield 4, 128, 1
+        yield 8, 64, 1
         if tensor <= 4:
             yield from product((16, 32), (64, 128), (1, 2))
+        else:
+            yield 16, 64, 2
+            yield 16, 128, 2
     elif level == "full":
         yield from product((4, 8, 16, 32), (64, 128, 256), (1, 2, 4, 8))
 
+    if small_grid or level == "full":
+        # Trade more parallelism for extra atomic adds when reducing features.
+        yield 4, 32, 1
+        yield 4, 32, 2
 
-def _tensor_configs(kernel, args, level, warp_size):
+
+def _tensor_configs(kernel, args, level, warp_size, small_grid):
     tensor = min(16, triton.next_power_of_2(args["tensor_size"]))
     sens = triton.next_power_of_2(args["sens_size"])
     feat = triton.next_power_of_2(args["feat_size"])
@@ -82,7 +95,7 @@ def _tensor_configs(kernel, args, level, warp_size):
     budget = warp_size * (128 if fused else 256)
     if args["dtype"] == tl.float64:
         budget //= 2
-    for s, f, w in _tensor_tiles(tensor, feat, reduce_feat, args["compute_ets"], fused, level):
+    for s, f, w in _tensor_tiles(tensor, feat, reduce_feat, args["compute_ets"], fused, level, small_grid):
         s, f = min(s, sens), min(f, feat)
         if tensor * s * f <= budget * w:
             blocks = dict(TENSOR_BLOCK_SIZE=tensor, SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f)
@@ -246,6 +259,7 @@ class TensorProducts(torch.autograd.Function):
                 ref.device,
                 ("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets"),
                 _tensor_configs,
+                owners=n_atom_with_pairs,
                 reset_to_zero=("out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"),
             )
             kernel[grid](
