@@ -3,6 +3,8 @@ import sys
 import pytest
 import torch
 
+from hippynn.custom_kernels import clear_polynomial_cache
+from hippynn.custom_kernels.polynomials.autograd_wrapper import get_polynomial_levels
 from hippynn.custom_kernels.polynomials.hop_polynomials import hop_polynomials
 from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invariants
 from hippynn.custom_kernels.registry import PolynomialKernels
@@ -39,6 +41,17 @@ def make_features(l_max, implementation, dtype=torch.float64):
     gen = torch.Generator().manual_seed(0)
     x = torch.randn(3, (l_max + 1) ** 2, generator=gen, dtype=dtype)
     return x.to(device_for(implementation)).requires_grad_(True)
+
+
+def test_polynomial_cache():
+    x = make_features(2, "pytorch")
+    C = [c.to(x.dtype) for c in cmaps.values()]
+    levels = get_polynomial_levels(2, 3, x, C)
+    # Another layer with its own copy of the basis should reuse all derivative levels too.
+    assert get_polynomial_levels(2, 3, x[:1], [c.clone() for c in C]) is levels
+    assert get_polynomial_levels(2, 3, x.float(), [c.float() for c in C]) is not levels
+    clear_polynomial_cache()
+    assert get_polynomial_levels(2, 3, x, C) is not levels
 
 
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)

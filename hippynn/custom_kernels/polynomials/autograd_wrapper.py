@@ -15,15 +15,28 @@ from .hop_polynomials import hop_polynomials, polynomial_derivative
 _POLYNOMIAL_CACHE = {}
 
 
+def clear_polynomial_cache():
+    """Forget the invariant and derivative tables and the evaluators generated from them."""
+    from .. import polynomials
+
+    _POLYNOMIAL_CACHE.clear()
+    # Both triton implementations use the tables as cache keys. Clear those references
+    # too, without importing either optional implementation if it isn't available.
+    if hasattr(polynomials, "polynomials_triton"):
+        polynomials.polynomials_triton._gather_table.cache_clear()
+    if hasattr(polynomials, "polynomials_codegen"):
+        polynomials.polynomials_codegen.generated_kernel.cache_clear()
+
+
 def get_polynomial_levels(l_max, n_max, tensor_features, C):
     """
     Returns a list of sets of polynomials. The first gives the invariants, the
     second gives their backwards pass, etc. We add to the list as needed.
     """
-    # The basis tensors C are fixed for the layer. Use their addresses so we
-    # don't have to compare the values of the tensors each time.
+    # All HIP-HOP-NN layers use the same Cartesian basis, even if each has its own
+    # copy of C. We can share the polynomials and their derivatives across layers.
     device, dtype = tensor_features.device, tensor_features.dtype
-    key = l_max, n_max, device, dtype, *(c.data_ptr() for c in C)
+    key = l_max, n_max, device, dtype
     if key not in _POLYNOMIAL_CACHE:
         coefs, terms, sizes, n_input = hop_polynomials(l_max, n_max, dict(enumerate(C)))
         _POLYNOMIAL_CACHE[key] = [(coefs.to(device, dtype), terms.to(device), sizes.to(device), n_input)]

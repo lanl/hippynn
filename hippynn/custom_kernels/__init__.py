@@ -57,6 +57,7 @@ from .indexed_bilinear import indexmul_pytorch
 from . import indexmul_operations  # Registers envsum, sensesum and featsum using indexmul.
 from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
+from .polynomials.autograd_wrapper import clear_polynomial_cache
 from .interaction_sums import clear_schedule_cache, interaction_sum
 
 

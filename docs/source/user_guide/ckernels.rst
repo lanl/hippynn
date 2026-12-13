@@ -312,6 +312,11 @@ then in the backwards pass we need to compute
 This is itself a polynomial in :math:`x` and :math:`g`, so we can use the same kernel for
 the backwards pass, and again for the double-backwards pass when training to forces.
 
+Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same ``l_max``
+and ``n_max`` on the same device and with the same floating point type share the polynomials
+and their derivatives. To clear these tables and the triton evaluators built from them, call
+``hippynn.custom_kernels.clear_polynomial_cache()``.
+
 On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL_KERNELS``:
 
 * ``"triton"`` computes all the invariants for a group of tensor features in one triton program.
