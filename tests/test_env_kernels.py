@@ -1,11 +1,12 @@
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
 import torch
 import hippynn
 
-from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
+from hippynn.custom_kernels.env.env_pytorch import _compile_with_fallback, envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
 from hippynn.custom_kernels.utils import clear_pair_cache, csr_pointers_cached, resort_pairs, resort_pairs_cached
 
@@ -62,21 +63,38 @@ def test_csr_pointers_cached():
     assert order.tolist() == [0, 1, 3, 2]
 
 
-@pytest.mark.filterwarnings("ignore:.*Fake error*.")
-@pytest.mark.filterwarnings("ignore:.*Compilation errored*.")
-def test_register_bad_compile():
-    def bad_compile(impl_function):
-        raise ValueError("Fake error for testing purposes!")
+@pytest.mark.parametrize("failure", ["setup", "execution"])
+def test_envsum_compile_fallback(failure):
+    args = torch.ones(1, 2), torch.ones(2, 3), torch.tensor([0]), torch.tensor([1])
+    expected = envsum(*args)
+    with patch.object(torch, "compile") as compiler:
+        operation = _compile_with_fallback(envsum)
+        compiler.assert_not_called()
+        compiled = compiler.return_value
+        if failure == "setup":
+            compiler.side_effect = ValueError("compiler unavailable")
+        else:
+            # Compilation for a different input shape can fail after a successful call.
+            compiled.return_value = expected
+            assert operation(*args) is expected
+            compiled.side_effect = RuntimeError("compiler unavailable")
+        with pytest.warns(RuntimeWarning, match=r"envsum on cpu.*\nerror message: compiler unavailable"):
+            torch.testing.assert_close(operation(*args), expected)
+        torch.testing.assert_close(operation(*args), expected)
+        compiler.assert_called_once_with(envsum)
+        assert compiled.call_count == (0 if failure == "setup" else 2)
 
-    result = MessagePassingKernels(
-        "bad_compiler_implementation",
-        envsum_impl=envsum,
-        sensesum_impl=sensesum,
-        featsum_impl=featsum,
-        compiler=bad_compile,
-    )
 
-    assert result is None
+def test_envsum_bad_input_does_not_disable_compilation():
+    operation = _compile_with_fallback(envsum)
+    args = torch.ones(1, 2), torch.ones(2, 3), torch.tensor([0]), torch.tensor([1])
+    with patch.object(torch, "compile") as compiler:
+        compiled = compiler.return_value
+        compiled.side_effect = IndexError("invalid index")
+        with pytest.raises(IndexError):
+            operation(*args[:-1], torch.tensor([3]))
+        compiled.side_effect = None
+        assert operation(*args) is compiled.return_value
 
 
 @pytest.fixture()
@@ -118,7 +136,6 @@ def test_meta_envsum_fails_when_bad(default_envtest_args):
         envsum_impl=bad_envsum_impl,
         sensesum_impl=sensesum,
         featsum_impl=featsum,
-        compiler=None,
     )
     args.no_gpu = True
     args.no_cpu = False

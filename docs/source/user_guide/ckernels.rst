@@ -176,6 +176,11 @@ These three functions form a closed system under automatic differentiation, and 
 other in pytorch's autograd, thereby supporting custom kernels in backwards passes and in
 double-backwards passes associated with Force training or similar features.
 
+For the ``"pytorch"`` implementation we use ``torch.compile`` on the three sums individually,
+not on their differentiation rules. We do this the first time we need each sum. If compilation
+fails but the uncompiled calculation succeeds, we issue a warning and use the uncompiled
+version of that sum on that device for subsequent calls.
+
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
 

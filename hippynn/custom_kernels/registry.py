@@ -1,5 +1,3 @@
-import warnings
-
 from hippynn import settings
 from hippynn.custom_kernels.env.autograd_wrapper import wrap_envops
 
@@ -104,30 +102,7 @@ class MessagePassingKernels(KernelRegistry):
     setting = "USE_ENV_KERNELS"
     recommended = ("triton", "numba", "cupy", "pytorch")
 
-    def __new__(cls, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True, compiler=None):
-        """
-        __new__ is specialized so handle the case where compilation errors.
-        """
-        if compiler is not None:
-            try:
-                envsum_impl, sensesum_impl, featsum_impl = map(compiler, (envsum_impl, sensesum_impl, featsum_impl))
-            except Exception as e:
-                w = RuntimeWarning(*e.args)
-                w.with_traceback(e.__traceback__)
-                warnings.warn(w)
-                warnings.warn(f"Compilation errored, custom kernel implementation '{impl_name}' will not be available.")
-                return None
-        return super().__new__(cls)
-
-    def __init__(
-        self,
-        impl_name: str,
-        envsum_impl,
-        sensesum_impl,
-        featsum_impl,
-        wrap=True,
-        compiler=None,
-    ):
+    def __init__(self, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True):
         """
         :param impl_name: name for implementation.
         :param envsum_impl: non-autograd-wrapped envsum implementation
