@@ -172,9 +172,10 @@ For envsum, sensesum and featsum, respectively, we have:
 
     f_{j,a} = \sum_{p:p_j=j}\sum_\nu e^\nu_{p_i,a} s^\nu_p
 
-These three functions form a closed system under automatic differentiation, and are linked to each
-other in pytorch's autograd, thereby supporting custom kernels in backwards passes and in
-double-backwards passes associated with Force training or similar features.
+These three functions form a closed system under automatic differentiation. For example,
+in the backwards pass for ``envsum`` we need ``sensesum`` and ``featsum``. We register the
+three sums together as pytorch custom operators, so we can use the same kernels in the
+backwards pass and again in the double-backwards pass when training to forces.
 
 For the ``"pytorch"`` implementation we use ``torch.compile`` on the three sums individually,
 not on their differentiation rules. We do this the first time we need each sum. If compilation

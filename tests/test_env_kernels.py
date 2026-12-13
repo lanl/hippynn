@@ -42,6 +42,23 @@ def test_envsum_after_pair_change():
     torch.testing.assert_close(compute(*args), envsum(*args))
 
 
+@pytest.mark.skipif("numba" not in ENV_KERNELS_AVAILABLE, reason="Requires numba")
+def test_compiled_envsum():
+    """The two derivatives of envsum are sensesum and featsum, including for an empty pair list."""
+    compute = MessagePassingKernels.get_implementation("numba").envsum
+    compiled = torch.compile(compute, fullgraph=True, dynamic=True, backend="aot_eager")
+    features = torch.randn(4, 3, requires_grad=True)
+    i, j = torch.tensor([[2, 0, 2], [1, 2, 0]])
+    for n_pairs in (3, 0):
+        sense = torch.randn(n_pairs, 2, requires_grad=True)
+        args = sense, features, i[:n_pairs], j[:n_pairs]
+        result = compiled(*args)
+        expected = envsum(*args)
+        torch.testing.assert_close(result, expected)
+        g = torch.randn_like(expected)
+        torch.testing.assert_close(torch.autograd.grad(result, args[:2], g), torch.autograd.grad(expected, args[:2], g))
+
+
 @pytest.fixture()
 def default_envtest_args():
     args = dict(

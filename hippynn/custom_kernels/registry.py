@@ -29,12 +29,14 @@ class KernelRegistry:
             setattr(self, op, impl)
         self.register(impl_name)
 
-    def register(self, impl_name: str):
-        impl_name = impl_name.lower()
-        if impl_name in self._registered_implementations:
+    @classmethod
+    def _check_name(cls, impl_name):
+        if impl_name.lower() in cls._registered_implementations:
             raise ValueError(f"Already have implementation of kernels named {impl_name}!")
-        else:
-            self._registered_implementations[impl_name] = self
+
+    def register(self, impl_name: str):
+        self._check_name(impl_name)
+        self._registered_implementations[impl_name.lower()] = self
 
     @classmethod
     def get_implementation(cls, impl_name):
@@ -112,16 +114,13 @@ class MessagePassingKernels(KernelRegistry):
         self.sensesum_impl = sensesum_impl
         self.featsum_impl = featsum_impl
 
+        impls = envsum_impl, sensesum_impl, featsum_impl
         if wrap:
-            envsum, sensesum, featsum = wrap_envops(envsum_impl, sensesum_impl, featsum_impl)
-        else:
-            envsum, sensesum, featsum = envsum_impl, sensesum_impl, featsum_impl
-
-        self.envsum = envsum
-        self.sensesum = sensesum
-        self.featsum = featsum
-
-        self.register(impl_name)
+            # Registering a custom op twice would replace the original kernels
+            # in pytorch before our registry had a chance to reject the name.
+            self._check_name(impl_name)
+            impls = wrap_envops(impl_name.lower(), *impls)
+        super().__init__(impl_name, *impls)
 
 
 class TensorMessagePassingKernels(KernelRegistry):
