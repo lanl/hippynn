@@ -61,7 +61,10 @@ class _CacheEntry:
         global CACHE_LOCK_MISSES
         if key.is_inference():  # Inference tensors have no version counter to check for in-place changes.
             return cls(key, output_size)
-        entries, lock = _CACHE_STORE[key.device]
+        # Sorting is asynchronous. Only reuse the result on the stream that sorted
+        # the pairs. The CUDA stream already identifies its device.
+        cache_key = torch.cuda.current_stream(key.device) if key.is_cuda else key.device
+        entries, lock = _CACHE_STORE[cache_key]
         if not lock.acquire(blocking=False):
             CACHE_LOCK_MISSES += 1
             return cls(key, output_size)
@@ -81,16 +84,16 @@ class _CacheEntry:
 
 # For envsum we sort by pair_first and for featsum by pair_second.
 # In general indexmul and its backwards passes can use three index tensors.
-N_CACHED_KEYS_PER_DEVICE = 4
+N_CACHED_KEYS_PER_STREAM = 4
 
 
 def _make_cache():
-    deque = collections.deque(maxlen=N_CACHED_KEYS_PER_DEVICE)
+    deque = collections.deque(maxlen=N_CACHED_KEYS_PER_STREAM)
     lock = threading.Lock()
     return deque, lock
 
 
-# Dict mapping device to key cache info
+# One cache per CUDA stream, or per device for non-CUDA tensors.
 _CACHE_STORE = collections.defaultdict(_make_cache)
 
 
