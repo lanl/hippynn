@@ -3,6 +3,8 @@
 from collections import defaultdict
 from dataclasses import dataclass
 
+import torch
+
 from .hop_polynomials import _invariant_basis, _pair_polynomials, _pair_size, _repeated_pairs, invariant_polynomial
 
 # A forward component can give rise to four local expressions by double
@@ -73,47 +75,48 @@ class FusedPolynomials:
 
 def fused_polynomials(l_max, n_max, bases):
     """Greedily factor repeated tensor pairs by the net number of monomials saved."""
-    invariants, bases = _invariant_basis(l_max, n_max, bases)
-    n_input = (l_max + 1) ** 2
-    outputs = [_polynomial(*invariant_polynomial(s, bases)) for s in invariants]
+    with torch.device("cpu"):
+        invariants, bases = _invariant_basis(l_max, n_max, bases)
+        n_input = (l_max + 1) ** 2
+        outputs = [_polynomial(*invariant_polynomial(s, bases)) for s in invariants]
 
-    # Try each contraction with at least two disjoint uses. For scoring,
-    # number its components starting at n_input; assign final columns below.
-    users = defaultdict(dict)
-    for i, invariant in enumerate(invariants):
-        for pair, uses in _repeated_pairs(invariant.split(",")).items():
-            if _pair_size(pair) <= MAX_INTERMEDIATE_COMPONENTS:
-                users[pair][i] = uses
+        # Try each contraction with at least two disjoint uses. For scoring,
+        # number its components starting at n_input; assign final columns below.
+        users = defaultdict(dict)
+        for i, invariant in enumerate(invariants):
+            for pair, uses in _repeated_pairs(invariant.split(",")).items():
+                if _pair_size(pair) <= MAX_INTERMEDIATE_COMPONENTS:
+                    users[pair][i] = uses
 
-    candidates = {}
-    for pair, uses_by_output in users.items():
-        components, basis = _pair_polynomials(pair, bases)
-        replacements = {}
-        for i, uses in uses_by_output.items():
-            replacements[i] = _polynomial(*invariant_polynomial(invariants[i], bases, uses, (basis, n_input)))
-        candidates[pair] = [_polynomial(*p) for p in components], replacements
+        candidates = {}
+        for pair, uses_by_output in users.items():
+            components, basis = _pair_polynomials(pair, bases)
+            replacements = {}
+            for i, uses in uses_by_output.items():
+                replacements[i] = _polynomial(*invariant_polynomial(invariants[i], bases, uses, (basis, n_input)))
+            candidates[pair] = [_polynomial(*p) for p in components], replacements
 
-    intermediates = []
-    claimed = set()
-    while candidates:
-        # Charge for computing each component only once, even when multiple
-        # invariants can use it. Don't replace the same invariant twice.
-        best_score = 0
-        for pair, (components, replacements) in candidates.items():
-            if len(intermediates) + len(components) > MAX_INTERMEDIATE_COMPONENTS:
-                continue
-            savings = sum(len(outputs[i]) - len(p) for i, p in replacements.items() if i not in claimed)
-            score = savings - sum(map(len, components))
-            if score > best_score:
-                best_pair, best_score = pair, score
-        if not best_score:
-            break
+        intermediates = []
+        claimed = set()
+        while candidates:
+            # Charge for computing each component only once, even when multiple
+            # invariants can use it. Don't replace the same invariant twice.
+            best_score = 0
+            for pair, (components, replacements) in candidates.items():
+                if len(intermediates) + len(components) > MAX_INTERMEDIATE_COMPONENTS:
+                    continue
+                savings = sum(len(outputs[i]) - len(p) for i, p in replacements.items() if i not in claimed)
+                score = savings - sum(map(len, components))
+                if score > best_score:
+                    best_pair, best_score = pair, score
+            if not best_score:
+                break
 
-        components, replacements = candidates.pop(best_pair)
-        for i, polynomial in replacements.items():
-            if i not in claimed:
-                outputs[i] = _shift_intermediates(polynomial, n_input, len(intermediates))
-                claimed.add(i)
-        intermediates.extend(components)
+            components, replacements = candidates.pop(best_pair)
+            for i, polynomial in replacements.items():
+                if i not in claimed:
+                    outputs[i] = _shift_intermediates(polynomial, n_input, len(intermediates))
+                    claimed.add(i)
+            intermediates.extend(components)
 
-    return FusedPolynomials(n_input, intermediates, outputs)
+        return FusedPolynomials(n_input, intermediates, outputs)

@@ -169,36 +169,37 @@ def _invariant_basis(l_max, n_max, bases):
 
 def hop_polynomial_stages(l_max, n_max, bases, *, factor=True):
     """Build the invariant table, optionally preceded by one table of shared intermediate components."""
-    invariants, bases = _invariant_basis(l_max, n_max, bases)
-    n_input = (l_max + 1) ** 2
+    with torch.device("cpu"):
+        invariants, bases = _invariant_basis(l_max, n_max, bases)
+        n_input = (l_max + 1) ** 2
 
-    # Writing and reading another tensor costs a kernel launch and memory.
-    # Only introduce one when we can use it at least three times in a single
-    # invariant. Prefer more uses, then fewer components to store. For Eq. (9)
-    # this selects (3, 4, 2) with 15 components over (3, 4, 1) with 35.
-    best_pair = None
-    best_score = (0, 0)
-    if factor and n_max >= 6:  # Three disjoint pairs require at least six factors.
-        repeated = {s: _repeated_pairs(s.split(",")) for s in invariants}
-        for groups in repeated.values():
-            for pair, uses in groups.items():
-                if len(uses) < 3:
-                    continue
-                score = len(uses), -_pair_size(pair)
-                if score > best_score:
-                    best_pair, best_score = pair, score
+        # Writing and reading another tensor costs a kernel launch and memory.
+        # Only introduce one when we can use it at least three times in a single
+        # invariant. Prefer more uses, then fewer components to store. For Eq. (9)
+        # this selects (3, 4, 2) with 15 components over (3, 4, 1) with 35.
+        best_pair = None
+        best_score = (0, 0)
+        if factor and n_max >= 6:  # Three disjoint pairs require at least six factors.
+            repeated = {s: _repeated_pairs(s.split(",")) for s in invariants}
+            for groups in repeated.values():
+                for pair, uses in groups.items():
+                    if len(uses) < 3:
+                        continue
+                    score = len(uses), -_pair_size(pair)
+                    if score > best_score:
+                        best_pair, best_score = pair, score
 
-    if best_pair is None:
-        return (_polynomial_table([invariant_polynomial(s, bases) for s in invariants], n_input),)
+        if best_pair is None:
+            return (_polynomial_table([invariant_polynomial(s, bases) for s in invariants], n_input),)
 
-    components, basis = _pair_polynomials(best_pair, bases)
-    polynomials = []
-    for invariant in invariants:
-        # Once we have the intermediate we can reuse it for smaller invariants
-        # too. For instance ijp,iko,kmlo,lmjp becomes the squared norm of U.
-        pairs = repeated[invariant].get(best_pair, ())
-        polynomials.append(invariant_polynomial(invariant, bases, pairs, (basis, n_input)))
-    return _polynomial_table(components, n_input), _polynomial_table(polynomials, n_input + len(components))
+        components, basis = _pair_polynomials(best_pair, bases)
+        polynomials = []
+        for invariant in invariants:
+            # Once we have the intermediate we can reuse it for smaller invariants
+            # too. For instance ijp,iko,kmlo,lmjp becomes the squared norm of U.
+            pairs = repeated[invariant].get(best_pair, ())
+            polynomials.append(invariant_polynomial(invariant, bases, pairs, (basis, n_input)))
+        return _polynomial_table(components, n_input), _polynomial_table(polynomials, n_input + len(components))
 
 
 def hop_polynomials(l_max, n_max, bases):
