@@ -312,6 +312,22 @@ then in the backwards pass we need to compute
 This is itself a polynomial in :math:`x` and :math:`g`, so we can use the same kernel for
 the backwards pass, and again for the double-backwards pass when training to forces.
 
+For higher orders it can be much cheaper to work out some of the sums over tensor indices
+before expanding the polynomials. For example, in Eq. (9) of
+`Bolton et al. <https://arxiv.org/abs/2611.21308v1>`_ we need the same sum three times:
+
+.. math::
+
+    U_{xyz} = \sum_{ij} T^{(3)}_{xij} T^{(4)}_{ijyz}.
+
+We can evaluate the 15 independent components of :math:`U` with one set of polynomials,
+then use those components along with the original features in a second set. We can also
+reuse :math:`U` in a fourth-degree invariant, :math:`\sum_{xyz} U_{xyz}^2`. We look for
+at least three non-overlapping uses in a single invariant before adding this extra step.
+The usual ``l_max=3, n_max=4`` calculation still takes just one kernel. The higher-order
+contractions are available to the polynomial kernels given the corresponding tensor
+features and Cartesian bases; this does not extend the orders accepted by the network layers.
+
 Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same ``l_max``
 and ``n_max`` on the same device and with the same floating point type share the polynomials
 and their derivatives. To clear these tables and the triton evaluators built from them, call

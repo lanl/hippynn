@@ -4,7 +4,7 @@ import pytest
 import torch
 
 from hippynn.custom_kernels import clear_polynomial_cache
-from hippynn.custom_kernels.polynomials.autograd_wrapper import get_polynomial_levels
+from hippynn.custom_kernels.polynomials.autograd_wrapper import get_polynomial_levels, wrap_polynomials
 from hippynn.custom_kernels.polynomials.hop_polynomials import hop_polynomials
 from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invariants
 from hippynn.custom_kernels.registry import PolynomialKernels
@@ -78,18 +78,44 @@ def test_invariant_counts(l_max, n_max):
     assert len(sizes) == calc_invariants(l_max, n_max, x, C).shape[1] == _invariant_counts[n_max, l_max]
 
 
+@wrap_polynomials
+def evaluate_tables(x, coefs, terms, sizes):
+    """Exercise the shared autograd wrapper without requiring an optional backend."""
+    # The padding index -1 now points to a column of ones.
+    padded = torch.cat([x, x.new_ones((len(x), 1))], dim=1)
+    monomials = padded[:, terms].prod(-1) * coefs
+    return torch.stack([p.sum(1) for p in monomials.split(sizes.tolist(), dim=1)], dim=1)
+
+
 @pytest.mark.parametrize("l_max,n_max,count", [(3, 5, 14), (4, 3, 11), (4, 4, 20), (4, 5, 21), (4, 7, 22)])
 def test_extended_polynomials(l_max, n_max, count):
     """Check the Figure 5 contractions independently of the network's supported orders."""
     x = make_features(l_max, "pytorch") * 0.2
     C = [c.double() for c in cmaps.values()] + [cartesian_irreducible_mapping(4).double()]
-    coefs, terms, sizes, _ = hop_polynomials(l_max, n_max, dict(enumerate(C)))
-    assert len(sizes) == count
-    # The padding index -1 now points to a column of ones.
-    padded = torch.cat([x, x.new_ones((len(x), 1))], dim=1)
-    monomials = padded[:, terms].prod(-1) * coefs
-    result = torch.stack([p.sum(1) for p in monomials.split(sizes.tolist(), dim=1)], dim=1)
-    torch.testing.assert_close(result, calc_invariants(l_max, n_max, x, C))
+    result = evaluate_tables(l_max, n_max, x, C)
+    expected = calc_invariants(l_max, n_max, x, C)
+    assert result.shape == (len(x), count)
+    torch.testing.assert_close(result, expected)
+
+    stages = get_polynomial_levels(l_max, n_max, x, C)
+    if n_max < 7:
+        assert len(stages) == 1
+        return
+
+    # The quartic and seventh-degree contractions reuse the same 15 components.
+    intermediate, invariants = stages
+    assert len(intermediate[0][2]) == 15
+    _, _, sizes, n_input = invariants[0]
+    assert n_input == 25 + 15
+    assert (sizes[18], sizes[21]) == (18, 435)
+
+    g = torch.randn_like(result, requires_grad=True)
+    h = torch.randn_like(x)
+    (dx,) = torch.autograd.grad(result, x, g, create_graph=True)
+    (ref_dx,) = torch.autograd.grad(expected, x, g, create_graph=True)
+    torch.testing.assert_close(dx, ref_dx)
+    torch.testing.assert_close(torch.autograd.grad(dx, (x, g), h), torch.autograd.grad(ref_dx, (x, g), h))
+    assert len(intermediate) == len(invariants) == 3
 
 
 @pytest.mark.parametrize("implementation", [pytest.param("pytorch"), *KERNEL_PARAMETRIZATION])

@@ -10,7 +10,7 @@ pass when training to forces.
 import torch
 
 from ..utils import _lock_device
-from .hop_polynomials import hop_polynomials, polynomial_derivative
+from .hop_polynomials import hop_polynomial_stages, polynomial_derivative
 
 _POLYNOMIAL_CACHE = {}
 
@@ -30,23 +30,26 @@ def clear_polynomial_cache():
 
 def get_polynomial_levels(l_max, n_max, tensor_features, C):
     """
-    Returns a list of sets of polynomials. The first gives the invariants, the
-    second gives their backwards pass, etc. We add to the list as needed.
+    Returns one list of polynomial tables per stage. Each list starts with the
+    forward calculation. We append tables for the backwards passes as needed.
     """
     # All HIP-HOP-NN layers use the same Cartesian basis, even if each has its own
     # copy of C. We can share the polynomials and their derivatives across layers.
     device, dtype = tensor_features.device, tensor_features.dtype
     key = l_max, n_max, device, dtype
     if key not in _POLYNOMIAL_CACHE:
-        coefs, terms, sizes, n_input = hop_polynomials(l_max, n_max, dict(enumerate(C)))
-        _POLYNOMIAL_CACHE[key] = [(coefs.to(device, dtype), terms.to(device), sizes.to(device), n_input)]
+        stages = []
+        for coefs, terms, sizes, n_input in hop_polynomial_stages(l_max, n_max, dict(enumerate(C))):
+            forward = coefs.to(device, dtype), terms.to(device), sizes.to(device), n_input
+            stages.append([forward])
+        _POLYNOMIAL_CACHE[key] = stages
     return _POLYNOMIAL_CACHE[key]
 
 
 def wrap_polynomials(evaluate):
     """
     :param evaluate: non-autograd implementation of evaluate_polynomials(x, coefs, terms, sizes)
-    :return: evaluate_polynomials(x, levels, level) wrapped for use with pytorch autograd
+    :return: hop_invariants(l_max, n_max, tensor_features, C) wrapped for use with pytorch autograd
     """
 
     class EvaluatePolynomials(torch.autograd.Function):
@@ -75,4 +78,14 @@ def wrap_polynomials(evaluate):
             return grad_x, None, None
 
     evaluate_polynomials = EvaluatePolynomials.apply
-    return evaluate_polynomials
+
+    def hop_invariants(l_max, n_max, tensor_features, C):
+        stages = get_polynomial_levels(l_max, n_max, tensor_features, C)
+        if len(stages) == 2:
+            # Do this outside Function.forward so autograd adds the derivatives
+            # through the intermediate to those through the original features.
+            intermediate = evaluate_polynomials(tensor_features, stages[0], 0)
+            tensor_features = torch.cat([tensor_features.t(), intermediate.t()]).t()
+        return evaluate_polynomials(tensor_features, stages[-1], 0)
+
+    return hop_invariants
