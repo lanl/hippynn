@@ -5,24 +5,23 @@ import pytest
 import torch
 import hippynn
 
-from hippynn.custom_kernels import CUSTOM_KERNELS_AVAILABLE, _RECOMMENDED_CUSTOM_KERNELS
+from hippynn.custom_kernels import _RECOMMENDED_CUSTOM_KERNELS
+from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
+from hippynn.custom_kernels.registry import MessagePassingKernels
+from hippynn.custom_kernels.utils import clear_pair_cache, csr_pointers_cached, resort_pairs, resort_pairs_cached
 
 CUDA_STATUSES = [False]
 if torch.cuda.is_available():
     CUDA_STATUSES.append(True)
 
-TEST_KERNELS = list(set(list(CUSTOM_KERNELS_AVAILABLE) + list(_RECOMMENDED_CUSTOM_KERNELS)))
+ENV_KERNELS_AVAILABLE = MessagePassingKernels.get_available_implementations()
+TEST_KERNELS = sorted(set(ENV_KERNELS_AVAILABLE).union(_RECOMMENDED_CUSTOM_KERNELS))
 
 KERNEL_PARAMETRIZATION = []
 for kname in TEST_KERNELS:
-    skip = kname not in CUSTOM_KERNELS_AVAILABLE
+    skip = kname not in ENV_KERNELS_AVAILABLE
     marks = pytest.mark.skipif(skip, reason=f"envsum kernels implementation {kname!r} not available")
     KERNEL_PARAMETRIZATION.append(pytest.param(kname, marks=marks))
-
-
-from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
-from hippynn.custom_kernels.registry import MessagePassingKernels
-from hippynn.custom_kernels.utils import clear_pair_cache, csr_pointers_cached, resort_pairs, resort_pairs_cached
 
 
 def test_pair_sort_after_inference():

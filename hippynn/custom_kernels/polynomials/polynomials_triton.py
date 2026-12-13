@@ -27,7 +27,6 @@ except ImportError:
 
 if not hasattr(tl, "gather"):
     msg = f"`triton` version {triton.__version__} does not provide `tl.gather`, polynomial kernels require triton>=3.3"
-    warnings.warn(msg, stacklevel=2)
     raise ImportError(msg)
 
 PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
@@ -259,8 +258,8 @@ triton_parallel_polynomial_kernels = PolynomialKernels("triton_parallel", hop_in
 if torch.version.hip is None:
     try:
         from . import polynomials_codegen
-    except ImportError:
-        pass  # Gluon is optional.
+    except ImportError as error:
+        warnings.warn(f"Could not import triton_codegen polynomial kernels: {error}", stacklevel=2)
     else:
         _codegen = wrap_polynomials(polynomials_codegen.evaluate_polynomials)
 

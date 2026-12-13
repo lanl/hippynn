@@ -28,8 +28,9 @@ Depending on your available packages, you may have the following options:
 * "triton": triton-based custom kernels, uses auto-tuning and the triton compiler.
   This is usually the best option.
 
-The available items are stored in the variable :data:`hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE`.
-The active implementation is stored in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE`.
+The available packages are listed in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE`.
+For individual implementations, see e.g. :meth:`MessagePassingKernels.get_available_implementations`.
+The global selection is stored in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE`.
 
 For more information, see :doc:`/user_guide/ckernels`
 
@@ -39,13 +40,14 @@ For more information, see :doc:`/user_guide/ckernels`
 # make an instance of it in your implementation file. For example, for envsum,
 # sensesum and featsum, make a MessagePassingKernels object.
 # Add an import for your module in populate_custom_kernel_availability().
-# If the implementation requires particular hardware, raise ImportError on
-# unsupported systems. You may want to use warnings.warn to explain why.
+# If the implementation has additional requirements, raise ImportError with
+# an explanation. We warn the user and continue with the other implementations.
 #
 # Add names which can be passed to set_custom_kernels to _POSSIBLE_CUSTOM_KERNELS.
 # If you use the same name in another family, e.g. "triton" for PolynomialKernels,
 # set_custom_kernels will select it as well unless the user specifies otherwise.
 import warnings
+from contextlib import contextmanager
 from typing import Union
 import torch
 from .. import settings
@@ -62,52 +64,71 @@ class CustomKernelError(Exception):
     pass
 
 
+@contextmanager
+def _warn_on_import_error(implementation):
+    """Once the package is available, report failures to import individual implementations."""
+    try:
+        yield
+    except ImportError as error:
+        warnings.warn(f"Could not import {implementation} kernels: {error}", stacklevel=3)
+
+
 def populate_custom_kernel_availability():
     """
-    Check available imports and populate the list of available custom kernels.
+    Import the kernel implementations and update :data:`CUSTOM_KERNELS_AVAILABLE`.
 
-    This function changes the global variable custom_kernels.CUSTOM_KERNELS_AVAILABLE
-
-    :return:
+    :return: the available packages, not necessarily available for every family of kernels
     """
+    available = ["pytorch"]
+    with _warn_on_import_error("pytorch sparse environment"):
+        from .env import env_sparse
 
-    # check order for kernels is numba, cupy, triton.
-    global CUSTOM_KERNELS_AVAILABLE
-
-    # Look for CPU-capable kernels.
     try:
         import numba
-        from .indexed_bilinear import indexmul_numba
-        from .env import env_numba
-        from .env import env_atomic
-        from .polynomials import polynomials_numba
     except ImportError:
         pass
+    else:
+        available.append("numba")
+        with _warn_on_import_error("numba environment"):
+            from .env import env_numba
+        with _warn_on_import_error("numba atomic environment"):
+            from .env import env_atomic
+        with _warn_on_import_error("numba indexmul"):
+            from .indexed_bilinear import indexmul_numba
+        with _warn_on_import_error("numba polynomial"):
+            from .polynomials import polynomials_numba
 
-    try:
-        from .env import env_sparse
-    except ImportError:
-        pass
-
-    # these kernels only work if torch can get to the GPU.
+    # Neither cupy nor triton provides CPU kernels.
     if torch.cuda.is_available():
         try:
             import cupy
-            from .env import env_cupy
         except ImportError:
             pass
+        else:
+            available.append("cupy")
+            with _warn_on_import_error("cupy environment"):
+                from .env import env_cupy
 
         try:
             import triton
-            # Note: Device capability check is located in env_triton now.
-            from .env import env_triton
-            from .indexed_bilinear import indexmul_triton
-            from .tensor_env import tensor_env_triton
-            from .polynomials import polynomials_triton
         except ImportError:
             pass
+        else:
+            capability = torch.cuda.get_device_capability()
+            if capability[0] <= 6:
+                warnings.warn(f"Triton does not support GPU compute capability {capability}.", stacklevel=2)
+            else:
+                available.append("triton")
+                with _warn_on_import_error("triton environment"):
+                    from .env import env_triton
+                with _warn_on_import_error("triton indexmul"):
+                    from .indexed_bilinear import indexmul_triton
+                with _warn_on_import_error("triton tensor environment"):
+                    from .tensor_env import tensor_env_triton
+                with _warn_on_import_error("triton polynomial"):
+                    from .polynomials import polynomials_triton
 
-    CUSTOM_KERNELS_AVAILABLE = list(MessagePassingKernels.get_available_implementations())
+    CUSTOM_KERNELS_AVAILABLE[:] = available
     return CUSTOM_KERNELS_AVAILABLE
 
 
@@ -179,9 +200,9 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
                 f"Recommended custom kernels are not available, "
                 f"but they were required by library setting: {active}")
 
-    # Ok, finally set the implementation. Note that get_implementation
-    # will error with type CustomKernelError if not found.
-    MessagePassingKernels.get_implementation(active)  # Check the name even if USE_ENV_KERNELS is set separately.
+    # In addition to package names we accept individual environment implementations, e.g. sparse.
+    if active not in CUSTOM_KERNELS_AVAILABLE and active not in MessagePassingKernels.get_available_implementations(hidden=True):
+        raise CustomKernelError(f"Unavailable custom kernel implementation: {active}")
     env_kernels = MessagePassingKernels.select_implementation(active)
     envsum = env_kernels.envsum
     sensesum = env_kernels.sensesum
@@ -194,7 +215,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     return active
 
 
-CUSTOM_KERNELS_AVAILABLE = []  #: List of available kernel implementations based on currently installed packages..
+CUSTOM_KERNELS_AVAILABLE = []  #: Packages available for custom kernels on this system.
 
 _POSSIBLE_CUSTOM_KERNELS = (
     True,
