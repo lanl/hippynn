@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from hippynn import custom_kernels, settings
-from hippynn.custom_kernels import schedules, utils
+from hippynn.custom_kernels import interaction_sums, utils
 from hippynn.custom_kernels.env import env_pytorch
 from hippynn.custom_kernels.registry import IndexMulKernels, MessagePassingKernels
 from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
@@ -82,7 +82,7 @@ def test_schedule_gradients(kernel_settings, implementation, angular, empty):
         force_grads = torch.autograd.grad(gradients[0].square().sum(), inputs)
         return y, gradients, force_grads
 
-    torch.testing.assert_close(evaluate(schedules.premix), evaluate(schedules.postmix))
+    torch.testing.assert_close(evaluate(interaction_sums.premix), evaluate(interaction_sums.postmix))
 
 
 @pytest.mark.skipif("numba" not in IndexMulKernels.get_available_implementations(), reason="Requires CPU kernels with pair sorting")
@@ -112,32 +112,32 @@ def test_heuristic_schedule(kernel_settings):
     i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
     sense, features = torch.randn(3, 2), torch.randn(4, 3)
     # Scalar schedules have the same matrix product cost. The narrower side wins the pair sum.
-    for nf_out, expected in [(2, schedules.premix), (3, schedules.postmix), (5, schedules.postmix)]:
+    for nf_out, expected in [(2, interaction_sums.premix), (3, interaction_sums.postmix), (5, interaction_sums.postmix)]:
         weights = torch.randn(2, nf_out, 3)
-        assert schedules._select_schedule(sense, features, weights, i, j, None) is expected
+        assert interaction_sums._select_schedule(sense, features, weights, i, j, None) is expected
 
     # With five outputs, adding angular components reverses the scalar choice.
     weights, angular = torch.randn(2, 5, 3), torch.randn(3, 4)
     args = sense, features, weights, i, j, angular
-    assert schedules._select_schedule(*args) is schedules.premix
-    torch.testing.assert_close(custom_kernels.interaction_sum(*args), schedules.postmix(*args))
-    assert schedules._select_schedule(sense[:0], features, weights, i[:0], j[:0], angular[:0]) is schedules.postmix
+    assert interaction_sums._select_schedule(*args) is interaction_sums.premix
+    torch.testing.assert_close(custom_kernels.interaction_sum(*args), interaction_sums.postmix(*args))
+    assert interaction_sums._select_schedule(sense[:0], features, weights, i[:0], j[:0], angular[:0]) is interaction_sums.postmix
 
 
 def test_auto_schedule(kernel_settings, monkeypatch):
     kernel_settings.INTERACTION_SCHEDULE = "auto"
     custom_kernels.set_custom_kernels("pytorch")
-    monkeypatch.setattr(schedules, "_schedule_cache", {})
+    monkeypatch.setattr(interaction_sums, "_schedule_cache", {})
     i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
     args = torch.randn(3, 2), torch.randn(4, 5), torch.randn(2, 3, 5), i, j
-    expected = schedules.postmix(*args)
+    expected = interaction_sums.postmix(*args)
     for _ in range(2):
         torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
-        assert len(schedules._schedule_cache) == 1
+        assert len(interaction_sums._schedule_cache) == 1
     kernel_settings.USE_ENV_KERNELS = "indexmul"
     custom_kernels.set_custom_kernels("pytorch")
     torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
-    assert len(schedules._schedule_cache) == 2
+    assert len(interaction_sums._schedule_cache) == 2
 
 
 @pytest.mark.parametrize("hop", [False, True])
