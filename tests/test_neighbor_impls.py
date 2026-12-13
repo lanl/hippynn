@@ -25,7 +25,7 @@ def test_padded_neighlist():
     device = _torch_device()
     atoms = torch.empty(5, device=device)
     i, j = torch.tensor([[3, 1, 3], [4, 3, 0]], device=device)
-    coords = torch.arange(9, device=device, dtype=torch.float32).reshape(3, 3)
+    coords = torch.arange(9, device=device, dtype=torch.float32).reshape(3, 3).requires_grad_()
     neighbors, vectors = padded_neighlist(i, j, coords, atoms)
     assert neighbors.tolist() == [[-1, -1], [3, -1], [-1, -1], [0, 4], [-1, -1]]
     expected = coords.new_zeros((5, 2, 3))
@@ -33,6 +33,8 @@ def test_padded_neighlist():
     expected[3, 0] = coords[2]
     expected[3, 1] = coords[0]
     torch.testing.assert_close(vectors, expected)
+    vectors.square().sum().backward()
+    torch.testing.assert_close(coords.grad, 2 * coords)
 
     neighbors, vectors = padded_neighlist(i[:0], j[:0], coords[:0], atoms)
     assert neighbors.shape == (5, 0)
