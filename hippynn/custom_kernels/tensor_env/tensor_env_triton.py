@@ -25,7 +25,7 @@ from itertools import product
 import torch
 import triton
 import triton.language as tl
-from ..triton_autotune import autotuner
+from ..triton_autotune import autotuner, launch
 from ..utils import _lock_device, resort_pairs_cached
 from ..registry import TensorMessagePassingKernels
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
@@ -267,7 +267,9 @@ class TensorProducts(torch.autograd.Function):
                 owners=n_atom_with_pairs,
                 reset_to_zero=("out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"),
             )
-            kernel[grid](
+            launch(
+                kernel,
+                grid,
                 *outputs,
                 env,
                 tensors,

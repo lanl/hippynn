@@ -7,7 +7,7 @@ from itertools import product
 import torch
 import triton
 import triton.language as tl
-from ..triton_autotune import WIDE_TILES, autotuner
+from ..triton_autotune import WIDE_TILES, autotuner, launch
 from ..utils import resort_pairs_cached
 from ..registry import MessagePassingKernels
 
@@ -162,7 +162,9 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
 
     grid = lambda META: (n_atom_with_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]), triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    _env_autotuner(envsum_kernel, features.device, n_atom_with_pairs)[grid](
+    launch(
+        _env_autotuner(envsum_kernel, features.device, n_atom_with_pairs),
+        grid,
         out_env,
         sensitivities.contiguous(),
         features.contiguous(),
@@ -254,7 +256,9 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
         dtype = tl.float64
 
     grid = lambda META: (n_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]))
-    _env_autotuner(sensesum_kernel, env.device, n_pairs)[grid](
+    launch(
+        _env_autotuner(sensesum_kernel, env.device, n_pairs),
+        grid,
         out_sense,
         env.contiguous(),
         features.contiguous(),
@@ -333,7 +337,9 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
 
     grid = lambda META: (n_atoms_with_pairs, triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    _env_autotuner(featsum_kernel, env.device, n_atoms_with_pairs)[grid](
+    launch(
+        _env_autotuner(featsum_kernel, env.device, n_atoms_with_pairs),
+        grid,
         out_feat,
         env.contiguous(),
         sense.contiguous(),

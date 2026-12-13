@@ -16,6 +16,7 @@ import torch.nn.functional as F
 import triton
 import triton.language as tl
 from ..registry import PolynomialKernels
+from ..triton_autotune import launch
 from .autograd_wrapper import wrap_polynomials
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
@@ -198,7 +199,9 @@ def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
     point_bucket = 4 ** (n_points.bit_length() // 2)
     if parallel:
         grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]), n_polynomials)
-        evaluate_polynomials_parallel_kernel[grid](
+        launch(
+            evaluate_polynomials_parallel_kernel,
+            grid,
             x,
             coefs,
             terms,
@@ -215,7 +218,9 @@ def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
         )
     else:
         grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]),)
-        evaluate_polynomials_kernel[grid](
+        launch(
+            evaluate_polynomials_kernel,
+            grid,
             x,
             coefs,
             terms,

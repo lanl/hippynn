@@ -36,7 +36,7 @@ import triton
 import triton.language as tl
 
 from ..registry import IndexMulKernels
-from ..triton_autotune import WIDE_TILES, autotuner
+from ..triton_autotune import WIDE_TILES, autotuner, launch
 from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
 
@@ -459,12 +459,12 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     with _lock_device(x):
         if gamma is None:
             kernel = autotuner(indexmul_pair_owned, x.device, key, _indexmul_configs, owners=rows)
-            kernel[grid](x, z, alpha, beta, y, **sizes)
+            launch(kernel, grid, x, z, alpha, beta, y, **sizes)
         else:
             order, _, starts = csr_pointers_cached(gamma, rows)
             sizes["DEGREE_BITS"] = triton.cdiv(len(gamma), rows).bit_length()
             kernel = autotuner(indexmul_atom_owned, x.device, key + ("DEGREE_BITS",), _indexmul_configs, owners=rows)
-            kernel[grid](x, z, alpha, beta, y, starts, order, **sizes)
+            launch(kernel, grid, x, z, alpha, beta, y, starts, order, **sizes)
     return y
 
 

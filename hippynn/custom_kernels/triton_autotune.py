@@ -13,6 +13,16 @@ from .._settings_setup import autotune_handler, settings
 WIDE_TILES = ((32, 256), (64, 128), (128, 64), (256, 32))
 
 
+def launch(kernel, grid, *args, **kwargs):
+    try:
+        return kernel[grid](*args, **kwargs)
+    finally:
+        # As of Dec 2026, Triton 3.9 clears the arguments only on success.
+        # If a launch fails, don't keep its tensors alive in the cached
+        # autotuner while we try another sum.
+        kernel.nargs = None
+
+
 def autotuner(kernel, device, key, candidates, *, owners, reset_to_zero=()):
     """Build the candidate list only on a cache miss, using the actual kernel arguments.
 
