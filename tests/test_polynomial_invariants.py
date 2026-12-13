@@ -137,7 +137,7 @@ def evaluate_expressions(program, *inputs):
     return torch.stack([evaluate(p) for p in program.outputs], dim=1)
 
 
-@pytest.mark.parametrize("l_max,n_max,width,monomials", [(2, 3, 0, 24), (3, 4, 11, 280), (4, 4, 14, 994), (4, 7, 15, 1753)])
+@pytest.mark.parametrize("l_max,n_max,width,monomials", [(2, 3, 0, 24), (3, 4, 26, 263), (4, 4, 29, 864), (4, 7, 29, 1481)])
 def test_fused_polynomials(l_max, n_max, width, monomials):
     x = make_features(l_max, "pytorch") * 0.2
     C = [c.double() for c in cmaps.values()] + [cartesian_irreducible_mapping(4).double()]

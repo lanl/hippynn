@@ -6,10 +6,10 @@ from dataclasses import dataclass
 from .hop_polynomials import _invariant_basis, _pair_polynomials, _pair_size, _repeated_pairs, invariant_polynomial
 
 # A forward component can give rise to four local expressions by double
-# backward. At two 32-bit registers per double, 16 * 4 * 2 = 128 registers,
-# leaving room for inputs and partial sums. This is a heuristic: the compiler
-# decides which values are live together and may still spill registers.
-MAX_INTERMEDIATE_COMPONENTS = 16
+# backward, so 32 components can mean 128 local values per thread. This is
+# a compromise between saving arithmetic and limiting register pressure in
+# both precisions, not a guarantee that the compiler won't spill registers.
+MAX_INTERMEDIATE_COMPONENTS = 32
 
 # For example, {(0, 0, 3): 2.0} represents 2 * x[0] * x[0] * x[3].
 Polynomial = dict[tuple[int, ...], float]

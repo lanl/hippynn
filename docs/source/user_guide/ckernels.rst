@@ -331,13 +331,13 @@ With ``"triton_codegen"`` each thread computes the intermediate components it ne
 as local variables. Now even two uses can be worthwhile. We count how many monomials
 we save across the invariants, subtracting the number needed to compute the intermediate
 once. We choose the pair of tensors with the largest positive saving and repeat for the
-remaining invariants, allowing up to 16 intermediate components in total.
+remaining invariants, allowing up to 32 intermediate components in total.
 
 In the backwards pass we first collect all the contributions to :math:`\partial L/\partial U_{xyz}`
 and use this as another local variable wherever we need it. This way we still need only
 one polynomial kernel per pass. By the double-backwards pass there can be four local
-variables for each original intermediate component. The limit of 16 is a rule of thumb
-to leave registers for the inputs and partial sums, particularly in double precision.
+variables for each original intermediate component. We use the same limit in single
+and double precision to balance the arithmetic saved against the extra registers needed.
 
 The higher-order contractions are available to the polynomial kernels given the
 corresponding tensor features and Cartesian bases; this does not extend the orders
