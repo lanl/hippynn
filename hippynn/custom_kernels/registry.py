@@ -80,9 +80,6 @@ class KernelRegistry:
             active = "auto"  # Require an accelerated implementation, regardless of the global setting.
         elif choice != "auto":
             return cls.get_implementation(choice)
-        elif active != "auto" and active not in CUSTOM_KERNELS_AVAILABLE:
-            # A specific implementation such as "sparse" rather than a package name.
-            return cls.get_implementation(active if active in cls._registered_implementations else "pytorch")
 
         for name in cls.recommended:
             # For example, both triton_codegen and triton use the triton package.

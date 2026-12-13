@@ -15,22 +15,13 @@ user in hippynn.settings.
 
 See the :doc:`/user_guide/ckernels` section of the documentation for more information.
 
-Depending on your available packages, you may have the following options:
+The available backends are listed in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE`.
+With automatic selection, :data:`hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE` gives the
+preferred backend, but we may use other backends for individual families of kernels.
 
-* "pytorch": dense pytorch operations.
-* "sparse": sparse pytorch operations. Can be faster than pure pytorch for large
-  enough systems, and will not require as much memory.
-  May require latest pytorch version. Cannot cover all circumstances; should error
-  if encountering a result that this implementation cannot cover..
-* "numba": numba implementation of custom kernels, beats pytorch-based kernels.
-* "cupy": cupy implementation of custom kernels, better than numba
-* "indexmul": computes envsum, sensesum and featsum using the implementation of indexmul selected by USE_INDEXMUL_KERNELS.
-* "triton": triton-based custom kernels, uses auto-tuning and the triton compiler.
-  This is usually the best option.
-
-The available packages are listed in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE`.
 For individual implementations, see e.g. :meth:`MessagePassingKernels.get_available_implementations`.
-The global selection is stored in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE`.
+Use ``USE_ENV_KERNELS`` rather than ``USE_CUSTOM_KERNELS`` to select ``"sparse"`` or ``"indexmul"``
+for envsum, sensesum and featsum.
 
 For more information, see :doc:`/user_guide/ckernels`
 
@@ -159,7 +150,8 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
 
     :param active: package name or ``"auto"``. True requires an available accelerator;
         False is equivalent to ``"pytorch"``.
-    :return: the global selection, which can be ``"auto"`` when families choose independently
+    :return: the selected backend. With automatic selection we report the first backend
+        with a recommended implementation, in order of preference: triton, numba, cupy, pytorch.
     """
     populate_custom_kernel_availability()
 
@@ -171,13 +163,16 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     if isinstance(active, str):
         active = active.lower()
 
-    families = MessagePassingKernels, TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels
     if active is True or active == "auto":
-        # True requires at least one accelerated implementation, not one for every family.
-        accelerated = any(
-            name != "pytorch" and name in family.recommended for family in families for name in family.get_available_implementations()
-        )
-        if not accelerated:
+        # Report the preferred backend with at least one recommended implementation.
+        # Still pass "auto" to each family: if e.g. only the triton polynomials
+        # failed to import, we can use numba for those and triton for the rest.
+        families = MessagePassingKernels, TensorMessagePassingKernels, IndexMulKernels, PolynomialKernels
+        recommended = {
+            name.partition("_")[0] for family in families for name in family.get_available_implementations() if name in family.recommended
+        }
+        backend = next(pkg for pkg in ("triton", "numba", "cupy", "pytorch") if pkg in recommended and pkg in CUSTOM_KERNELS_AVAILABLE)
+        if backend == "pytorch":
             if active is True:
                 raise CustomKernelError("Custom kernels were required, but no recommended acceleration is available.")
             warnings.warn(
@@ -186,10 +181,10 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
                 stacklevel=2,
             )
         active = "auto"
-    elif active not in CUSTOM_KERNELS_AVAILABLE:
-        # We also accept individual implementation names such as "sparse".
-        if not any(active in family.get_available_implementations(hidden=True) for family in families):
-            raise CustomKernelError(f"Unavailable custom kernel package or implementation: {active}")
+    elif active in CUSTOM_KERNELS_AVAILABLE:
+        backend = active
+    else:
+        raise CustomKernelError(f"Unknown or unavailable custom kernel backend: {active}. Available backends: {CUSTOM_KERNELS_AVAILABLE}")
 
     # A bad setting in any family should leave all the previous selections in place.
     env_kernels = MessagePassingKernels.select_implementation(active)
@@ -203,9 +198,9 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     tensor_envsum = tensor_kernels.tensor_envsum
     indexmul = indexmul_kernels.indexmul
     hop_invariants = polynomial_kernels.hop_invariants
-    CUSTOM_KERNELS_ACTIVE = active
+    CUSTOM_KERNELS_ACTIVE = backend
 
-    return active
+    return backend
 
 
 CUSTOM_KERNELS_AVAILABLE = []  #: Packages available for custom kernels on this system.
@@ -233,4 +228,4 @@ except Exception as error:
     tensor_envsum = tensor_env_pytorch.tensor_envsum
     indexmul = indexmul_pytorch.indexmul
     hop_invariants = polynomials_pytorch.calc_invariants
-    CUSTOM_KERNELS_ACTIVE = False
+    CUSTOM_KERNELS_ACTIVE = "pytorch"

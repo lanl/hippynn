@@ -34,7 +34,6 @@ def test_indexmul(implementation, device, empty):
 
 @pytest.fixture
 def kernel_settings():
-    active = custom_kernels.CUSTOM_KERNELS_ACTIVE
     env, tensor_env = settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS
     indexmul, polynomial = settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS
     schedule = settings.INTERACTION_SCHEDULE
@@ -46,7 +45,8 @@ def kernel_settings():
     settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS = env, tensor_env
     settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS = indexmul, polynomial
     settings.INTERACTION_SCHEDULE = schedule
-    custom_kernels.set_custom_kernels(active)
+    # Restore automatic selection as well as any per-family overrides.
+    custom_kernels.set_custom_kernels(settings.USE_CUSTOM_KERNELS)
 
 
 @pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())

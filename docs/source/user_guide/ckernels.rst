@@ -376,10 +376,10 @@ recommendation for each family of kernels. For example, if we can use triton for
 not for the polynomials, we can still use numba for the polynomials. We don't need to time
 any calculations to make this choice.
 
-If you specify a package instead, we use the recommended implementations from that package
-only, reverting to pytorch for operations for which none are available. For example, with
-``USE_CUSTOM_KERNELS = "triton"`` we try ``"triton_codegen"`` for the polynomials, followed by
-``"triton"`` and then ``"pytorch"``.
+If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"`` or ``"pytorch"``), we use
+its recommended implementations, reverting to pytorch for operations for which none are available.
+For example, with ``USE_CUSTOM_KERNELS = "triton"`` we try ``"triton_codegen"`` for the
+polynomials, followed by ``"triton"`` and then ``"pytorch"``.
 
 You can also select particular implementations using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
 ``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. The default for each of these is

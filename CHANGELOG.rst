@@ -92,8 +92,19 @@ New Features:
   kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
   invariants (``custom_kernels.hop_invariants``), which also has a numba implementation for CPU.
   ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` evaluates each polynomial in a separate triton program.
-- Added the ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``
-  settings, which override ``USE_CUSTOM_KERNELS`` for each family of custom kernels.
+- Added ``custom_kernels.indexmul`` with pytorch, numba and triton implementations.
+  Set ``USE_ENV_KERNELS="indexmul"`` to use it for ``envsum``, ``sensesum`` and ``featsum``.
+- In scalar HIP-NN and HIP-HOP-NN we can now multiply the features by the interaction
+  weights before summing over neighbors (``INTERACTION_SCHEDULE="premix"``) or afterwards
+  (``"postmix"``, the default). Use ``"heuristic"`` or ``"auto"`` to choose the order for each layer.
+- Added ``TRITON_AUTOTUNE`` to control how many configurations to try for the triton
+  interaction kernels (``"off"``, ``"fast"``, ``"moderate"`` or ``"full"``). The default is ``"fast"``.
+- Added higher-order contractions to the HIP-HOP-NN polynomial kernels.
+  ``USE_POLYNOMIAL_KERNELS="triton_codegen"`` generates triton code for the invariants
+  and their derivatives using Gluon.
+- ``USE_CUSTOM_KERNELS="auto"`` now selects an implementation independently for each
+  family of kernels. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
+  and ``USE_POLYNOMIAL_KERNELS`` settings override this choice for the individual families.
 
 
 
