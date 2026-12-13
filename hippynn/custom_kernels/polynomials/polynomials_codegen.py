@@ -6,7 +6,8 @@ and then use these indices to look up the components of the tensor features.
 Since we know the polynomials ahead of time, we can instead write out the
 multiplications and additions explicitly, including the coefficients in the
 code. We do this once for the invariants and again for each backwards pass
-using the polynomials from :func:`~hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative`.
+using :mod:`~hippynn.custom_kernels.polynomials.fused_polynomials` to share
+intermediate expressions between the polynomials.
 
 Each thread evaluates all of the polynomials at one point, i.e. for one
 feature of one atom. We use Gluon to specify this layout explicitly, since
@@ -15,20 +16,22 @@ for the higher derivatives.
 
 For example, given the monomials ``x0*x1`` and ``x0*x2``, we generate code to load
 columns 0, 1 and 2, compute ``x0 * (x1 + x2)``, and store one column of the
-output. We repeat this for each polynomial in the table.
+output. For an intermediate we simply assign the result to another variable
+instead of storing it to memory.
 """
 
-from functools import cache
 import collections
 import hashlib
 import linecache
 
+import torch
 import triton
 from triton.experimental import gluon
 from triton.experimental.gluon import language as gl
 
 from ..registry import PolynomialKernels
-from .autograd_wrapper import wrap_polynomials
+from .autograd_wrapper import wrap_polynomial_evaluation
+from .fused_polynomials import fused_polynomials
 
 try:
     from .polynomials_numba import hop_invariants as hop_invariants_alternative
@@ -38,34 +41,7 @@ except ImportError:
 PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
 
 
-def table_to_polynomials(coefs, terms, polynomial_sizes):
-    """
-    Converts the coefficients and indices to a list of dictionaries, one for each
-    polynomial. For example, the key ``(0, 0, 3)`` gives the coefficient of
-    ``x[0] * x[0] * x[3]``. We have already combined like terms and dropped zero
-    coefficients when computing the invariants or their derivatives. Here we just
-    omit the padding (-1) and put the factors in the same order in both cases.
-
-    :param coefs: (n_monomials,) floating point tensor of coefficients
-    :param terms: (n_monomials, degree) index tensor indicating the factors in each monomial
-    :param polynomial_sizes: (n_polynomials,) number of monomials in each polynomial
-    :return: list of dictionaries mapping monomials to coefficients
-    """
-    coefs = coefs.tolist()
-    terms = terms.tolist()
-    polynomial_sizes = polynomial_sizes.tolist()
-
-    polynomials = []
-    start = 0
-    for size in polynomial_sizes:
-        polynomial = {}
-        for row in range(start, start + size):
-            monomial = tuple(sorted(index for index in terms[row] if index >= 0))
-            polynomial[monomial] = coefs[row]
-        polynomials.append(polynomial)
-        start += size
-
-    return polynomials
+_GENERATED_LEVELS = {}
 
 
 def horner_expression(polynomial):
@@ -75,7 +51,7 @@ def horner_expression(polynomial):
     We factor out the variable common to the most monomials, then repeat this
     procedure for the polynomial in parentheses and for the remaining terms.
 
-    :param polynomial: dictionary of coefficients as returned by :func:`table_to_polynomials`
+    :param polynomial: dictionary mapping tuples of variable indices to coefficients
     :return: python expression for the polynomial as a string
     """
     # The empty tuple denotes the constant term. There is nothing to factor out of it.
@@ -113,36 +89,43 @@ def horner_expression(polynomial):
 UNSPECIALIZED_ARGUMENTS = ("x_row_stride", "x_col_stride", "output_row_stride", "output_col_stride", "num_points")
 
 
-def kernel_source(name, polynomials):
-    """Returns the source for a Gluon kernel evaluating all of the polynomials."""
+def kernel_source(name, program):
+    """Return the Gluon source for one forward or derivative calculation."""
     # Triton 3.9 renamed thread_barrier to barrier.
     barrier = "gl.barrier()" if hasattr(gl, "barrier") else "gl.thread_barrier()"
+    lines = []
 
-    sections = []
-    for output_column, polynomial in enumerate(polynomials):
-        lines = [f"# polynomial {output_column}"]
+    def expression(polynomial, loaded):
+        variables = {i for term in polynomial for i in term}
+        for column in sorted(variables - loaded):
+            if column < program.n_input:  # Higher indices are already defined by local assignments.
+                lines.append(f"x{column} = gl.load(x_row_ptr + {column} * x_col_stride, mask=mask, other=0.0)")
+                loaded.add(column)
 
-        # We don't need to synchronize the threads. Without this barrier we found
-        # that triton hoisted loads for many polynomials to the start of the kernel.
-        # Keeping all those inputs in registers at once led to spills to local memory,
-        # particularly in the backwards passes. Put the barrier before the loads for
-        # each polynomial to reduce register pressure. With one warp per block there
-        # are no other warps to wait for.
-        lines.append(barrier)
+        result = horner_expression(polynomial)
+        if not variables:
+            # Even a constant (e.g. a zero derivative) needs one value per point.
+            result = f"gl.full([BLOCK], {result}, output_ptr.dtype.element_ty, layout)"
+        return result
 
-        input_columns = sorted({index for monomial in polynomial for index in monomial})
-        for column in input_columns:
-            lines.append(f"x{column} = gl.load(x_row_ptr + {column} * x_col_stride, mask=mask, other=0.0)")
+    # Many components of a tensor contraction use the same inputs. Load each
+    # column at first use and share it across the whole group. Repeating these
+    # loads with barriers between them can prevent triton from combining them.
+    loaded = set()
+    for i, polynomial in enumerate(program.intermediates):
+        value = expression(polynomial, loaded)
+        lines.append(f"x{program.n_input + i} = {value}")
 
-        expression = horner_expression(polynomial)
-        if not input_columns:
-            # For a constant polynomial (including a zero derivative) we still
-            # need one value per point, with the same layout as the other results.
-            expression = f"gl.full([BLOCK], {expression}, output_ptr.dtype.element_ty, layout)"
-        lines.append(f"gl.store(output_row_ptr + {output_column} * output_col_stride, {expression}, mask=mask)")
-        sections.append("\n    ".join(lines))
+    for i, polynomial in enumerate(program.outputs):
+        # Give each output its own loads. In some compiler versions triton
+        # hoisted loads for many outputs to the start of the kernel, keeping
+        # enough inputs live to cause register spills in the backwards passes.
+        # The barrier discourages this; we don't need it for synchronization.
+        lines.extend(["", f"# polynomial {i}", barrier])
+        value = expression(polynomial, set())
+        lines.append(f"gl.store(output_row_ptr + {i} * output_col_stride, {value}, mask=mask)")
 
-    body = "\n\n    ".join(sections)
+    body = "\n    ".join(lines)
 
     # Otherwise triton distinguishes sizes and strides equal to 1 or divisible
     # by 16. We don't gain anything by recompiling for these cases since each
@@ -150,7 +133,7 @@ def kernel_source(name, polynomials):
     return f'''@gluon.jit(do_not_specialize={list(UNSPECIALIZED_ARGUMENTS)!r})
 def {name}(x_ptr, output_ptr, x_row_stride, x_col_stride, output_row_stride, output_col_stride, num_points,
         BLOCK: gl.constexpr):
-    """Evaluates {len(polynomials)} polynomials, one point per thread."""
+    """Evaluates {len(program.outputs)} polynomials, one point per thread."""
     layout: gl.constexpr = gl.BlockedLayout([1], [32], [gl.num_warps()], [0])
     rows = gl.program_id(0) * BLOCK + gl.arange(0, BLOCK, layout=layout)
     mask = rows < num_points
@@ -181,22 +164,19 @@ def compile_kernel(name, source):
     return namespace[name]
 
 
-@cache
-def generated_kernel(coefs, terms, sizes):
-    """Generates the Gluon function once per set of polynomials, regardless of batch size."""
+def generate_level(program):
+    """Keep the expressions for differentiation alongside the generated Gluon function."""
     name = "evaluate_hop_polynomials"
-    polynomials = table_to_polynomials(coefs, terms, sizes)
-    source = kernel_source(name, polynomials)
-    return compile_kernel(name, source)
+    return program, compile_kernel(name, kernel_source(name, program))
 
 
-def evaluate_polynomials(x, coefs, terms, sizes):
-    """Evaluates the polynomials at each point using the generated kernel."""
+def evaluate_polynomials(x, level):
+    """Evaluate the polynomials at each point using the generated kernel."""
+    program, kernel = level
     # Consecutive threads work on consecutive points, so we want the points
     # rather than the polynomials to be contiguous in the output.
     n_points = x.shape[0]
-    output = x.new_empty((len(sizes), n_points)).t()
-    kernel = generated_kernel(coefs, terms, sizes)
+    output = x.new_empty((len(program.outputs), n_points)).t()
     kernel[(triton.cdiv(n_points, 32),)](
         x,
         output,
@@ -210,13 +190,25 @@ def evaluate_polynomials(x, coefs, terms, sizes):
     return output
 
 
-_codegen = wrap_polynomials(evaluate_polynomials)
+_codegen = wrap_polynomial_evaluation(evaluate_polynomials, lambda level: generate_level(level[0].derivative()))
 
 
 def hop_invariants(l_max, n_max, tensor_features, C):
     if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
-    return _codegen(l_max, n_max, tensor_features, C)
+
+    # These levels contain only Python expressions and JIT functions, not
+    # device tensors. Gluon specializes the same function for each dtype.
+    key = l_max, n_max
+    if key not in _GENERATED_LEVELS:
+        program = fused_polynomials(l_max, n_max, dict(enumerate(C)))
+        _GENERATED_LEVELS[key] = [generate_level(program)]
+
+    # Save point-contiguous inputs for the backwards passes. The extra copy
+    # need not pay for itself if we only evaluate the invariants once.
+    if torch.is_grad_enabled() and tensor_features.requires_grad:
+        tensor_features = tensor_features.t().contiguous().t()
+    return _codegen(tensor_features, _GENERATED_LEVELS[key], 0)
 
 
 triton_codegen_polynomial_kernels = PolynomialKernels("triton_codegen", hop_invariants)

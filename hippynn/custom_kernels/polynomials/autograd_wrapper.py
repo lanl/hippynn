@@ -20,12 +20,12 @@ def clear_polynomial_cache():
     from .. import polynomials
 
     _POLYNOMIAL_CACHE.clear()
-    # Both triton implementations use the tables as cache keys. Clear those references
-    # too, without importing either optional implementation if it isn't available.
+    # Clear the padded lookup tables and the generated kernels without
+    # importing either optional implementation if it isn't available.
     if hasattr(polynomials, "polynomials_triton"):
         polynomials.polynomials_triton._gather_table.cache_clear()
     if hasattr(polynomials, "polynomials_codegen"):
-        polynomials.polynomials_codegen.generated_kernel.cache_clear()
+        polynomials.polynomials_codegen._GENERATED_LEVELS.clear()
 
 
 def get_polynomial_levels(l_max, n_max, tensor_features, C):
@@ -46,10 +46,10 @@ def get_polynomial_levels(l_max, n_max, tensor_features, C):
     return _POLYNOMIAL_CACHE[key]
 
 
-def wrap_polynomials(evaluate):
-    """
-    :param evaluate: non-autograd implementation of evaluate_polynomials(x, coefs, terms, sizes)
-    :return: hop_invariants(l_max, n_max, tensor_features, C) wrapped for use with pytorch autograd
+def wrap_polynomial_evaluation(evaluate, derivative):
+    """Wrap evaluate(x, level), building the next derivative level only on first use.
+
+    A level is either a polynomial table or a set of expressions and its generated kernel.
     """
 
     class EvaluatePolynomials(torch.autograd.Function):
@@ -63,9 +63,8 @@ def wrap_polynomials(evaluate):
             # polynomials for a backwards pass for the first time.
             with _lock_device(x):
                 if len(levels) == level:
-                    levels.append(polynomial_derivative(*levels[-1]))
-                coefs, terms, sizes, _ = levels[level]
-                return evaluate(x, coefs, terms, sizes)
+                    levels.append(derivative(levels[-1]))
+                return evaluate(x, levels[level])
 
         @staticmethod
         def backward(ctx, grad_output):
@@ -74,10 +73,20 @@ def wrap_polynomials(evaluate):
             # Concatenating the transposes lets us do this in one copy with
             # consecutive points contiguous in memory.
             inputs = torch.cat([x.t(), grad_output.t()]).t()
-            grad_x = evaluate_polynomials(inputs, ctx.levels, ctx.level + 1)
+            grad_x = EvaluatePolynomials.apply(inputs, ctx.levels, ctx.level + 1)
             return grad_x, None, None
 
-    evaluate_polynomials = EvaluatePolynomials.apply
+    return EvaluatePolynomials.apply
+
+
+def wrap_polynomials(evaluate):
+    """Wrap a table evaluator evaluate(x, coefs, terms, sizes) as a HIP-HOP invariant calculation."""
+
+    def evaluate_table(x, table):
+        coefs, terms, sizes, _ = table
+        return evaluate(x, coefs, terms, sizes)
+
+    evaluate_polynomials = wrap_polynomial_evaluation(evaluate_table, lambda table: polynomial_derivative(*table))
 
     def hop_invariants(l_max, n_max, tensor_features, C):
         stages = get_polynomial_levels(l_max, n_max, tensor_features, C)

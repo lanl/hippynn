@@ -322,11 +322,26 @@ before expanding the polynomials. For example, in Eq. (9) of
 
 We can evaluate the 15 independent components of :math:`U` with one set of polynomials,
 then use those components along with the original features in a second set. We can also
-reuse :math:`U` in a fourth-degree invariant, :math:`\sum_{xyz} U_{xyz}^2`. We look for
-at least three non-overlapping uses in a single invariant before adding this extra step.
-The usual ``l_max=3, n_max=4`` calculation still takes just one kernel. The higher-order
-contractions are available to the polynomial kernels given the corresponding tensor
-features and Cartesian bases; this does not extend the orders accepted by the network layers.
+reuse :math:`U` in a fourth-degree invariant, :math:`\sum_{xyz} U_{xyz}^2`. In the numba
+and table-based triton implementations this costs an extra kernel and we have to store
+:math:`U` for every feature of every atom. We therefore look for at least three
+non-overlapping uses in a single invariant before adding this step.
+
+With ``"triton_codegen"`` each thread computes the intermediate components it needs
+as local variables. Now even two uses can be worthwhile. We count how many monomials
+we save across the invariants, subtracting the number needed to compute the intermediate
+once. We choose the pair of tensors with the largest positive saving and repeat for the
+remaining invariants, allowing up to 16 intermediate components in total.
+
+In the backwards pass we first collect all the contributions to :math:`\partial L/\partial U_{xyz}`
+and use this as another local variable wherever we need it. This way we still need only
+one polynomial kernel per pass. By the double-backwards pass there can be four local
+variables for each original intermediate component. The limit of 16 is a rule of thumb
+to leave registers for the inputs and partial sums, particularly in double precision.
+
+The higher-order contractions are available to the polynomial kernels given the
+corresponding tensor features and Cartesian bases; this does not extend the orders
+accepted by the network layers.
 
 Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same ``l_max``
 and ``n_max`` on the same device and with the same floating point type share the polynomials
