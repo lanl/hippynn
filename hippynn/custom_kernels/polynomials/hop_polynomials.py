@@ -17,6 +17,7 @@ We use the following notation for a set of polynomials:
 The polynomials needed for the backwards pass have the same form. See
 :func:`polynomial_derivative` and :doc:`/user_guide/ckernels`.
 """
+
 import string
 import torch
 import torch.nn.functional as F
@@ -38,6 +39,18 @@ HOP_INVARIANTS = (
     "ij,jkl,ikl",
     "ij,jk,ilm,klm",
     "ij,ijk,kab,ab",
+    # Additional contractions from Fig. 5 of arXiv:2611.21308v1. Keep the
+    # original columns above in place, then add the rank-four contractions
+    # and the two higher-degree corrections for planar rings (Appendix F).
+    "ijkl,ijkl",
+    "imjp,iklm,kljp",
+    "ik,ikjl,jl",
+    "ij,iklm,kljm",
+    "ijo,iko,kmlp,lmjp",
+    "ijp,iko,kmlo,lmjp",
+    "ljp,iko,kmio,lmjp",
+    "ijk,lmn,il,jm,kn",
+    "abc,def,ghi,jkl,ihck,gfda,lebj",
 )
 
 

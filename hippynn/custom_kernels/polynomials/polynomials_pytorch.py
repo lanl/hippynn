@@ -3,6 +3,7 @@ Pure pytorch implementation of hop_invariants.
 
 See the :doc:`/user_guide/ckernels` section of the documentation for more information.
 """
+
 import torch
 from typing import Dict, List
 from torch import Tensor
@@ -40,6 +41,8 @@ def calc_invariants(l_max: int, n_max: int, tensor_features, C: List[Tensor]):
         s, v, q = tensor_features.split([1, 3, 5], dim=-1)
     elif l_max == 3:
         s, v, q, t = tensor_features.split([1, 3, 5, 7], dim=-1)
+    elif l_max == 4:
+        s, v, q, t, h = tensor_features.split([1, 3, 5, 7, 9], dim=-1)
     else:
         raise ValueError(f"Invalid l_max:{l_max}")
 
@@ -131,6 +134,28 @@ def calc_invariants(l_max: int, n_max: int, tensor_features, C: List[Tensor]):
             # I[12] = torch.einsum('bi,bi->b',e,e)
             # I[12] = torch.einsum('bi,bi->b',e,e) # no change
             I[12] = (e * e).sum(dim=-1)
+
+    # Figure 5 of arXiv:2611.21308v1. Use the Cartesian tensors directly here
+    # so we can check the polynomial factorization against the original sums.
+    # z is the point index. a_half and b_half above have ranks two and three.
+    if l_max >= 4 and n_max >= 2:
+        h_cart = (h @ C[4].reshape(81, 9).T).reshape(-1, 3, 3, 3, 3)
+        I[13] = h_cart.square().flatten(1).sum(1)
+        if n_max >= 3:
+            I[14] = torch.einsum("zimjp,ziklm,zkljp->z", h_cart, h_cart, h_cart)
+            I[15] = torch.einsum("zik,zikjl,zjl->z", a_half, h_cart, a_half)
+            I[16] = torch.einsum("zij,ziklm,zkljm->z", a_half, h_cart, h_cart)
+        if n_max >= 4:
+            I[17] = torch.einsum("zijo,ziko,zkmlp,zlmjp->z", b_half, b_half, h_cart, h_cart)
+            I[18] = torch.einsum("zijp,ziko,zkmlo,zlmjp->z", b_half, b_half, h_cart, h_cart)
+            I[19] = torch.einsum("zljp,ziko,zkmio,zlmjp->z", b_half, b_half, h_cart, h_cart)
+
+    if l_max >= 3 and n_max >= 5:
+        I[20] = torch.einsum("zijk,zlmn,zil,zjm,zkn->z", b_half, b_half, a_half, a_half, a_half)
+    if l_max >= 4 and n_max >= 7:
+        # Interleave ranks three and four to avoid a large outer product if
+        # opt_einsum is not installed and torch contracts from left to right.
+        I[21] = torch.einsum("zdef,zgfda,zabc,zghi,zihck,zjkl,zlebj->z", b_half, h_cart, b_half, b_half, h_cart, b_half, h_cart)
 
     invariants = [invariants[i] for i in sorted(invariants.keys())]
 

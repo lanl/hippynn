@@ -9,7 +9,7 @@ from hippynn.custom_kernels.polynomials.hop_polynomials import hop_polynomials
 from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invariants
 from hippynn.custom_kernels.registry import PolynomialKernels
 from hippynn.layers.hiplayers.interactions import _invariant_counts
-from hippynn.layers.hiplayers.tensors import TensorExtractor, cmaps
+from hippynn.layers.hiplayers.tensors import TensorExtractor, cartesian_irreducible_mapping, cmaps
 
 POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
@@ -76,6 +76,20 @@ def test_invariant_counts(l_max, n_max):
     C = list(cmaps.values())
     _, _, sizes, _ = hop_polynomials(l_max, n_max, dict(enumerate(C)))
     assert len(sizes) == calc_invariants(l_max, n_max, x, C).shape[1] == _invariant_counts[n_max, l_max]
+
+
+@pytest.mark.parametrize("l_max,n_max,count", [(3, 5, 14), (4, 3, 11), (4, 4, 20), (4, 5, 21), (4, 7, 22)])
+def test_extended_polynomials(l_max, n_max, count):
+    """Check the Figure 5 contractions independently of the network's supported orders."""
+    x = make_features(l_max, "pytorch") * 0.2
+    C = [c.double() for c in cmaps.values()] + [cartesian_irreducible_mapping(4).double()]
+    coefs, terms, sizes, _ = hop_polynomials(l_max, n_max, dict(enumerate(C)))
+    assert len(sizes) == count
+    # The padding index -1 now points to a column of ones.
+    padded = torch.cat([x, x.new_ones((len(x), 1))], dim=1)
+    monomials = padded[:, terms].prod(-1) * coefs
+    result = torch.stack([p.sum(1) for p in monomials.split(sizes.tolist(), dim=1)], dim=1)
+    torch.testing.assert_close(result, calc_invariants(l_max, n_max, x, C))
 
 
 @pytest.mark.parametrize("implementation", [pytest.param("pytorch"), *KERNEL_PARAMETRIZATION])
