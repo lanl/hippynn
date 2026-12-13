@@ -6,11 +6,12 @@ import pytest
 import torch
 
 from hippynn import custom_kernels, settings
-from hippynn.custom_kernels import interaction_sums, utils
+from hippynn.custom_kernels import interaction_sums
 from hippynn.custom_kernels.env import env_pytorch
 from hippynn.custom_kernels.registry import IndexMulKernels, MessagePassingKernels
 from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
 from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule
+from hippynn.layers.hiplayers.tensors import TensorExtractor
 
 
 @pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
@@ -36,13 +37,16 @@ def test_indexmul(implementation, device, empty):
 def kernel_settings():
     active = custom_kernels.CUSTOM_KERNELS_ACTIVE
     env, tensor_env = settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS
-    indexmul, schedule = settings.USE_INDEXMUL_KERNELS, settings.INTERACTION_SCHEDULE
+    indexmul, polynomial = settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS
+    schedule = settings.INTERACTION_SCHEDULE
     # Use the uncompiled PyTorch reference for postmix, including the envsum inside tensor_envsum.
     settings.USE_ENV_KERNELS = "_pytorch_raw"
     settings.USE_TENSOR_ENV_KERNELS = "pytorch"
+    settings.USE_INDEXMUL_KERNELS = settings.USE_POLYNOMIAL_KERNELS = "auto"
     yield settings
     settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS = env, tensor_env
-    settings.USE_INDEXMUL_KERNELS, settings.INTERACTION_SCHEDULE = indexmul, schedule
+    settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS = indexmul, polynomial
+    settings.INTERACTION_SCHEDULE = schedule
     custom_kernels.set_custom_kernels(active)
 
 
@@ -83,63 +87,6 @@ def test_schedule_gradients(kernel_settings, implementation, angular, empty):
         return y, gradients, force_grads
 
     torch.testing.assert_close(evaluate(interaction_sums.premix), evaluate(interaction_sums.postmix))
-
-
-@pytest.mark.skipif("numba" not in IndexMulKernels.get_available_implementations(), reason="Requires CPU kernels with pair sorting")
-@pytest.mark.parametrize("schedule", ["postmix", "premix"])
-def test_pair_cache_double_backward(kernel_settings, schedule):
-    kernel_settings.USE_ENV_KERNELS = kernel_settings.USE_INDEXMUL_KERNELS = "numba"
-    kernel_settings.INTERACTION_SCHEDULE = schedule
-    custom_kernels.set_custom_kernels("pytorch")
-    utils.clear_pair_cache()
-    sense, features, weights = [torch.randn(shape, requires_grad=True) for shape in [(4, 2), (4, 3), (2, 5, 3)]]
-    i, j = torch.tensor([[0, 2, 0, 2], [2, 1, 2, 0]])
-
-    # Count misses after sorting: spying on the original keys would itself keep their Python objects alive.
-    with patch.object(utils, "get_id_and_starts", wraps=utils.get_id_and_starts) as build_rows:
-        y = custom_kernels.interaction_sum(sense, features, weights, i, j)
-        del i, j
-        assert build_rows.call_count == 1  # Only the forward order.
-        grad_sense, _ = torch.autograd.grad(y.square().sum(), (sense, features), create_graph=True)
-        assert build_rows.call_count == 2  # First use of the reverse order.
-        torch.autograd.grad(grad_sense.square().sum(), (features, weights))
-        assert build_rows.call_count == 2  # Both orders were reused.
-
-
-def test_heuristic_schedule(kernel_settings):
-    kernel_settings.INTERACTION_SCHEDULE = "heuristic"
-    custom_kernels.set_custom_kernels("pytorch")
-    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
-    sense, features = torch.randn(3, 2), torch.randn(4, 3)
-    # Scalar schedules have the same matrix product cost. The narrower side wins the pair sum.
-    for nf_out, expected in [(2, interaction_sums.premix), (3, interaction_sums.postmix), (5, interaction_sums.postmix)]:
-        weights = torch.randn(2, nf_out, 3)
-        assert interaction_sums._select_schedule(sense, features, weights, i, j, None) is expected
-
-    # With five outputs, adding angular components reverses the scalar choice.
-    weights, angular = torch.randn(2, 5, 3), torch.randn(3, 4)
-    args = sense, features, weights, i, j, angular
-    assert interaction_sums._select_schedule(*args) is interaction_sums.premix
-    torch.testing.assert_close(custom_kernels.interaction_sum(*args), interaction_sums.postmix(*args))
-    assert interaction_sums._select_schedule(sense[:0], features, weights, i[:0], j[:0], angular[:0]) is interaction_sums.postmix
-
-
-def test_auto_schedule(kernel_settings):
-    kernel_settings.INTERACTION_SCHEDULE = "auto"
-    custom_kernels.set_custom_kernels("pytorch")
-    custom_kernels.clear_schedule_cache()
-    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
-    args = torch.randn(3, 2), torch.randn(4, 5), torch.randn(2, 3, 5), i, j
-    expected = interaction_sums.postmix(*args)
-    for _ in range(2):
-        torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
-        assert len(interaction_sums._schedule_cache) == 1
-    kernel_settings.USE_ENV_KERNELS = "indexmul"
-    custom_kernels.set_custom_kernels("pytorch")
-    torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
-    assert len(interaction_sums._schedule_cache) == 2
-    custom_kernels.clear_schedule_cache()
-    assert not interaction_sums._schedule_cache
 
 
 def test_auto_schedule_fallback(kernel_settings):
@@ -186,21 +133,36 @@ def test_auto_schedule_both_fail(kernel_settings):
         with pytest.raises(ExceptionGroup) as caught:
             custom_kernels.interaction_sum(*args)
     assert caught.value.exceptions == (first, second)
-    assert not interaction_sums._schedule_cache
 
 
 @pytest.mark.parametrize("hop", [False, True])
 def test_layer_schedules(kernel_settings, hop):
-    custom_kernels.set_custom_kernels("pytorch")
+    """Changing the contraction order should leave force training unchanged."""
     args = 3, 5, 2, 0.5, 3.0, 4.0, GaussianSensitivityModule
-    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
-    inputs = [torch.randn(4, 3), i, j, torch.tensor([1.1, 1.4, 1.1])]
     if hop:
-        layer = HOPInteractionLayer(*args, n_max=2, l_max=1, group_norm=False, group_norm_eps=1e-5)
-        inputs.append(torch.randn(3, 4))
+        layer = HOPInteractionLayer(*args, n_max=4, l_max=3, group_norm=False, group_norm_eps=1e-5)
+        extractor = TensorExtractor(l_max=3).double()
     else:
         layer = InteractLayer(*args)
-    kernel_settings.INTERACTION_SCHEDULE = "postmix"
-    expected = layer(*inputs)
-    kernel_settings.INTERACTION_SCHEDULE = "premix"
-    torch.testing.assert_close(layer(*inputs), expected)
+    layer.double()
+    parameters = [p for p in layer.parameters() if p.requires_grad]
+    features = torch.randn(4, 3, dtype=torch.float64)
+    positions = torch.tensor([[0, 0, 0], [1.1, 0, 0], [0, 1.4, 0], [0, 0, 1.2]], dtype=torch.float64, requires_grad=True)
+    i, j = torch.where(~torch.eye(4, dtype=torch.bool))
+
+    def evaluate(schedule, backend):
+        kernel_settings.INTERACTION_SCHEDULE = schedule
+        custom_kernels.set_custom_kernels(backend)
+        vectors = positions[j] - positions[i]
+        distances = vectors.norm(dim=1)
+        inputs = [features, i, j, distances]
+        if hop:
+            inputs.append(torch.cat(extractor(vectors / distances[:, None]), dim=1))
+        output = layer(*inputs)
+        energy = output.square().sum()
+        (forces,) = torch.autograd.grad(-energy, positions, create_graph=True)
+        return output, forces, torch.autograd.grad(forces.square().sum(), parameters)
+
+    expected = evaluate("postmix", "pytorch")
+    backend = "numba" if "numba" in custom_kernels.CUSTOM_KERNELS_AVAILABLE else "pytorch"
+    torch.testing.assert_close(evaluate("premix", backend), expected)

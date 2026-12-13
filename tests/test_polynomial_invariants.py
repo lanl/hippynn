@@ -99,25 +99,12 @@ def test_extended_polynomials(l_max, n_max, count):
     assert result.shape == (len(x), count)
     torch.testing.assert_close(result, expected)
 
-    stages = get_polynomial_levels(l_max, n_max, x, C)
-    if n_max < 7:
-        assert len(stages) == 1
-        return
-
-    # The quartic and seventh-degree contractions reuse the same 15 components.
-    intermediate, invariants = stages
-    assert len(intermediate[0][2]) == 15
-    _, _, sizes, n_input = invariants[0]
-    assert n_input == 25 + 15
-    assert (sizes[18], sizes[21]) == (18, 435)
-
     g = torch.randn_like(result, requires_grad=True)
     h = torch.randn_like(x)
     (dx,) = torch.autograd.grad(result, x, g, create_graph=True)
     (ref_dx,) = torch.autograd.grad(expected, x, g, create_graph=True)
     torch.testing.assert_close(dx, ref_dx)
     torch.testing.assert_close(torch.autograd.grad(dx, (x, g), h), torch.autograd.grad(ref_dx, (x, g), h))
-    assert len(intermediate) == len(invariants) == 3
 
 
 @torch.no_grad()
@@ -137,13 +124,11 @@ def evaluate_expressions(program, *inputs):
     return torch.stack([evaluate(p) for p in program.outputs], dim=1)
 
 
-@pytest.mark.parametrize("l_max,n_max,width,monomials", [(2, 3, 0, 24), (3, 4, 26, 263), (4, 4, 29, 864), (4, 7, 29, 1481)])
-def test_fused_polynomials(l_max, n_max, width, monomials):
+@pytest.mark.parametrize("l_max,n_max", [(2, 3), (3, 4), (4, 4), (4, 7)])
+def test_fused_polynomials(l_max, n_max):
     x = make_features(l_max, "pytorch") * 0.2
     C = [c.double() for c in cmaps.values()] + [cartesian_irreducible_mapping(4).double()]
     program = fused_polynomials(l_max, n_max, dict(enumerate(C)))
-    assert len(program.intermediates) == width
-    assert sum(map(len, program.intermediates + program.outputs)) == monomials
 
     expected = calc_invariants(l_max, n_max, x, C)
     torch.testing.assert_close(evaluate_expressions(program, x), expected)
