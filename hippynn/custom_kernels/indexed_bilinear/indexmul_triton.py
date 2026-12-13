@@ -286,10 +286,10 @@ def _generate_autotune_candidates(configs, nargs, **kwargs):
     axes = [i for i, size in enumerate(y.shape[1:]) if size > 1]
     outer = len(axes) >= 2
     dot = len(axes) == 1 and k > 1
-    # For fewer than eight atoms (or pairs) per multiprocessor, also try smaller
-    # blocks. We may load the same data more often, but have more work to do in parallel.
-    device = torch.cuda.get_device_properties(y.device)
-    small = len(y) < 8 * device.multi_processor_count
+    # For fewer than 2048 atoms (or pairs), also try smaller blocks so we have
+    # more work to do in parallel. Use OWNER_BITS rather than the exact number
+    # of rows so every batch with the same autotuning key gets the same choices.
+    small = args["OWNER_BITS"] < 3
     if outer:
         # Increasing BU lets us reuse more of Z, and increasing BV lets us reuse more of X.
         shapes = [(32, 64), (64, 32), (32, 128), (128, 32), (64, 64)]
@@ -313,6 +313,7 @@ def _generate_autotune_candidates(configs, nargs, **kwargs):
     # numbers per thread. Allow half as many for double precision. The number of
     # threads per warp can be 32 or 64. Use the same limit for two warps so that
     # we can compare one and two warps for the same block sizes.
+    device = torch.cuda.get_device_properties(y.device)
     elements_per_thread = 64 if y.dtype == torch.float64 else 128
     budget = elements_per_thread * device.warp_size
     full_k = triton.next_power_of_2(k)
