@@ -75,6 +75,12 @@ def _repeated_pairs(indices):
     return {pair: uses for pair, uses in groups.items() if len(uses) >= 2}
 
 
+def _pair_size(pair):
+    """Number of independent components in the two groups of free indices."""
+    p, q, k = pair
+    return (2 * (p - k) + 1) * (2 * (q - k) + 1)
+
+
 def _pair_polynomials(pair, bases):
     """Compute the independent components of a pair contraction and their Cartesian basis."""
     p, q, k = pair
@@ -150,16 +156,21 @@ def _polynomial_table(polynomials, n_input):
     return coefs, terms, sizes, n_input
 
 
-def hop_polynomial_stages(l_max, n_max, bases, *, factor=True):
-    """Build the invariant table, optionally preceded by one table of shared intermediate components."""
+def _invariant_basis(l_max, n_max, bases):
     bases = {l: b.detach().to("cpu", torch.float64) for l, b in bases.items()}
     bases[0] = bases[0].reshape(1)  # The order 0 basis is stored with shape (1, 1).
-    n_input = (l_max + 1) ** 2
     invariants = []
     for invariant in HOP_INVARIANTS:
         indices = invariant.split(",")
         if len(indices) <= n_max and max(map(len, indices)) <= l_max:
             invariants.append(invariant)
+    return invariants, bases
+
+
+def hop_polynomial_stages(l_max, n_max, bases, *, factor=True):
+    """Build the invariant table, optionally preceded by one table of shared intermediate components."""
+    invariants, bases = _invariant_basis(l_max, n_max, bases)
+    n_input = (l_max + 1) ** 2
 
     # Writing and reading another tensor costs a kernel launch and memory.
     # Only introduce one when we can use it at least three times in a single
@@ -173,9 +184,7 @@ def hop_polynomial_stages(l_max, n_max, bases, *, factor=True):
             for pair, uses in groups.items():
                 if len(uses) < 3:
                     continue
-                p, q, k = pair
-                n_components = (2 * (p - k) + 1) * (2 * (q - k) + 1)
-                score = len(uses), -n_components
+                score = len(uses), -_pair_size(pair)
                 if score > best_score:
                     best_pair, best_score = pair, score
 
