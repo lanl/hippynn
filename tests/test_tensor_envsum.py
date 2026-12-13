@@ -53,6 +53,7 @@ def test_tensor_envsum_correct(implementation, cuda_status, sizes):
 def test_tensor_envsum_gradients(implementation):
     tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
     tensors, sense, features, pair_first, pair_second = make_inputs(5, 12, 3, 2, 4, cuda_status=True)
+    features = features.t().contiguous().t()  # Check mixed derivatives for noncontiguous inputs.
     fn = lambda t, s, f: tensor_envsum(t, s, f, pair_first, pair_second)
     assert torch.autograd.gradcheck(fn, (tensors, sense, features))
     assert torch.autograd.gradgradcheck(fn, (tensors, sense, features))

@@ -164,9 +164,9 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
 
     _env_autotuner(envsum_kernel, features.device, n_atom_with_pairs)[grid](
         out_env,
-        sensitivities,
-        features,
-        pair_second,
+        sensitivities.contiguous(),
+        features.contiguous(),
+        pair_second.contiguous(),
         atom_ids,
         atom_starts,
         n_atom_with_pairs,
@@ -255,7 +255,15 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
 
     grid = lambda META: (n_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]))
     _env_autotuner(sensesum_kernel, env.device, n_pairs)[grid](
-        out_sense, env, features, pair_first, pair_second, n_pairs, n_nu, n_feat, dtype=dtype
+        out_sense,
+        env.contiguous(),
+        features.contiguous(),
+        pair_first.contiguous(),
+        pair_second.contiguous(),
+        n_pairs,
+        n_nu,
+        n_feat,
+        dtype=dtype,
     )
     return out_sense
 
@@ -327,9 +335,9 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
 
     _env_autotuner(featsum_kernel, env.device, n_atoms_with_pairs)[grid](
         out_feat,
-        env,
-        sense,
-        pair_first,
+        env.contiguous(),
+        sense.contiguous(),
+        pair_first.contiguous(),
         pair_second,
         atom2_ids,
         atom2_starts,

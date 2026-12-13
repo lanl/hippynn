@@ -230,9 +230,10 @@ class TensorProducts(torch.autograd.Function):
         In the backwards pass we supply the gradient in place of env and compute
         whichever of the other three sums we need.
         """
-        # The kernel assumes all four inputs are contiguous.
-        env, tensors, sense, features = (None if op is None else op.contiguous() for op in (env, tensors, sense, features))
+        # Save the original inputs for double backward. Copies made inside forward
+        # are not tracked by autograd, so use them only for the kernel itself.
         ctx.save_for_backward(env, tensors, sense, features, pair_second, atom_ids, atom_starts)
+        env, tensors, sense, features = (None if op is None else op.contiguous() for op in (env, tensors, sense, features))
         ctx.compute = compute
         ctx.set_materialize_grads(False)
 
