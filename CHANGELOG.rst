@@ -92,6 +92,8 @@ New Features:
   kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
   invariants (``custom_kernels.hop_invariants``), which also has a numba implementation for CPU.
   ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` evaluates each polynomial in a separate triton program.
+- Registered the accelerated environment sums, tensor products, indexed bilinear products
+  and polynomial evaluations as pytorch custom operators for use with ``torch.compile``.
 - Added ``custom_kernels.indexmul`` with pytorch, numba and triton implementations.
   Set ``USE_ENV_KERNELS="indexmul"`` to use it for ``envsum``, ``sensesum`` and ``featsum``.
 - In scalar HIP-NN and HIP-HOP-NN we can now multiply the features by the interaction

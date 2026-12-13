@@ -207,8 +207,9 @@ sensitivities for each pair of atoms.
 The triton implementation computes the outer product inside the loop over neighbors,
 so that we don't have to store it for all of the pairs. As with envsum, we can use the
 same products and sums, with different indices summed over, to compute the derivatives
-with respect to the pair tensors, sensitivities and features. On the CPU we revert to
-the pytorch implementation of tensor_envsum, which can still use a custom kernel for envsum.
+with respect to the pair tensors, sensitivities and features. We compute whichever of these
+derivatives we need in a single call to the triton kernel. On the CPU we revert to the
+pytorch implementation of tensor_envsum, which can still use a custom kernel for envsum.
 
 
 Order of the Interaction Sum

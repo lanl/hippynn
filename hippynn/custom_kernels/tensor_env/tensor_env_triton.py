@@ -23,10 +23,11 @@ operations form a closed system under automatic differentiation.
 from itertools import product
 
 import torch
+from torch import Tensor
 import triton
 import triton.language as tl
 from ..triton_autotune import autotuner, launch
-from ..utils import _lock_device, resort_pairs_cached
+from ..utils import _lock_device, resort_pairs, resort_pairs_cached
 from ..registry import TensorMessagePassingKernels
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
 
@@ -213,130 +214,152 @@ def tensor_products_kernel(
         tl.store(out_tsz_ptr + env_block_ids, tsz, mask=valid_env)
 
 
-class TensorProducts(torch.autograd.Function):
+def _product_shapes(env, tensors, sense, features, pair_second):
+    if env is None:
+        n_atom, n_feat = features.shape
+        n_tensor, n_nu = tensors.shape[1], sense.shape[1]
+    else:
+        n_atom, n_tensor, n_nu, n_feat = env.shape
+    (n_pairs,) = pair_second.shape
+    return (n_atom, n_tensor, n_nu, n_feat), (n_pairs, n_tensor), (n_pairs, n_nu), (n_atom, n_feat)
+
+
+@torch.library.custom_op("hippynn::tensor_products_triton", mutates_args=(), device_types="cuda")
+def tensor_products(
+    env: Tensor | None,
+    tensors: Tensor | None,
+    sense: Tensor | None,
+    features: Tensor | None,
+    compute: list[bool],
+    pair_second: Tensor,
+    atom_ids: Tensor,
+    atom_starts: Tensor,
+) -> tuple[Tensor, Tensor, Tensor, Tensor]:
     """
-    Computes the sums indicated by ``compute``, in the order given above.
+    Compute the sums indicated by ``compute``, in the order given above.
 
     The pairs must be sorted by first atom, with atom_ids and atom_starts as
     returned by :func:`~hippynn.custom_kernels.utils.resort_pairs_cached`.
-    We can pass None for unused inputs. For sums we don't compute we return None.
+    We pass None for unused inputs and return empty tensors for unused outputs.
     """
+    env, tensors, sense, features = (None if op is None else op.contiguous() for op in (env, tensors, sense, features))
+    ref = features if env is None else env
+    shapes = _product_shapes(env, tensors, sense, features, pair_second)
+    n_atom, n_tensor, n_nu, n_feat = shapes[0]
+    (n_atom_with_pairs,) = atom_ids.shape
+    # The kernel returns one ETs per pair, not per atom, until the index_add_ below.
+    kernel_shapes = (*shapes[:3], (pair_second.shape[0], n_feat))
+    outputs = [ref.new_zeros(shape if c else (0,)) for c, shape in zip(compute, kernel_shapes, strict=True)]
 
-    @staticmethod
-    def forward(ctx, env, tensors, sense, features, compute, pair_second, atom_ids, atom_starts):
-        """
-        Computes one or more of the four sums. For example, for tensor_envsum
-        we pass in None for env and set ``compute = (True, False, False, False)``.
-        In the backwards pass we supply the gradient in place of env and compute
-        whichever of the other three sums we need.
-        """
-        # Save the original inputs for double backward. Copies made inside forward
-        # are not tracked by autograd, so use them only for the kernel itself.
-        ctx.save_for_backward(env, tensors, sense, features, pair_second, atom_ids, atom_starts)
-        env, tensors, sense, features = (None if op is None else op.contiguous() for op in (env, tensors, sense, features))
-        ctx.compute = compute
-        ctx.set_materialize_grads(False)
+    dtype = tl.float32
+    if ref.dtype == torch.float64:
+        dtype = tl.float64
 
-        if env is None:
-            n_atom, n_feat = features.shape
-            n_tensor, n_nu = tensors.shape[1], sense.shape[1]
-        else:
-            n_atom, n_tensor, n_nu, n_feat = env.shape
-        (n_pairs,) = pair_second.shape
-        (n_atom_with_pairs,) = atom_ids.shape
-
-        ref = features if env is None else env
-        shapes = (n_atom, n_tensor, n_nu, n_feat), (n_pairs, n_tensor), (n_pairs, n_nu), (n_pairs, n_feat)
-        outputs = [ref.new_zeros(shape if c else (0,)) for c, shape in zip(compute, shapes, strict=True)]
-
-        dtype = tl.float32
-        if ref.dtype == torch.float64:
-            dtype = tl.float64
-
-        grid = lambda META: (
-            n_atom_with_pairs,
-            triton.cdiv(n_tensor, META["TENSOR_BLOCK_SIZE"]) * triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]),
-            triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]),
+    grid = lambda META: (
+        n_atom_with_pairs,
+        triton.cdiv(n_tensor, META["TENSOR_BLOCK_SIZE"]) * triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]),
+        triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]),
+    )
+    with _lock_device(ref):
+        kernel = autotuner(
+            tensor_products_kernel,
+            ref.device,
+            ("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets"),
+            _tensor_configs,
+            owners=n_atom_with_pairs,
+            reset_to_zero=("out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"),
         )
-        with _lock_device(ref):
-            kernel = autotuner(
-                tensor_products_kernel,
-                ref.device,
-                ("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets"),
-                _tensor_configs,
-                owners=n_atom_with_pairs,
-                reset_to_zero=("out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"),
-            )
-            launch(
-                kernel,
-                grid,
-                *outputs,
-                env,
-                tensors,
-                sense,
-                features,
-                pair_second,
-                atom_ids,
-                atom_starts,
-                n_atom_with_pairs,
-                n_tensor,
-                n_nu,
-                n_feat,
-                *compute,
-                dtype=dtype,
-            )
+        launch(
+            kernel,
+            grid,
+            *outputs,
+            env,
+            tensors,
+            sense,
+            features,
+            pair_second,
+            atom_ids,
+            atom_starts,
+            n_atom_with_pairs,
+            n_tensor,
+            n_nu,
+            n_feat,
+            *compute,
+            dtype=dtype,
+        )
 
-        # For ETs the kernel sums over t and nu for each pair. We still have
-        # to accumulate onto the second atom of the pair, as in featsum.
-        if compute[3]:
-            outputs[3] = ref.new_zeros((n_atom, n_feat)).index_add_(0, pair_second, outputs[3])
-        return tuple(out if c else None for c, out in zip(compute, outputs, strict=True))
+    # For ETs the kernel sums over t and nu for each pair. We still have
+    # to accumulate onto the second atom of the pair, as in featsum.
+    if compute[3]:
+        outputs[3] = ref.new_zeros((n_atom, n_feat)).index_add_(0, pair_second, outputs[3])
+    return tuple(outputs)
 
-    @staticmethod
-    def backward(ctx, *grad_outputs):
-        *operands, pair_second, atom_ids, atom_starts = ctx.saved_tensors
-        needs_grad = ctx.needs_input_grad[:4]
 
-        # Notice that output k is the product of the three inputs other than input k,
-        # summed over the appropriate indices. If g is the gradient of the loss with
-        # respect to output k, we put g in place of input k and compute the other
-        # three sums. For example, for the backwards pass of Tsz we put g in place of E.
-        # If we computed several outputs, we add up the contributions from each:
-        #   k=0, g = d/dTsz[i,t,nu,b]: dT[ij,t]     = sum_{nu,b}   g[i,t,nu,b] s[ij,nu] z[j,b]     (Esz with E = g)
-        #                              ds[ij,nu]    = sum_{t,b}    g[i,t,nu,b] T[ij,t] z[j,b]      (ETz with E = g)
-        #                              dz[j,b]      = sum_{i,t,nu} g[i,t,nu,b] T[ij,t] s[ij,nu]    (ETs with E = g)
-        #   k=1, g = d/dEsz[ij,t]:     dE[i,t,nu,b] = sum_j        g[ij,t] s[ij,nu] z[j,b]         (Tsz with T = g)
-        #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] g[ij,t] z[j,b]      (ETz with T = g)
-        #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] g[ij,t] s[ij,nu]    (ETs with T = g)
-        #   k=2, g = d/dETz[ij,nu]:    dE[i,t,nu,b] = sum_j        T[ij,t] g[ij,nu] z[j,b]         (Tsz with s = g)
-        #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] g[ij,nu] z[j,b]     (Esz with s = g)
-        #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] g[ij,nu]    (ETs with s = g)
-        #   k=3, g = d/dETs[j,b]:      dE[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] g[j,b]         (Tsz with z = g)
-        #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] g[j,b]     (Esz with z = g)
-        #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] g[j,b]      (ETz with z = g)
-        # Thus for tensor_envsum (Tsz only) we need just one call for the backwards
-        # pass and up to three for the double-backwards pass (Esz, ETz and ETs).
-        grads = [None] * 4
-        for k, (computed, grad) in enumerate(zip(ctx.compute, grad_outputs, strict=True)):
-            compute = tuple(m != k and needs_grad[m] for m in range(4))
-            if not computed or grad is None or not any(compute):
-                continue
-            args = list(operands)
-            args[k] = grad.contiguous()
-            outputs = TensorProducts.apply(*args, compute, pair_second, atom_ids, atom_starts)
-            for m, out in enumerate(outputs):
-                if out is not None:
-                    grads[m] = out if grads[m] is None else grads[m] + out
+@tensor_products.register_fake
+def _empty_products(env, tensors, sense, features, compute, pair_second, atom_ids, atom_starts):
+    ref = features if env is None else env
+    shapes = _product_shapes(env, tensors, sense, features, pair_second)
+    return tuple(ref.new_empty(shape if c else (0,)) for c, shape in zip(compute, shapes, strict=True))
 
-        return (*grads, None, None, None, None)
+
+def _setup_context(ctx, inputs, output):
+    env, tensors, sense, features, compute, pair_second, atom_ids, atom_starts = inputs
+    # Save the original inputs for double backward, not the contiguous copies used by the kernel.
+    ctx.save_for_backward(env, tensors, sense, features, pair_second, atom_ids, atom_starts)
+    ctx.compute = compute
+    ctx.set_materialize_grads(False)
+
+
+def _backward(ctx, *grad_outputs):
+    *operands, pair_second, atom_ids, atom_starts = ctx.saved_tensors
+    needs_grad = ctx.needs_input_grad[:4]
+
+    # Notice that output k is the product of the three inputs other than input k,
+    # summed over the appropriate indices. If g is the gradient of the loss with
+    # respect to output k, we put g in place of input k and compute the other
+    # three sums. For example, for the backwards pass of Tsz we put g in place of E.
+    # If we computed several outputs, we add up the contributions from each:
+    #   k=0, g = d/dTsz[i,t,nu,b]: dT[ij,t]     = sum_{nu,b}   g[i,t,nu,b] s[ij,nu] z[j,b]     (Esz with E = g)
+    #                              ds[ij,nu]    = sum_{t,b}    g[i,t,nu,b] T[ij,t] z[j,b]      (ETz with E = g)
+    #                              dz[j,b]      = sum_{i,t,nu} g[i,t,nu,b] T[ij,t] s[ij,nu]    (ETs with E = g)
+    #   k=1, g = d/dEsz[ij,t]:     dE[i,t,nu,b] = sum_j        g[ij,t] s[ij,nu] z[j,b]         (Tsz with T = g)
+    #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] g[ij,t] z[j,b]      (ETz with T = g)
+    #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] g[ij,t] s[ij,nu]    (ETs with T = g)
+    #   k=2, g = d/dETz[ij,nu]:    dE[i,t,nu,b] = sum_j        T[ij,t] g[ij,nu] z[j,b]         (Tsz with s = g)
+    #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] g[ij,nu] z[j,b]     (Esz with s = g)
+    #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] g[ij,nu]    (ETs with s = g)
+    #   k=3, g = d/dETs[j,b]:      dE[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] g[j,b]         (Tsz with z = g)
+    #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] g[j,b]     (Esz with z = g)
+    #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] g[j,b]      (ETz with z = g)
+    # Thus for tensor_envsum (Tsz only) we need just one call for the backwards
+    # pass and up to three for the double-backwards pass (Esz, ETz and ETs).
+    grads = [None] * 4
+    for k, (computed, grad) in enumerate(zip(ctx.compute, grad_outputs, strict=True)):
+        compute = [m != k and needs_grad[m] for m in range(4)]
+        if not computed or grad is None or not any(compute):
+            continue
+        args = list(operands)
+        args[k] = grad
+        outputs = tensor_products(*args, compute, pair_second, atom_ids, atom_starts)
+        for m, out in enumerate(outputs):
+            if compute[m]:
+                grads[m] = out if grads[m] is None else grads[m] + out
+
+    return (*grads, None, None, None, None)
+
+
+tensor_products.register_autograd(_backward, setup_context=_setup_context)
 
 
 def tensor_envsum(tensors, sense, features, pair_first, pair_second):
     if features.device.type == "cpu" or pair_first.shape[0] == 0:
         return tensor_envsum_alternative(tensors, sense, features, pair_first, pair_second)
-    _, atom_ids, atom_starts, _, (tensors, sense, pair_second) = resort_pairs_cached(pair_first, [tensors, sense, pair_second], features.shape[0])
-    compute = (True, False, False, False)
-    env = TensorProducts.apply(None, tensors, sense, features, compute, pair_second, atom_ids, atom_starts)[0]
+    # The permutation is part of the autograd graph. When compiling, trace the
+    # sort itself rather than looking up tensor identities in the Python cache.
+    sort = resort_pairs if torch.compiler.is_compiling() else resort_pairs_cached
+    _, atom_ids, atom_starts, _, (tensors, sense, pair_second) = sort(pair_first, [tensors, sense, pair_second], features.shape[0])
+    compute = [True, False, False, False]
+    env = tensor_products(None, tensors, sense, features, compute, pair_second, atom_ids, atom_starts)[0]
     n_atom, n_tensor, n_nu, n_feat = env.shape
     return env.reshape(n_atom, n_tensor * n_nu, n_feat)
 
