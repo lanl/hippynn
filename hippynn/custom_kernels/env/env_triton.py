@@ -2,9 +2,12 @@
 triton implementation of envsum custom kernels for GPU.
 """
 
+from itertools import product
+
 import torch
 import triton
 import triton.language as tl
+from ..triton_autotune import autotuner
 from ..utils import resort_pairs_cached
 from ..registry import MessagePassingKernels
 
@@ -16,75 +19,67 @@ except ImportError:
     from .env_pytorch import envsum as envsum_alternative, sensesum as sensesum_alternative, featsum as featsum_alternative
 
 
-def config_pruner(configs, nargs, **kwargs):
-    """
-    Trims the unnecessary config options based on the sens. and feat. sizes.
+def _env_tiles(kernel, sens, feat, level):
+    """Yield (sensitivity block, feature block, warps), preferred tile first."""
+    # In input layers with few features, work on more sensitivities at a
+    # time. For featsum we sum over sensitivities, so a single warp can
+    # avoid communicating partial sums between warps.
+    if feat <= 16:
+        if kernel is featsum_kernel:
+            yield (16 if sens <= 32 else 256), 16, 1
+        yield 256, 16, 2
+        yield 256, 16, 1
+        yield 16, 16, 1
+    elif kernel is envsum_kernel:
+        # Outer product. Span the features for reuse, but keep a square
+        # tile for layers with many features and sensitivities.
+        if feat > 128:
+            yield 64, 64, 2
+        yield 32, 128, 1
+        yield 32, 128, 2
+        yield 16, 128, 1
+        yield 64, 64, 2
+    elif kernel is sensesum_kernel:
+        # Reduce over contiguous features. Short chunks allow us to work
+        # on many sensitivities in parallel without large reductions.
+        if sens <= 32:
+            yield 32, 128, 1
+        yield 64, 16, 1
+        yield 128, 16, 1
+        yield 64, 32, 1
+        yield 32, 128, 1
+    else:
+        # featsum reduces over strided sensitivities. Use wider feature
+        # blocks so neighboring threads can load adjacent elements.
+        if sens <= 32:
+            yield 32, 128, 1
+        yield 64, 32, 1
+        yield 32, 64, 1
+        yield 32, 128, 1
 
-    Returns a list rather than a generator: newer triton versions call ``len()`` on the pruned configs.
-    """
-    p2_sens_size = triton.next_power_of_2(nargs["sens_size"])
-    p2_feat_size = triton.next_power_of_2(nargs["feat_size"])
-
-    used = set()
-    pruned = []
-    for config in configs:
-
-        # Don't use block sizes bigger than p2_sens_size or p2_feat_size; they will give the same result
-        # because there will only be one block.
-        sense_block_size = min(p2_sens_size, config.kwargs["SENS_BLOCK_SIZE"])
-        feat_block_size = min(p2_feat_size, config.kwargs["FEAT_BLOCK_SIZE"])
-
-        if (sense_block_size, feat_block_size, config.num_stages, config.num_warps) in used:
-            continue
-
-        used.add((sense_block_size, feat_block_size, config.num_stages, config.num_warps))
-
-        pruned.append(
-            triton.Config(
-                {
-                    "SENS_BLOCK_SIZE": sense_block_size,
-                    "FEAT_BLOCK_SIZE": feat_block_size,
-                },
-                num_stages=config.num_stages,
-                num_warps=config.num_warps,
-            )
-        )
-
-    return pruned
-
-
-def get_autotune_config():
-    """
-    Create a list of config options for the kernels
-    TODO: Need to spend time actually figuring out more reasonable options
-    targeted for modern GPUs
-    """
-    return [
-        triton.Config({"SENS_BLOCK_SIZE": 16, "FEAT_BLOCK_SIZE": 16}),
-        triton.Config({"SENS_BLOCK_SIZE": 16, "FEAT_BLOCK_SIZE": 32}),
-        triton.Config({"SENS_BLOCK_SIZE": 16, "FEAT_BLOCK_SIZE": 64}),
-        triton.Config({"SENS_BLOCK_SIZE": 16, "FEAT_BLOCK_SIZE": 128}),
-        triton.Config({"SENS_BLOCK_SIZE": 16, "FEAT_BLOCK_SIZE": 256}),
-        triton.Config({"SENS_BLOCK_SIZE": 32, "FEAT_BLOCK_SIZE": 32}),
-        triton.Config({"SENS_BLOCK_SIZE": 32, "FEAT_BLOCK_SIZE": 64}),
-        triton.Config({"SENS_BLOCK_SIZE": 32, "FEAT_BLOCK_SIZE": 128}),
-        triton.Config({"SENS_BLOCK_SIZE": 32, "FEAT_BLOCK_SIZE": 128}, num_warps=8),
-        triton.Config({"SENS_BLOCK_SIZE": 32, "FEAT_BLOCK_SIZE": 256}),
-        triton.Config({"SENS_BLOCK_SIZE": 32, "FEAT_BLOCK_SIZE": 256}, num_warps=8),
-        triton.Config({"SENS_BLOCK_SIZE": 64, "FEAT_BLOCK_SIZE": 32}),
-        triton.Config({"SENS_BLOCK_SIZE": 64, "FEAT_BLOCK_SIZE": 64}),
-        triton.Config({"SENS_BLOCK_SIZE": 64, "FEAT_BLOCK_SIZE": 128}),
-        triton.Config({"SENS_BLOCK_SIZE": 64, "FEAT_BLOCK_SIZE": 256}),
-        triton.Config({"SENS_BLOCK_SIZE": 128, "FEAT_BLOCK_SIZE": 32}),
-        triton.Config({"SENS_BLOCK_SIZE": 128, "FEAT_BLOCK_SIZE": 64}),
-        triton.Config({"SENS_BLOCK_SIZE": 128, "FEAT_BLOCK_SIZE": 64}, num_warps=8),
-        triton.Config({"SENS_BLOCK_SIZE": 256, "FEAT_BLOCK_SIZE": 32}),
-        triton.Config({"SENS_BLOCK_SIZE": 256, "FEAT_BLOCK_SIZE": 64}),
-        triton.Config({"SENS_BLOCK_SIZE": 256, "FEAT_BLOCK_SIZE": 64}, num_warps=8),
-    ]
+    if level == "moderate":
+        for s, f in ((32, 32), (32, 64), (64, 32), (64, 64), (128, 32)):
+            for w in (1, 2):
+                yield s, f, w
+    elif level == "full":
+        # Include the original four- and eight-warp configurations as well.
+        yield from product((16, 32, 64, 128, 256), (16, 32, 64, 128, 256), (1, 2, 4, 8))
 
 
-@triton.autotune(configs=get_autotune_config(), key=["sens_size", "feat_size"], prune_configs_by={"early_config_prune": config_pruner})
+def _env_configs(kernel, args, level, warp_size):
+    sens, feat = args["sens_size"], args["feat_size"]
+    budget = (64 if args["dtype"] == tl.float64 else 128) * warp_size
+    for s, f, w in _env_tiles(kernel, sens, feat, level):
+        s = min(s, triton.next_power_of_2(sens))
+        f = min(f, triton.next_power_of_2(feat))
+        if s * f <= budget * w:
+            yield triton.Config(dict(SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=2)
+
+
+def _env_autotuner(kernel, device):
+    return autotuner(kernel, device, ("sens_size", "feat_size"), _env_configs)
+
+
 @triton.jit
 def envsum_kernel(
     out_env_ptr,
@@ -150,7 +145,7 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
 
     grid = lambda META: (n_atom_with_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]), triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    envsum_kernel[grid](
+    _env_autotuner(envsum_kernel, features.device)[grid](
         out_env,
         sensitivities,
         features,
@@ -172,7 +167,6 @@ def envsum(sense, features, pfirst, psecond):
     return envsum_triton(sense, features, pfirst, psecond, atom1_ids, atom1_starts, out_env=None)
 
 
-@triton.autotune(configs=get_autotune_config(), key=["sens_size", "feat_size"], prune_configs_by={"early_config_prune": config_pruner})
 @triton.jit
 def sensesum_kernel(
     out_sense_ptr,
@@ -243,11 +237,10 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
         dtype = tl.float64
 
     grid = lambda META: (n_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]))
-    sensesum_kernel[grid](out_sense, env, features, pair_first, pair_second, n_pairs, n_nu, n_feat, dtype=dtype)
+    _env_autotuner(sensesum_kernel, env.device)[grid](out_sense, env, features, pair_first, pair_second, n_pairs, n_nu, n_feat, dtype=dtype)
     return out_sense
 
 
-@triton.autotune(configs=get_autotune_config(), key=["sens_size", "feat_size"], prune_configs_by={"early_config_prune": config_pruner})
 @triton.jit
 def featsum_kernel(
     out_feat,
@@ -313,7 +306,7 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
 
     grid = lambda META: (n_atoms_with_pairs, triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    featsum_kernel[grid](
+    _env_autotuner(featsum_kernel, env.device)[grid](
         out_feat,
         env,
         sense,
