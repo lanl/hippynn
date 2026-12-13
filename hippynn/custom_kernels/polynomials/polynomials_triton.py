@@ -4,13 +4,12 @@ triton implementations of hop_invariants for GPU.
 We have one point for each combination of atom and feature indices. In the
 "triton" implementation each program loops over all the polynomials for a
 block of points. In "triton_parallel" we use a separate program for each
-polynomial in the block. In "triton_codegen" we write out the polynomials
-explicitly in the kernel rather than looking up coefficients and indices.
+polynomial in the block. Both look up the coefficients and indices, unlike
+:mod:`~hippynn.custom_kernels.polynomials.polynomials_codegen`.
 
 See :mod:`hippynn.custom_kernels.polynomials.hop_polynomials` for the notation.
 """
 
-import warnings
 from functools import cache, partial
 import torch
 import torch.nn.functional as F
@@ -254,16 +253,3 @@ def hop_invariants_parallel(l_max, n_max, tensor_features, C):
 
 triton_polynomial_kernels = PolynomialKernels("triton", hop_invariants)
 triton_parallel_polynomial_kernels = PolynomialKernels("triton_parallel", hop_invariants_parallel)
-
-if torch.version.hip is None:
-    try:
-        from . import polynomials_codegen
-    except ImportError as error:
-        warnings.warn(f"Could not import triton_codegen polynomial kernels: {error}", stacklevel=2)
-    else:
-        _codegen = wrap_polynomials(polynomials_codegen.evaluate_polynomials)
-
-        def hop_invariants_codegen(l_max, n_max, tensor_features, C):
-            return _hop_invariants(l_max, n_max, tensor_features, C, _codegen)
-
-        triton_codegen_polynomial_kernels = PolynomialKernels("triton_codegen", hop_invariants_codegen)

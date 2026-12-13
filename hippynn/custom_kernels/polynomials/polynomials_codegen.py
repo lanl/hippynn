@@ -29,6 +29,16 @@ import triton
 from triton.experimental import gluon
 from triton.experimental.gluon import language as gl
 
+from ..registry import PolynomialKernels
+from .autograd_wrapper import get_polynomial_levels, wrap_polynomials
+
+try:
+    from .polynomials_numba import hop_invariants as hop_invariants_alternative
+except ImportError:
+    from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
+
+PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
+
 
 def table_to_polynomials(coefs, terms, polynomial_sizes):
     """
@@ -168,3 +178,16 @@ def evaluate_polynomials(x, coefs, terms, sizes):
         num_stages=1,
     )
     return output
+
+
+_codegen = wrap_polynomials(evaluate_polynomials)
+
+
+def hop_invariants(l_max, n_max, tensor_features, C):
+    if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
+        return hop_invariants_alternative(l_max, n_max, tensor_features, C)
+    levels = get_polynomial_levels(l_max, n_max, tensor_features, C)
+    return _codegen(tensor_features, levels, 0)
+
+
+triton_codegen_polynomial_kernels = PolynomialKernels("triton_codegen", hop_invariants)

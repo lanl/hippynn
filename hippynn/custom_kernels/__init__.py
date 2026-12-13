@@ -127,6 +127,9 @@ def populate_custom_kernel_availability():
                     from .tensor_env import tensor_env_triton
                 with _warn_on_import_error("triton polynomial"):
                     from .polynomials import polynomials_triton
+                if torch.version.hip is None:
+                    with _warn_on_import_error("triton_codegen polynomial"):
+                        from .polynomials import polynomials_codegen
 
     CUSTOM_KERNELS_AVAILABLE[:] = available
     return CUSTOM_KERNELS_AVAILABLE
