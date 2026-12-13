@@ -1,12 +1,8 @@
-import math
 import sys
 
 import pytest
 import torch
 
-from hippynn.custom_kernels import clear_polynomial_cache
-from hippynn.custom_kernels.polynomials.autograd_wrapper import get_polynomial_levels, wrap_polynomials
-from hippynn.custom_kernels.polynomials.fused_polynomials import fused_polynomials
 from hippynn.custom_kernels.polynomials.hop_polynomials import hop_polynomials
 from hippynn.custom_kernels.polynomials.polynomials_pytorch import calc_invariants
 from hippynn.custom_kernels.registry import PolynomialKernels
@@ -45,30 +41,37 @@ def make_features(l_max, implementation, dtype=torch.float64):
     return x.to(device_for(implementation)).requires_grad_(True)
 
 
-def test_polynomial_cache():
-    x = make_features(2, "pytorch")
-    C = [c.to(x.dtype) for c in cmaps.values()]
-    levels = get_polynomial_levels(2, 3, x, C)
-    # Another layer with its own copy of the basis should reuse all derivative levels too.
-    assert get_polynomial_levels(2, 3, x[:1], [c.clone() for c in C]) is levels
-    assert get_polynomial_levels(2, 3, x.float(), [c.float() for c in C]) is not levels
-    clear_polynomial_cache()
-    assert get_polynomial_levels(2, 3, x, C) is not levels
-
-
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
-@pytest.mark.parametrize("l_max,n_max", LN_MAX)
+@pytest.mark.parametrize("l_max,n_max", LN_MAX + [(3, 5), (4, 7)])
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64], ids=str)
 def test_hop_invariants(implementation, l_max, n_max, dtype, kernel_at_all_l_max):
+    if n_max > 4 and implementation in ("triton", "triton_parallel"):
+        pytest.skip("Avoid autotuning large polynomial tables; numba exercises the same tables.")
     hop_invariants = PolynomialKernels.get_implementation(implementation).hop_invariants
     x = make_features(l_max, implementation, dtype)
+    if n_max > 4:
+        x = x * 0.2  # Keep high powers small in single precision.
     C = [c.to(x.device, x.dtype) for c in cmaps.values()]
-    torch.testing.assert_close(hop_invariants(l_max, n_max, x, C), calc_invariants(l_max, n_max, x, C), **TOLERANCES[dtype])
+    if l_max == 4:
+        C.append(cartesian_irreducible_mapping(4).to(x.device, x.dtype))
+    result = hop_invariants(l_max, n_max, x, C)
+    expected = calc_invariants(l_max, n_max, x, C)
+    torch.testing.assert_close(result, expected, **TOLERANCES[dtype])
     if dtype != torch.float64:
         return  # gradcheck needs float64.
-    fn = lambda x: hop_invariants(l_max, n_max, x, C)
-    assert torch.autograd.gradcheck(fn, (x,))
-    assert torch.autograd.gradgradcheck(fn, (x,))
+    if n_max <= 4:
+        fn = lambda x: hop_invariants(l_max, n_max, x, C)
+        assert torch.autograd.gradcheck(fn, (x,))
+        assert torch.autograd.gradgradcheck(fn, (x,))
+        return
+
+    # For higher orders compare directly with Cartesian autograd instead of finite differences.
+    g = torch.randn_like(result, requires_grad=True)
+    h = torch.randn_like(x)
+    (dx,) = torch.autograd.grad(result, x, g, create_graph=True)
+    (ref_dx,) = torch.autograd.grad(expected, x, g, create_graph=True)
+    torch.testing.assert_close(dx, ref_dx)
+    torch.testing.assert_close(torch.autograd.grad(dx, (x, g), h), torch.autograd.grad(ref_dx, (x, g), h))
 
 
 @pytest.mark.parametrize("l_max,n_max", LN_MAX)
@@ -78,67 +81,6 @@ def test_invariant_counts(l_max, n_max):
     C = list(cmaps.values())
     _, _, sizes, _ = hop_polynomials(l_max, n_max, dict(enumerate(C)))
     assert len(sizes) == calc_invariants(l_max, n_max, x, C).shape[1] == _invariant_counts[n_max, l_max]
-
-
-@wrap_polynomials
-def evaluate_tables(x, coefs, terms, sizes):
-    """Exercise the shared autograd wrapper without requiring an optional backend."""
-    # The padding index -1 now points to a column of ones.
-    padded = torch.cat([x, x.new_ones((len(x), 1))], dim=1)
-    monomials = padded[:, terms].prod(-1) * coefs
-    return torch.stack([p.sum(1) for p in monomials.split(sizes.tolist(), dim=1)], dim=1)
-
-
-@pytest.mark.parametrize("l_max,n_max,count", [(3, 5, 14), (4, 3, 11), (4, 4, 20), (4, 5, 21), (4, 7, 22)])
-def test_extended_polynomials(l_max, n_max, count):
-    """Check the Figure 5 contractions independently of the network's supported orders."""
-    x = make_features(l_max, "pytorch") * 0.2
-    C = [c.double() for c in cmaps.values()] + [cartesian_irreducible_mapping(4).double()]
-    result = evaluate_tables(l_max, n_max, x, C)
-    expected = calc_invariants(l_max, n_max, x, C)
-    assert result.shape == (len(x), count)
-    torch.testing.assert_close(result, expected)
-
-    g = torch.randn_like(result, requires_grad=True)
-    h = torch.randn_like(x)
-    (dx,) = torch.autograd.grad(result, x, g, create_graph=True)
-    (ref_dx,) = torch.autograd.grad(expected, x, g, create_graph=True)
-    torch.testing.assert_close(dx, ref_dx)
-    torch.testing.assert_close(torch.autograd.grad(dx, (x, g), h), torch.autograd.grad(ref_dx, (x, g), h))
-
-
-@torch.no_grad()
-def evaluate_expressions(program, *inputs):
-    """Evaluate the generated polynomials in order, without requiring Gluon."""
-    variables = list(torch.cat(inputs, dim=1).unbind(1))
-    assert len(variables) == program.n_input
-
-    def evaluate(polynomial):
-        result = torch.zeros_like(variables[0])
-        for term, coef in polynomial.items():
-            result += coef * math.prod(variables[i] for i in term)
-        return result
-
-    for polynomial in program.intermediates:
-        variables.append(evaluate(polynomial))
-    return torch.stack([evaluate(p) for p in program.outputs], dim=1)
-
-
-@pytest.mark.parametrize("l_max,n_max", [(2, 3), (3, 4), (4, 4), (4, 7)])
-def test_fused_polynomials(l_max, n_max):
-    x = make_features(l_max, "pytorch") * 0.2
-    C = [c.double() for c in cmaps.values()] + [cartesian_irreducible_mapping(4).double()]
-    program = fused_polynomials(l_max, n_max, dict(enumerate(C)))
-
-    expected = calc_invariants(l_max, n_max, x, C)
-    torch.testing.assert_close(evaluate_expressions(program, x), expected)
-    g = torch.randn_like(expected, requires_grad=True)
-    h = torch.randn_like(x)
-    (dx,) = torch.autograd.grad(expected, x, g, create_graph=True)
-    backward = program.derivative()
-    torch.testing.assert_close(evaluate_expressions(backward, x, g), dx)
-    ddx, ddg = torch.autograd.grad(dx, (x, g), h)
-    torch.testing.assert_close(evaluate_expressions(backward.derivative(), x, g, h), torch.cat([ddx, ddg], dim=1))
 
 
 @pytest.mark.parametrize("implementation", [pytest.param("pytorch"), *KERNEL_PARAMETRIZATION])

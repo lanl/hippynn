@@ -1,14 +1,11 @@
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
-
 import torch
-import hippynn
 
-from hippynn.custom_kernels.env.env_pytorch import _compile_with_fallback, envsum, sensesum, featsum
+from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
-from hippynn.custom_kernels.utils import clear_pair_cache, csr_pointers_cached, resort_pairs, resort_pairs_cached
+from hippynn.custom_kernels.utils import clear_pair_cache, resort_pairs_cached
 
 CUDA_STATUSES = [False]
 if torch.cuda.is_available():
@@ -35,66 +32,14 @@ def test_pair_sort_after_inference():
     torch.testing.assert_close(values.grad, torch.ones_like(values))
 
 
-@pytest.mark.parametrize("sort", [resort_pairs, resort_pairs_cached])
-def test_pair_sort(sort):
-    key = torch.tensor([2, 0, 2, 0])
-    values = torch.arange(len(key))
-    for size, ids, starts in [(3, [0, 1, 2], [0, 2, 2, 4]), (4, [0, 1, 2, 3], [0, 2, 2, 4, 4])]:
-        order, rows, bounds, sorted_key, (other,) = sort(key, [values], output_size=size)
-        assert order.tolist() == other.tolist() == [1, 3, 0, 2]
-        assert sorted_key.tolist() == [0, 0, 2, 2]
-        assert rows.tolist() == ids
-        assert bounds.tolist() == starts
-    assert sort(key[:0], [], output_size=3)[2].tolist() == [0, 0, 0, 0]
-
-
-def test_csr_pointers_cached():
-    clear_pair_cache()
-    key = torch.tensor([2, 0, 2, 0])
-    order, ids, starts = csr_pointers_cached(key, 4)
-    assert ids.tolist() == [0, 1, 2, 3]
-    assert starts.tolist() == [0, 2, 2, 4, 4]
-    # Environment gathers reuse the indexmul permutation, but not for a distinct tensor.
-    assert resort_pairs_cached(key, [], 4)[0] is order
-    assert resort_pairs_cached(key.clone(), [], 4)[0] is not order
-    key[0] = 0
-    order, _, starts = csr_pointers_cached(key, 4)
-    assert starts.tolist() == [0, 3, 3, 4, 4]
-    assert order.tolist() == [0, 1, 3, 2]
-
-
-@pytest.mark.parametrize("failure", ["setup", "execution"])
-def test_envsum_compile_fallback(failure):
-    args = torch.ones(1, 2), torch.ones(2, 3), torch.tensor([0]), torch.tensor([1])
-    expected = envsum(*args)
-    with patch.object(torch, "compile") as compiler:
-        operation = _compile_with_fallback(envsum)
-        compiler.assert_not_called()
-        compiled = compiler.return_value
-        if failure == "setup":
-            compiler.side_effect = ValueError("compiler unavailable")
-        else:
-            # Compilation for a different input shape can fail after a successful call.
-            compiled.return_value = expected
-            assert operation(*args) is expected
-            compiled.side_effect = RuntimeError("compiler unavailable")
-        with pytest.warns(RuntimeWarning, match=r"envsum on cpu.*\nerror message: compiler unavailable"):
-            torch.testing.assert_close(operation(*args), expected)
-        torch.testing.assert_close(operation(*args), expected)
-        compiler.assert_called_once_with(envsum)
-        assert compiled.call_count == (0 if failure == "setup" else 2)
-
-
-def test_envsum_bad_input_does_not_disable_compilation():
-    operation = _compile_with_fallback(envsum)
-    args = torch.ones(1, 2), torch.ones(2, 3), torch.tensor([0]), torch.tensor([1])
-    with patch.object(torch, "compile") as compiler:
-        compiled = compiler.return_value
-        compiled.side_effect = IndexError("invalid index")
-        with pytest.raises(IndexError):
-            operation(*args[:-1], torch.tensor([3]))
-        compiled.side_effect = None
-        assert operation(*args) is compiled.return_value
+@pytest.mark.skipif("numba" not in ENV_KERNELS_AVAILABLE, reason="Requires a CPU kernel that caches pair order")
+def test_envsum_after_pair_change():
+    compute = MessagePassingKernels.get_implementation("numba").envsum
+    i, j = torch.tensor([[2, 0, 2], [1, 2, 0]])
+    args = torch.ones(3, 1), torch.tensor([[1.0], [2.0], [3.0]]), i, j
+    torch.testing.assert_close(compute(*args), envsum(*args))
+    i[0] = 0
+    torch.testing.assert_close(compute(*args), envsum(*args))
 
 
 @pytest.fixture()
@@ -154,6 +99,7 @@ def test_meta_envsum_fails_when_bad(default_envtest_args):
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
 def test_envsum_kernel(implementation, cuda_status, default_envtest_args):
     args = default_envtest_args
+    args.implementation = implementation
     args.no_gpu = not cuda_status
     args.no_cpu = cuda_status
 

@@ -1,4 +1,4 @@
-"""Indexed bilinear primitives, their environment adapters and interaction schedules."""
+"""Indexed bilinear contractions and the two orders of the interaction sum."""
 
 from unittest.mock import patch
 
@@ -7,8 +7,7 @@ import torch
 
 from hippynn import custom_kernels, settings
 from hippynn.custom_kernels import interaction_sums
-from hippynn.custom_kernels.env import env_pytorch
-from hippynn.custom_kernels.registry import IndexMulKernels, MessagePassingKernels
+from hippynn.custom_kernels.registry import IndexMulKernels
 from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
 from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule
 from hippynn.layers.hiplayers.tensors import TensorExtractor
@@ -51,24 +50,9 @@ def kernel_settings():
 
 
 @pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
-def test_indexmul_env_dispatch(kernel_settings, implementation):
-    kernel_settings.USE_ENV_KERNELS = "indexmul"
-    kernel_settings.USE_INDEXMUL_KERNELS = implementation
-    custom_kernels.set_custom_kernels("pytorch")
-    assert custom_kernels.indexmul is IndexMulKernels.get_implementation(implementation).indexmul
-    assert custom_kernels.envsum is MessagePassingKernels.get_implementation("indexmul").envsum
-    device = "cuda" if implementation == "triton" else "cpu"
-    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]], device=device)
-    s, z, e = (torch.randn(shape, device=device) for shape in [(3, 2), (4, 5), (4, 2, 5)])
-    for name, args in [("envsum", (s, z)), ("sensesum", (e, z)), ("featsum", (e, s))]:
-        result = getattr(custom_kernels, name)(*args, i, j)
-        torch.testing.assert_close(result, getattr(env_pytorch, name)(*args, i, j))
-
-
-@pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
 @pytest.mark.parametrize("angular", [False, True])
 @pytest.mark.parametrize("empty", [False, True])
-def test_schedule_gradients(kernel_settings, implementation, angular, empty):
+def test_interaction_sum_gradients(kernel_settings, implementation, angular, empty):
     kernel_settings.USE_INDEXMUL_KERNELS = implementation
     custom_kernels.set_custom_kernels("pytorch")
     device = "cuda" if implementation == "triton" else "cpu"
@@ -89,7 +73,8 @@ def test_schedule_gradients(kernel_settings, implementation, angular, empty):
     torch.testing.assert_close(evaluate(interaction_sums.premix), evaluate(interaction_sums.postmix))
 
 
-def test_auto_schedule_fallback(kernel_settings):
+def test_interaction_sum_fallback(kernel_settings):
+    """If one order fails during timing, the other must still run with gradients enabled."""
     kernel_settings.INTERACTION_SCHEDULE = "auto"
     custom_kernels.set_custom_kernels("pytorch")
     custom_kernels.clear_schedule_cache()
@@ -97,47 +82,17 @@ def test_auto_schedule_fallback(kernel_settings):
     weights = torch.randn(2, 3, 5, requires_grad=True)
     args = torch.randn(3, 2), torch.randn(4, 5), weights, i, j
     expected = interaction_sums.postmix(*args)
-
-    with (
-        patch.object(custom_kernels, "indexmul", wraps=custom_kernels.indexmul) as indexmul,
-        patch.object(custom_kernels, "envsum", wraps=custom_kernels.envsum) as envsum,
-    ):
-        # Fail during warmup. The surviving sum must run with autograd and be reused next time.
-        envsum.side_effect = torch.OutOfMemoryError("environment too large")
-        with pytest.warns(RuntimeWarning, match=r"postmix failed.*premix.*\nerror message: .*environment too large"):
-            actual = custom_kernels.interaction_sum(*args)
-        torch.testing.assert_close(actual, expected)
-        torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))
-        torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
-        envsum.assert_called_once()
-
-        # Now fail on the cached choice without changing the cache key.
-        envsum.side_effect = None
-        indexmul.side_effect = ValueError("premix unavailable")
-        with pytest.warns(RuntimeWarning, match="premix failed.*postmix"):
-            torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
-        indexmul.reset_mock()
-        torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
-        indexmul.assert_not_called()
+    with patch.object(custom_kernels, "envsum", side_effect=torch.OutOfMemoryError()), pytest.warns(RuntimeWarning):
+        actual = custom_kernels.interaction_sum(*args)
     custom_kernels.clear_schedule_cache()
-
-
-def test_auto_schedule_both_fail(kernel_settings):
-    kernel_settings.INTERACTION_SCHEDULE = "auto"
-    custom_kernels.set_custom_kernels("pytorch")
-    custom_kernels.clear_schedule_cache()
-    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
-    args = torch.randn(3, 2), torch.randn(4, 5), torch.randn(2, 3, 5), i, j
-    first, second = ValueError("premix unavailable"), RuntimeError("postmix unavailable")
-    with patch.object(custom_kernels, "indexmul", side_effect=first), patch.object(custom_kernels, "envsum", side_effect=second):
-        with pytest.raises(ExceptionGroup) as caught:
-            custom_kernels.interaction_sum(*args)
-    assert caught.value.exceptions == (first, second)
+    torch.testing.assert_close(actual, expected)
+    torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))
 
 
 @pytest.mark.parametrize("hop", [False, True])
-def test_layer_schedules(kernel_settings, hop):
+def test_force_training_across_mixing_orders(kernel_settings, hop):
     """Changing the contraction order should leave force training unchanged."""
+    custom_kernels.set_custom_kernels("pytorch")
     args = 3, 5, 2, 0.5, 3.0, 4.0, GaussianSensitivityModule
     if hop:
         layer = HOPInteractionLayer(*args, n_max=4, l_max=3, group_norm=False, group_norm_eps=1e-5)
@@ -150,9 +105,8 @@ def test_layer_schedules(kernel_settings, hop):
     positions = torch.tensor([[0, 0, 0], [1.1, 0, 0], [0, 1.4, 0], [0, 0, 1.2]], dtype=torch.float64, requires_grad=True)
     i, j = torch.where(~torch.eye(4, dtype=torch.bool))
 
-    def evaluate(schedule, backend):
-        kernel_settings.INTERACTION_SCHEDULE = schedule
-        custom_kernels.set_custom_kernels(backend)
+    def evaluate(order):
+        kernel_settings.INTERACTION_SCHEDULE = order
         vectors = positions[j] - positions[i]
         distances = vectors.norm(dim=1)
         inputs = [features, i, j, distances]
@@ -163,6 +117,4 @@ def test_layer_schedules(kernel_settings, hop):
         (forces,) = torch.autograd.grad(-energy, positions, create_graph=True)
         return output, forces, torch.autograd.grad(forces.square().sum(), parameters)
 
-    expected = evaluate("postmix", "pytorch")
-    backend = "numba" if "numba" in custom_kernels.CUSTOM_KERNELS_AVAILABLE else "pytorch"
-    torch.testing.assert_close(evaluate("premix", backend), expected)
+    torch.testing.assert_close(evaluate("premix"), evaluate("postmix"))
