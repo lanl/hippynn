@@ -64,6 +64,9 @@ class _CacheEntry:
         # Sorting is asynchronous. Only reuse the result on the stream that sorted
         # the pairs. The CUDA stream already identifies its device.
         cache_key = torch.cuda.current_stream(key.device) if key.is_cuda else key.device
+        if key.is_cuda and cache_key.is_capturing():  # cache_key is the CUDA stream.
+            # Record the sort itself, since the pairs may change between graph replays.
+            return cls(key, output_size)
         entries, lock = _CACHE_STORE[cache_key]
         if not lock.acquire(blocking=False):
             CACHE_LOCK_MISSES += 1

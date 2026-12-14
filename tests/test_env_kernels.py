@@ -42,6 +42,23 @@ def test_envsum_after_pair_change():
     torch.testing.assert_close(compute(*args), envsum(*args))
 
 
+@pytest.mark.skipif("triton" not in ENV_KERNELS_AVAILABLE, reason="Requires Triton on CUDA")
+def test_envsum_after_pair_change_in_cuda_graph():
+    """Replay must sort the new pairs even if we warmed up with the same buffers."""
+    compute = MessagePassingKernels.get_implementation("triton").envsum
+    stream = torch.cuda.Stream()
+    with torch.cuda.stream(stream):
+        i, j = torch.tensor([[2, 0, 2], [1, 2, 0]], device="cuda")
+        args = torch.ones(3, 1, device="cuda"), torch.arange(1.0, 4.0, device="cuda")[:, None], i, j
+        compute(*args)
+        graph = torch.cuda.CUDAGraph()
+        with torch.cuda.graph(graph, stream=stream):
+            result = compute(*args)
+        i[0] = 0
+        graph.replay()
+        torch.testing.assert_close(result, envsum(*args))
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="Requires CUDA")
 @pytest.mark.parametrize("implementation", [name for name in ("numba", "cupy") if name in ENV_KERNELS_AVAILABLE])
 def test_sensesum_on_nondefault_stream(implementation):
