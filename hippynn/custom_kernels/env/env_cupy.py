@@ -147,15 +147,16 @@ class CupyGPUKernel:
     def __call__(self, dtype, BPG, TPB, array_args, shape_args):
 
         out_array = array_args[-1]
-        array_args = [cupy.asarray(a.detach().contiguous()).ravel() for a in array_args]
-        args = (*array_args, *shape_args)
+        with cupy.cuda.Stream.from_external(torch.cuda.current_stream(out_array.device)):
+            array_args = [cupy.asarray(a.detach().contiguous()).ravel() for a in array_args]
+            args = (*array_args, *shape_args)
 
-        if dtype == torch.float32:
-            self.kernel32(BPG, TPB, args)
-        elif dtype == torch.float64:
-            self.kernel64(BPG, TPB, args)
-        else:
-            raise ValueError("Bad dtype: {}".format(dtype))
+            if dtype == torch.float32:
+                self.kernel32(BPG, TPB, args)
+            elif dtype == torch.float64:
+                self.kernel64(BPG, TPB, args)
+            else:
+                raise ValueError("Bad dtype: {}".format(dtype))
 
         return out_array
 

@@ -42,6 +42,26 @@ def test_envsum_after_pair_change():
     torch.testing.assert_close(compute(*args), envsum(*args))
 
 
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="Requires CUDA")
+@pytest.mark.parametrize("implementation", [name for name in ("numba", "cupy") if name in ENV_KERNELS_AVAILABLE])
+def test_sensesum_on_nondefault_stream(implementation):
+    """The kernel must run after pytorch zeroes the output on the caller's stream."""
+    compute = MessagePassingKernels.get_implementation(implementation).sensesum
+    env = torch.ones(3, 2, 4, device="cuda")
+    features = torch.ones(3, 4, device="cuda")
+    i, j = torch.tensor([[0, 0, 1], [1, 2, 2]], device="cuda")
+    compute(env, features, i, j)  # Compile before delaying the stream.
+    stream = torch.cuda.Stream()
+    stream.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(stream):
+        # Delay output initialization so it would overwrite the result of
+        # a kernel mistakenly launched on the default stream.
+        torch.cuda._sleep(20_000_000)
+        result = compute(env, features, i, j)
+    torch.cuda.current_stream().wait_stream(stream)
+    torch.testing.assert_close(result, sensesum(env, features, i, j))
+
+
 @pytest.mark.skipif("numba" not in ENV_KERNELS_AVAILABLE, reason="Requires numba")
 def test_compiled_envsum():
     """The two derivatives of envsum are sensesum and featsum, including for an empty pair list."""
