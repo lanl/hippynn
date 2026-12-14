@@ -182,6 +182,8 @@ def _gather_table(terms, sizes):
     terms = F.pad(terms, (0, triton.next_power_of_2(degree) - degree), value=-1).to(torch.int32).contiguous()
     sizes = sizes.to(torch.int32)
     offsets = sizes.cumsum(0, dtype=sizes.dtype) - sizes
+    # Other CUDA streams may use the cached table as soon as we return.
+    torch.cuda.current_stream(terms.device).synchronize()
     return terms, sizes, offsets
 
 
