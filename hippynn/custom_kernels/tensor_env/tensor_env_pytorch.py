@@ -1,10 +1,8 @@
 """
 Pure pytorch implementation of tensor_envsum.
 """
-from functools import partial
 
 from ... import custom_kernels
-from ..indexmul_operations import envsum as indexmul_envsum
 from ..registry import TensorMessagePassingKernels
 
 
@@ -34,4 +32,3 @@ def tensor_envsum(tensors, sense, features, pair_first, pair_second, *, envsum=N
 
 pytorch_tensor_kernels = TensorMessagePassingKernels("pytorch", tensor_envsum)
 envsum_tensor_kernels = TensorMessagePassingKernels("envsum", tensor_envsum)
-indexmul_tensor_kernels = TensorMessagePassingKernels("indexmul", partial(tensor_envsum, envsum=indexmul_envsum))

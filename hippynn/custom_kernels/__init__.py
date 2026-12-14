@@ -21,8 +21,8 @@ preferred backend, but we may use other backends for individual families of kern
 
 For individual implementations, see e.g. :meth:`MessagePassingKernels.get_available_implementations`.
 Use ``USE_ENV_KERNELS`` rather than ``USE_CUSTOM_KERNELS`` to select ``"sparse"`` or ``"indexmul"``
-for envsum, sensesum and featsum. For tensor_envsum, ``USE_TENSOR_ENV_KERNELS``
-defaults to ``"indexmul"``. Select ``"envsum"`` to use the ordinary envsum instead.
+for envsum, sensesum and featsum. For tensor_envsum we prefer ``"triton_indexmul"``
+when available. Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` to use the ordinary envsum.
 
 For more information, see :doc:`/user_guide/ckernels`
 
@@ -50,7 +50,7 @@ from . import indexmul_operations  # Registers envsum, sensesum and featsum usin
 from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
 from .polynomials.autograd_wrapper import clear_polynomial_cache
-from .interaction_sums import clear_schedule_cache, interaction_sum, tensor_envsum
+from .interaction_sums import clear_schedule_cache, interaction_sum
 
 
 class CustomKernelError(Exception):
@@ -136,11 +136,9 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         - :func:`hippynn.custom_kernels.envsum`
         - :func:`hippynn.custom_kernels.sensesum`
         - :func:`hippynn.custom_kernels.featsum`
+        - :func:`hippynn.custom_kernels.tensor_envsum`
         - :func:`hippynn.custom_kernels.indexmul`
         - :func:`hippynn.custom_kernels.hop_invariants`
-
-    It also selects the implementation used by :func:`hippynn.custom_kernels.tensor_envsum`.
-    By default this uses the selected indexmul kernel.
 
     With ``"auto"`` we use the first available recommendation for each family.
     If you specify a package, e.g. ``"triton"``, we consider only implementations
@@ -158,7 +156,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     """
     populate_custom_kernel_availability()
 
-    global envsum, sensesum, featsum, _tensor_envsum, indexmul, hop_invariants, CUSTOM_KERNELS_ACTIVE
+    global envsum, sensesum, featsum, tensor_envsum, indexmul, hop_invariants, CUSTOM_KERNELS_ACTIVE
 
     if active is False:
         active = "pytorch"
@@ -198,7 +196,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     envsum = env_kernels.envsum
     sensesum = env_kernels.sensesum
     featsum = env_kernels.featsum
-    _tensor_envsum = tensor_kernels.tensor_envsum
+    tensor_envsum = tensor_kernels.tensor_envsum
     indexmul = indexmul_kernels.indexmul
     hop_invariants = polynomial_kernels.hop_invariants
     CUSTOM_KERNELS_ACTIVE = backend
@@ -213,7 +211,7 @@ CUSTOM_KERNELS_ACTIVE = None  #: Global selection, before applying the individua
 envsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.envsum` for more information.
 sensesum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.sensesum` for more information.
 featsum = None  #: See :func:`hippynn.custom_kernels.env.env_pytorch.featsum` for more information.
-_tensor_envsum = None  # Tensor kernel called by the public tensor_envsum dispatcher.
+tensor_envsum = None  #: See :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum` for more information.
 indexmul = None  #: See :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_pytorch.indexmul` for more information.
 hop_invariants = None  #: See :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants` for more information.
 
@@ -228,7 +226,7 @@ except Exception as error:
     envsum = env_pytorch.envsum
     sensesum = env_pytorch.sensesum
     featsum = env_pytorch.featsum
-    _tensor_envsum = tensor_env_pytorch.tensor_envsum
+    tensor_envsum = tensor_env_pytorch.tensor_envsum
     indexmul = indexmul_pytorch.indexmul
     hop_invariants = polynomials_pytorch.calc_invariants
     CUSTOM_KERNELS_ACTIVE = "pytorch"

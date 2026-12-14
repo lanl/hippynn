@@ -7,7 +7,7 @@ import torch
 
 from hippynn import custom_kernels, settings
 from hippynn.custom_kernels import interaction_sums
-from hippynn.custom_kernels.registry import IndexMulKernels
+from hippynn.custom_kernels.registry import IndexMulKernels, TensorMessagePassingKernels
 from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
 from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule
 from hippynn.layers.hiplayers.tensors import TensorExtractor
@@ -74,17 +74,15 @@ def test_interaction_sum_gradients(kernel_settings, implementation, angular, emp
 
 
 def test_tensor_envsum_selection(kernel_settings):
-    """Changing the tensor sum need not change the ordinary envsum."""
-    from hippynn.custom_kernels import tensor_envsum
-
-    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
-    args = torch.randn(3, 2), torch.randn(3, 4), torch.randn(3, 5), i, j
+    """Automatic selection prefers triton indexmul without changing the ordinary envsum."""
+    kernel_settings.USE_TENSOR_ENV_KERNELS = "auto"
     custom_kernels.set_custom_kernels("pytorch")
-    expected = tensor_envsum(*args)
-    kernel_settings.USE_TENSOR_ENV_KERNELS = "indexmul"
-    custom_kernels.set_custom_kernels("pytorch")
-    with patch.object(custom_kernels, "envsum", side_effect=AssertionError):
-        torch.testing.assert_close(tensor_envsum(*args), expected)
+    assert custom_kernels.tensor_envsum is TensorMessagePassingKernels.get_implementation("envsum").tensor_envsum
+    envsum = custom_kernels.envsum
+    custom_kernels.set_custom_kernels("auto")
+    if "triton" in IndexMulKernels.get_available_implementations():
+        assert custom_kernels.tensor_envsum is TensorMessagePassingKernels.get_implementation("triton_indexmul").tensor_envsum
+    assert custom_kernels.envsum is envsum
 
 
 def test_interaction_sum_fallback(kernel_settings):

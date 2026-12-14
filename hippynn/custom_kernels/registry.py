@@ -128,7 +128,7 @@ class TensorMessagePassingKernels(KernelRegistry):
 
     ops = ("tensor_envsum",)
     setting = "USE_TENSOR_ENV_KERNELS"
-    recommended = ("triton", "pytorch")
+    recommended = ("triton_indexmul", "triton", "pytorch")
 
 
 class IndexMulKernels(KernelRegistry):

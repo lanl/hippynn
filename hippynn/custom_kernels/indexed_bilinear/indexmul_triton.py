@@ -28,6 +28,7 @@ example, a transpose can give us a stride proportional to the number of atoms
 or pairs. We don't want to recompile every time this number changes.
 """
 
+from functools import partial
 from itertools import product
 import math
 
@@ -35,7 +36,9 @@ import torch
 import triton
 import triton.language as tl
 
-from ..registry import IndexMulKernels
+from ..indexmul_operations import envsum as indexmul_envsum
+from ..registry import IndexMulKernels, TensorMessagePassingKernels
+from ..tensor_env.tensor_env_pytorch import tensor_envsum
 from ..triton_autotune import WIDE_TILES, get_autotuner, launch
 from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
@@ -470,3 +473,7 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
 
 indexmul = wrap_indexmul("triton", cpu=numba_indexmul, cuda=triton_indexmul)
 triton_indexmul_kernels = IndexMulKernels("triton", indexmul)
+
+# Select the triton implementation here, independently of USE_INDEXMUL_KERNELS.
+triton_envsum = partial(indexmul_envsum, indexmul=indexmul)
+triton_indexmul_tensor_kernels = TensorMessagePassingKernels("triton_indexmul", partial(tensor_envsum, envsum=triton_envsum))

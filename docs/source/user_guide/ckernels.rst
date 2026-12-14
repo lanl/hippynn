@@ -116,8 +116,8 @@ For example, with ``USE_CUSTOM_KERNELS = "triton"`` we try ``"triton_codegen"`` 
 polynomials, followed by ``"triton"`` and then ``"pytorch"``.
 
 You can also select particular implementations using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
-``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. Except for ``USE_TENSOR_ENV_KERNELS``,
-these default to ``"auto"``, meaning to follow the rule above. If you set ``USE_POLYNOMIAL_KERNELS = "triton"``,
+``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. These default to ``"auto"``, meaning
+to follow the rule above. If you set ``USE_POLYNOMIAL_KERNELS = "triton"``,
 we use that particular implementation even if ``"triton_codegen"`` is available. If you ask for
 an implementation that is unavailable, we raise an error.
 
@@ -130,10 +130,11 @@ implementation of indexmul even for the ordinary environment sums, you could do 
     hippynn.settings.USE_ENV_KERNELS = "indexmul"
     hippynn.custom_kernels.set_custom_kernels("triton")
 
-For HIP-NN-TS and the postmix calculation in HIP-HOP-NN, ``USE_TENSOR_ENV_KERNELS``
-defaults to ``"indexmul"``, independently of ``USE_ENV_KERNELS``. Set it to ``"envsum"``
-(or equivalently ``"pytorch"``) to use the ordinary ``envsum``, or ``"triton"`` to use the
-fused tensor kernel. With ``"auto"`` we try the fused kernel first, then ``"pytorch"``.
+For HIP-NN-TS and the postmix calculation in HIP-HOP-NN, we try ``"triton_indexmul"``
+first, then the fused tensor kernel (``"triton"``) and finally ``"pytorch"``. The first
+uses the triton implementation of indexmul independently of ``USE_INDEXMUL_KERNELS``.
+Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` (or equivalently ``"pytorch"``) to use
+the ordinary ``envsum`` selected by ``USE_ENV_KERNELS``.
 
 Note that :func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel
 settings when it is called, whereas you can change ``INTERACTION_SCHEDULE`` and
@@ -249,8 +250,8 @@ by :math:`T^t_p`, the sum over neighbors becomes
 
     e^{t,\nu}_{i,a} = \sum_{p:p_i=i} T^t_p s^\nu_p z_{p_j,a}.
 
-By default :func:`~hippynn.custom_kernels.tensor_envsum` takes the outer product of :math:`T`
-with :math:`s` for each pair and uses indexmul to sum over neighbors. We can also use this
+With ``"triton_indexmul"``, :func:`~hippynn.custom_kernels.tensor_envsum` takes the outer product
+of :math:`T` with :math:`s` for each pair and uses indexmul to sum over neighbors. We can also use this
 product in place of the sensitivities in :func:`~hippynn.custom_kernels.envsum`. In either
 case we have to store :math:`N_\mathrm{tensor}` times as many sensitivities for each pair of atoms.
 

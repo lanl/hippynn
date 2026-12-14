@@ -93,7 +93,7 @@ The following settings are available:
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_INDEXMUL_KERNELS
-     - Override USE_CUSTOM_KERNELS for indexmul, used in premix and when USE_TENSOR_ENV_KERNELS or USE_ENV_KERNELS is set to indexmul.
+     - Override USE_CUSTOM_KERNELS for indexmul, used in premix and when USE_ENV_KERNELS is set to indexmul.
      - auto, true, false, pytorch, numba, triton
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
@@ -109,8 +109,8 @@ The following settings are available:
      - Yes
    * - USE_TENSOR_ENV_KERNELS
      - Select the sum over neighbors in HIP-NN-TS and in the postmix calculation for HIP-HOP-NN. See :doc:`/user_guide/ckernels`.
-     - indexmul, envsum, triton, pytorch, auto, true, false
-     - indexmul
+     - auto, true, false, pytorch, envsum, triton, triton_indexmul
+     - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_POLYNOMIAL_KERNELS
      - Override USE_CUSTOM_KERNELS for hop_invariants, the calculation of rotational invariants in HIP-HOP-NN.

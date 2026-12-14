@@ -16,7 +16,7 @@ from .registry import MessagePassingKernels
 # In the backwards pass for a slice or a selection, pytorch can allocate a tensor of zeros
 # as large as the input and copy the gradient into it. We pay for this again when we
 # differentiate the backwards pass in training to forces.
-def envsum(sensitivities, features, pair_first, pair_second):
+def envsum(sensitivities, features, pair_first, pair_second, *, indexmul=None):
     """
     Computes the outer product of the sensitivities of each pair with the features
     of the atom at pair_second, accumulating the result onto pair_first.
@@ -26,9 +26,12 @@ def envsum(sensitivities, features, pair_first, pair_second):
     :param features: (n_atoms, n_feat) floating point tensor
     :param pair_first: (n_pairs,) index tensor indicating first atom of pair
     :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :param indexmul: indexed bilinear product, by default the active indexmul implementation
     :return: env (n_atoms, n_nu, n_feat) floating point tensor
     """
-    result = custom_kernels.indexmul(
+    if indexmul is None:
+        indexmul = custom_kernels.indexmul
+    result = indexmul(
         sensitivities.unsqueeze(2).unsqueeze(3),
         features.unsqueeze(2).unsqueeze(3),
         alpha=None,
