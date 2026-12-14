@@ -102,7 +102,59 @@ Comparison Table
    together in two or more sets of pairs due to small systems with periodic boundary conditions.
 
 
-For information on how to set the custom kernels, see :doc:`settings`
+Selecting Custom Kernels
+------------------------
+
+With the default setting of ``USE_CUSTOM_KERNELS = "auto"``, we use the first available
+recommendation for each family of kernels. For example, if we can use triton for envsum but
+not for the polynomials, we can still use numba for the polynomials. We don't need to time
+any calculations to make this choice.
+
+If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"`` or ``"pytorch"``), we use
+its recommended implementations, reverting to pytorch for operations for which none are available.
+For example, with ``USE_CUSTOM_KERNELS = "triton"`` we try ``"triton_codegen"`` for the
+polynomials, followed by ``"triton"`` and then ``"pytorch"``.
+
+You can also select particular implementations using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
+``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. The default for each of these is
+``"auto"``, meaning to follow the rule above. If you set ``USE_POLYNOMIAL_KERNELS = "triton"``,
+we use that particular implementation even if ``"triton_codegen"`` is available. If you ask for
+an implementation that is unavailable, we raise an error.
+
+For example, to have hippynn choose the order of the interaction sum, and use the triton
+implementation of indexmul even for the ordinary environment sums, you could do the following::
+
+    import hippynn
+
+    hippynn.settings.INTERACTION_SCHEDULE = "auto"
+    hippynn.settings.USE_ENV_KERNELS = "indexmul"
+    hippynn.custom_kernels.set_custom_kernels("triton")
+
+For HIP-HOP-NN this still allows the triton implementation of ``tensor_envsum`` in
+postmix. To use indexmul for both orders, also set ``USE_TENSOR_ENV_KERNELS = "pytorch"``
+before calling :func:`~hippynn.custom_kernels.set_custom_kernels`. The pytorch implementation
+forms the outer product of the tensor components and sensitivities and calls ``envsum``,
+which we have selected to use indexmul.
+
+Note that :func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel
+settings when it is called, whereas you can change ``INTERACTION_SCHEDULE`` and
+``TRITON_AUTOTUNE`` directly between calls to the interaction layer. See :doc:`settings`
+for a list of the available options.
+
+
+Autotuning the triton kernels
+-----------------------------
+
+The first time we use ``envsum``, ``tensor_envsum``, ``indexmul`` or their derivatives
+for a given layer size, triton tries a few configurations and uses the fastest one.
+This is the default (``TRITON_AUTOTUNE = "fast"``).
+
+To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``. We still have to compile
+the kernels. To try more configurations, use ``"moderate"`` or ``"full"``. The latter
+can take several minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
+
+We keep the results for each setting separately. For example, if you switch from
+``"fast"`` to ``"off"`` and back to ``"fast"``, we can reuse the original timings.
 
 
 Detailed Explanation
@@ -350,6 +402,10 @@ and ``n_max`` on the same device and with the same floating point type share the
 and their derivatives. To clear these tables and the triton evaluators built from them, call
 ``hippynn.custom_kernels.clear_polynomial_cache()``.
 
+If you use ``torch.compile`` with ``fullgraph=True``, run the calculation once without
+compilation so we can construct the polynomials before pytorch traces the calculation.
+Repeat this step if you clear the polynomial cache.
+
 On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL_KERNELS``:
 
 * ``"triton"`` computes all the invariants for a group of tensor features in one triton program.
@@ -368,58 +424,3 @@ Both the numba and triton implementations do this (see ``PYTORCH_L_MAX`` in each
 To compare the speed with pytorch for each value of ``l_max``, with ``n_max=4``, run::
 
     python -m hippynn.custom_kernels.polynomials.test_speed_polynomials
-
-
-Selecting Custom Kernels
-------------------------
-
-With the default setting of ``USE_CUSTOM_KERNELS = "auto"``, we use the first available
-recommendation for each family of kernels. For example, if we can use triton for envsum but
-not for the polynomials, we can still use numba for the polynomials. We don't need to time
-any calculations to make this choice.
-
-If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"`` or ``"pytorch"``), we use
-its recommended implementations, reverting to pytorch for operations for which none are available.
-For example, with ``USE_CUSTOM_KERNELS = "triton"`` we try ``"triton_codegen"`` for the
-polynomials, followed by ``"triton"`` and then ``"pytorch"``.
-
-You can also select particular implementations using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
-``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. The default for each of these is
-``"auto"``, meaning to follow the rule above. If you set ``USE_POLYNOMIAL_KERNELS = "triton"``,
-we use that particular implementation even if ``"triton_codegen"`` is available. If you ask for
-an implementation that is unavailable, we raise an error.
-
-For example, to have hippynn choose the order of the interaction sum, and use the triton
-implementation of indexmul even for the ordinary environment sums, you could do the following::
-
-    import hippynn
-
-    hippynn.settings.INTERACTION_SCHEDULE = "auto"
-    hippynn.settings.USE_ENV_KERNELS = "indexmul"
-    hippynn.custom_kernels.set_custom_kernels("triton")
-
-For HIP-HOP-NN this still allows the triton implementation of ``tensor_envsum`` in
-postmix. To use indexmul for both orders, also set ``USE_TENSOR_ENV_KERNELS = "pytorch"``
-before calling :func:`~hippynn.custom_kernels.set_custom_kernels`. The pytorch implementation
-forms the outer product of the tensor components and sensitivities and calls ``envsum``,
-which we have selected to use indexmul.
-
-Note that :func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel
-settings when it is called, whereas you can change ``INTERACTION_SCHEDULE`` and
-``TRITON_AUTOTUNE`` directly between calls to the interaction layer. See :doc:`settings`
-for a list of the available options.
-
-
-Autotuning the triton kernels
------------------------------
-
-The first time we use ``envsum``, ``tensor_envsum``, ``indexmul`` or their derivatives
-for a given layer size, triton tries a few configurations and uses the fastest one.
-This is the default (``TRITON_AUTOTUNE = "fast"``).
-
-To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``. We still have to compile
-the kernels. To try more configurations, use ``"moderate"`` or ``"full"``. The latter
-can take several minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
-
-We keep the results for each setting separately. For example, if you switch from
-``"fast"`` to ``"off"`` and back to ``"fast"``, we can reuse the original timings.
