@@ -22,6 +22,16 @@ from .. import custom_kernels, settings
 from .indexmul_operations import angsum, mixmsg
 
 
+def tensor_envsum(tensors, sense, features, pair_first, pair_second):
+    """
+    Sum the outer product of the tensor components, sensitivities and features
+    over neighbors. The result has shape (n_atoms, n_tensor * n_sensitivities, n_features).
+
+    ``USE_TENSOR_ENV_KERNELS`` selects the implementation. By default we use indexmul.
+    """
+    return custom_kernels._tensor_envsum(tensors, sense, features, pair_first, pair_second)
+
+
 def postmix(sense, features, weights, pair_first, pair_second, angular=None):
     """Computes the environment and then multiplies it by the interaction weights."""
     n_dist, nf_out, nf_in = weights.shape
@@ -171,7 +181,7 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
             settings.TRITON_AUTOTUNE,
             custom_kernels.indexmul,
             custom_kernels.envsum,
-            custom_kernels.tensor_envsum,
+            custom_kernels._tensor_envsum,
         )
         schedule = _schedule_cache.get(key)
         if schedule is None:

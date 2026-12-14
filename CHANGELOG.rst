@@ -96,6 +96,8 @@ New Features:
   and polynomial evaluations as pytorch custom operators for use with ``torch.compile``.
 - Added ``custom_kernels.indexmul`` with pytorch, numba and triton implementations.
   Set ``USE_ENV_KERNELS="indexmul"`` to use it for ``envsum``, ``sensesum`` and ``featsum``.
+- ``custom_kernels.tensor_envsum`` uses indexmul by default. Set ``USE_TENSOR_ENV_KERNELS``
+  to ``"envsum"`` for the ordinary environment sum or ``"triton"`` for the fused tensor kernel.
 - In scalar HIP-NN and HIP-HOP-NN we can now multiply the features by the interaction
   weights before summing over neighbors (``INTERACTION_SCHEDULE="premix"``) or afterwards
   (``"postmix"``, the default). Use ``"heuristic"`` or ``"auto"`` to choose the order for each layer.

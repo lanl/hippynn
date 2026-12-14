@@ -39,7 +39,7 @@ def kernel_settings():
     schedule = settings.INTERACTION_SCHEDULE
     # Use the uncompiled PyTorch reference for postmix, including the envsum inside tensor_envsum.
     settings.USE_ENV_KERNELS = "_pytorch_raw"
-    settings.USE_TENSOR_ENV_KERNELS = "pytorch"
+    settings.USE_TENSOR_ENV_KERNELS = "envsum"
     settings.USE_INDEXMUL_KERNELS = settings.USE_POLYNOMIAL_KERNELS = "auto"
     yield settings
     settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS = env, tensor_env
@@ -71,6 +71,20 @@ def test_interaction_sum_gradients(kernel_settings, implementation, angular, emp
         return y, gradients, force_grads
 
     torch.testing.assert_close(evaluate(interaction_sums.premix), evaluate(interaction_sums.postmix))
+
+
+def test_tensor_envsum_selection(kernel_settings):
+    """Changing the tensor sum need not change the ordinary envsum."""
+    from hippynn.custom_kernels import tensor_envsum
+
+    i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
+    args = torch.randn(3, 2), torch.randn(3, 4), torch.randn(3, 5), i, j
+    custom_kernels.set_custom_kernels("pytorch")
+    expected = tensor_envsum(*args)
+    kernel_settings.USE_TENSOR_ENV_KERNELS = "indexmul"
+    custom_kernels.set_custom_kernels("pytorch")
+    with patch.object(custom_kernels, "envsum", side_effect=AssertionError):
+        torch.testing.assert_close(tensor_envsum(*args), expected)
 
 
 def test_interaction_sum_fallback(kernel_settings):

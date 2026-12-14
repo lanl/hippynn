@@ -11,8 +11,8 @@ if torch.cuda.is_available():
     CUDA_STATUSES.append(True)
 
 TENSOR_KERNELS_AVAILABLE = TensorMessagePassingKernels.get_available_implementations()
-# The pytorch implementation is the reference, so it is not tested against itself.
-TEST_KERNELS = list(set(TENSOR_KERNELS_AVAILABLE + ["triton"]) - {"pytorch"})
+# The pytorch and envsum names refer to the same reference implementation.
+TEST_KERNELS = sorted(set(TENSOR_KERNELS_AVAILABLE + ["triton"]) - {"pytorch", "envsum"})
 
 KERNEL_PARAMETRIZATION = []
 for kname in TEST_KERNELS:
