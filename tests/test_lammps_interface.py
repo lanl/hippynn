@@ -414,7 +414,9 @@ def test_mliap_runs_on_its_model_device_when_built_directly_and_after_saving(int
 
 
 @ignore_sensitivity_warning
-def test_mliap_runs_in_lammps():
+@pytest.mark.parametrize("distance_unit", [None, 10.0])
+@pytest.mark.parametrize("from_file", [False, True], ids=["built", "file"])
+def test_mliap_runs_in_lammps(tmp_path, distance_unit, from_file):
     try:
         from lammps import lammps as Lammps
         import_module("lammps.mliap.mliap_unified_abc")
@@ -430,20 +432,28 @@ def test_mliap_runs_in_lammps():
 
         energy = energy_node()
         mliap.activate_mliappy(lmp)
-        unified = MLIAPInterface(energy, ELEMENTS)
-        mliap.load_unified(unified)
+        unified = MLIAPInterface(energy, ELEMENTS, distance_unit=distance_unit)
+        if from_file:  # As an input script loads it.
+            source = tmp_path / "model.pt"
+            torch.save(unified, source)
+        else:
+            mliap.load_unified(unified)
+            source = "EXISTS"
+        # distance_unit is the model's distance unit in LAMMPS units, so LAMMPS sees the molecule that much larger.
+        scale = distance_unit or 1.0
         lmp.commands_list(
             [
                 "units metal",
                 "atom_style atomic",
                 "atom_modify map array",
                 "boundary m m m",
-                "region box block -5 5 -5 5 -5 5",
+                f"region box block {-5 * scale} {5 * scale} {-5 * scale} {5 * scale} {-5 * scale} {5 * scale}",
                 "create_box 2 box",
-                *(f"create_atoms {1 if z == 8 else 2} single {x} {y} {w}" for z, (x, y, w) in zip(WATER_Z, WATER_R)),
+                *(f"create_atoms {1 if z == 8 else 2} single {x} {y} {w}"
+                  for z, (x, y, w) in zip(WATER_Z, WATER_R * scale)),
                 "mass 1 15.999",
                 "mass 2 1.008",
-                "pair_style mliap unified EXISTS 0",
+                f"pair_style mliap unified {source} 0",
                 "pair_coeff * * O H",
                 "run 0",
             ]
@@ -451,13 +461,14 @@ def test_mliap_runs_in_lammps():
         expected_energy, expected_forces = predict(energy)
         assert lmp.get_thermo("pe") == pytest.approx(expected_energy, abs=1e-5)
         forces = np.array(lmp.gather_atoms("f", 1, 3)).reshape(-1, 3)
-        np.testing.assert_allclose(forces, expected_forces, atol=1e-5)
-        live_interface = unified.interface
-        assert live_interface is not None
-        loaded = unpickled(unified)
-        assert loaded.interface is None
-        assert unified.interface is live_interface
-        lmp.command("run 0")
-        assert lmp.get_thermo("pe") == pytest.approx(expected_energy, abs=1e-5)
+        np.testing.assert_allclose(forces, expected_forces / scale, atol=1e-5)
+        if not from_file:  # LAMMPS holds this object: saving it must not detach LAMMPS from it.
+            live_interface = unified.interface
+            assert live_interface is not None
+            loaded = unpickled(unified)
+            assert loaded.interface is None
+            assert unified.interface is live_interface
+            lmp.command("run 0")
+            assert lmp.get_thermo("pe") == pytest.approx(expected_energy, abs=1e-5)
     finally:
         lmp.close()
