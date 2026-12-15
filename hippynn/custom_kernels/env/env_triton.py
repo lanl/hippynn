@@ -143,7 +143,7 @@ def envsum_kernel(
 
     start = tl.load(atom_starts_ptr + atom_id, mask=valid_atom_id, other=0)
     end = tl.load(atom_starts_ptr + atom_id + 1, mask=valid_atom_id, other=0)
-    target_id = tl.load(atom_ids_ptr + atom_id, mask=valid_atom_id, other=0)
+    target_id = tl.load(atom_ids_ptr + atom_id, mask=valid_atom_id, other=0).to(tl.int64)
 
     sens_block_ids = tl.arange(0, SENS_BLOCK_SIZE) + (sens_id * SENS_BLOCK_SIZE)
     feat_block_ids = tl.arange(0, FEAT_BLOCK_SIZE) + (feat_id * FEAT_BLOCK_SIZE)
@@ -158,7 +158,7 @@ def envsum_kernel(
     for ind in range(start, end):
         # [SENS_BLOCK_SIZE,], coming from the pair sensitivity
         s = tl.load(sens_ptr + (ind * sens_size) + sens_block_ids, mask=valid_sens, other=0.0)
-        atom2_id = tl.load(psecond_ptr + ind)
+        atom2_id = tl.load(psecond_ptr + ind).to(tl.int64)
         # [FEAT_BLOCK_SIZE,], coming from the neighbor feature
         feat = tl.load(feat_ptr + (atom2_id * feat_size) + feat_block_ids, mask=valid_feat, other=0.0)
         # temp_mat and tmp is [SENS_BLOCK_SIZE, FEAT_BLOCK_SIZE]
@@ -230,13 +230,13 @@ def sensesum_kernel(
     FEAT_BLOCK_SIZE: tl.constexpr,
     dtype: tl.constexpr = tl.float32,
 ):
-    pair_id = tl.program_id(axis=0)
+    pair_id = tl.program_id(axis=0).to(tl.int64)
     sense_id = tl.program_id(axis=1)
     num_feat_blocks: tl.constexpr = tl.cdiv(feat_size, FEAT_BLOCK_SIZE)
     valid_pair = pair_id < pair_size
 
-    first = tl.load(pfirst_ptr + pair_id, mask=valid_pair, other=0)
-    second = tl.load(psecond_ptr + pair_id, mask=valid_pair, other=0)
+    first = tl.load(pfirst_ptr + pair_id, mask=valid_pair, other=0).to(tl.int64)
+    second = tl.load(psecond_ptr + pair_id, mask=valid_pair, other=0).to(tl.int64)
 
     sens_block_ids = tl.arange(0, SENS_BLOCK_SIZE) + (sense_id * SENS_BLOCK_SIZE)
     feat_block_ids = tl.arange(0, FEAT_BLOCK_SIZE)
@@ -332,7 +332,7 @@ def featsum_kernel(
 
     start = tl.load(atom2_starts_ptr + atom_id, mask=valid_atom, other=0)
     end = tl.load(atom2_starts_ptr + atom_id + 1, mask=valid_atom, other=0)
-    target_id = tl.load(atom2_ids_ptr + atom_id, mask=valid_atom, other=0)
+    target_id = tl.load(atom2_ids_ptr + atom_id, mask=valid_atom, other=0).to(tl.int64)
 
     feat_block_ids = tl.arange(0, FEAT_BLOCK_SIZE) + (feat_id * FEAT_BLOCK_SIZE)
 
@@ -346,7 +346,7 @@ def featsum_kernel(
             valid_sens = sens_block_ids < sens_size
             # [SENS_BLOCK_SIZE,], coming from the pair sensitivity
             sense = tl.load(sens_ptr + (ind * sens_size) + sens_block_ids, mask=valid_sens, other=0.0)
-            atom1_ind = tl.load(pfirst_ptr + ind)
+            atom1_ind = tl.load(pfirst_ptr + ind).to(tl.int64)
             # [SENS_BLOCK_SIZE, FEAT_BLOCK_SIZE]
             env_block_ids = sens_block_ids[:, None] * feat_size + feat_block_ids[None, :]
             valid_env = valid_sens[:, None] & valid_feat[None, :]
