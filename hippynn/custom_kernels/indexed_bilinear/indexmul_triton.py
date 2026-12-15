@@ -265,13 +265,9 @@ def _prune_indexmul(configs, named_args, *, atom, **kwargs):
         tiles = [(shape(128), 1, 1, False), (shape(64), 1, 2, False)]
         moderate = {shape(64), shape(128)}
 
-    def tile_major_fits(blocks):
-        # Tile-major order uses the second grid dimension for output tiles.
-        return math.prod(triton.cdiv(n, b) for n, b in zip(sizes, blocks)) <= 65535
-
     def alternate_mode(blocks, bk, w):
         if not atom:
-            return dot and tile_major_fits(blocks)
+            return dot
         # Pipeline the neighbor loop when K fits in one block and
         # there's room for another pair of input tiles.
         u, v, c = blocks
@@ -304,8 +300,7 @@ def _prune_indexmul(configs, named_args, *, atom, **kwargs):
         if (blocks, bk, w, mode) in fast:
             choices.append(config)
         elif level == "full" and 2 * volume >= warp_size * w:
-            if atom or not mode or tile_major_fits(blocks):
-                choices.append(config)
+            choices.append(config)
         elif level in ("moderate", "full") and blocks in moderate:
             # Keep small tiles even when they fall below the half-warp
             # cutoff for the exhaustive search. Only try four warps if
@@ -329,7 +324,7 @@ def _prune_indexmul(configs, named_args, *, atom, **kwargs):
     prune_configs_by={"early_config_prune": partial(_prune_indexmul, atom=True)},
     cache_results=True,
 )
-@triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET", "DEGREE_BITS", "LAYOUT"])
+@triton.jit(do_not_specialize=["N_ROWS", "ATOM_COUNT_BUCKET", "DEGREE_BITS", "LAYOUT"])
 def indexmul_atom_owned(
     X,
     Z,
@@ -338,6 +333,7 @@ def indexmul_atom_owned(
     Y,
     STARTS,
     ORDER,
+    N_ROWS,
     U: tl.constexpr,
     V: tl.constexpr,
     C: tl.constexpr,
@@ -360,25 +356,27 @@ def indexmul_atom_owned(
     LOOP_STAGES: tl.constexpr,
 ):
     """Computes indexmul with a sum over neighbors, as in envsum and featsum."""
-    # Consecutive groups of n_tiles programs each calculate the result for one atom.
     dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
     n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
-    pid = tl.program_id(0).to(tl.int64)
-    atom = pid // n_tiles
-    u, v, c = _tile_indices(pid % n_tiles, V, C, BU, BV, BC)
+    # Each group of n_tiles tasks calculates the result for one atom. Usually
+    # each program has just one task. On large grids we stride by the grid size.
+    n_tasks = N_ROWS.to(tl.int64) * n_tiles
+    for task in range(tl.program_id(0).to(tl.int64), n_tasks, tl.num_programs(0).to(tl.int64)):
+        atom = task // n_tiles
+        u, v, c = _tile_indices(task % n_tiles, V, C, BU, BV, BC)
 
-    # STARTS gives the first pair for this atom in the sorted list. We use ORDER
-    # to look up the original pair number rather than sorting X and Z as well.
-    # If the atom has no neighbors, start == stop and we store zeros.
-    # With LOOP_STAGES > 1, triton can start loading data for the next neighbor
-    # while we are still computing the contribution of this one.
-    acc = tl.zeros((BU, BV, BC), dtype)
-    start = tl.load(STARTS + atom)
-    stop = tl.load(STARTS + atom + 1)
-    for edge in tl.range(start, stop, num_stages=LOOP_STAGES):
-        p = tl.load(ORDER + edge)
-        acc += _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
-    _store(Y, acc, atom, u, v, c, U, V, C)
+        # STARTS gives the first pair for this atom in the sorted list. We use ORDER
+        # to look up the original pair number rather than sorting X and Z as well.
+        # If the atom has no neighbors, start == stop and we store zeros.
+        # With LOOP_STAGES > 1, triton can start loading data for the next neighbor
+        # while we are still computing the contribution of this one.
+        acc = tl.zeros((BU, BV, BC), dtype)
+        start = tl.load(STARTS + atom)
+        stop = tl.load(STARTS + atom + 1)
+        for edge in tl.range(start, stop, num_stages=LOOP_STAGES):
+            p = tl.load(ORDER + edge)
+            acc += _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
+        _store(Y, acc, atom, u, v, c, U, V, C)
 
 
 @register_autotuner
@@ -388,13 +386,14 @@ def indexmul_atom_owned(
     prune_configs_by={"early_config_prune": partial(_prune_indexmul, atom=False)},
     cache_results=True,
 )
-@triton.jit(do_not_specialize=["PAIR_COUNT_BUCKET", "LAYOUT"])
+@triton.jit(do_not_specialize=["N_ROWS", "PAIR_COUNT_BUCKET", "LAYOUT"])
 def indexmul_pair_owned(
     X,
     Z,
     ALPHA,
     BETA,
     Y,
+    N_ROWS,
     U: tl.constexpr,
     V: tl.constexpr,
     C: tl.constexpr,
@@ -417,20 +416,21 @@ def indexmul_pair_owned(
 ):
     """Computes indexmul for each pair separately, as in sensesum."""
     dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
-    # We can number the programs two ways. If we vary the pair index first,
-    # nearby pairs with the same neighbor may reuse its features. If we vary
-    # the tile index first, nearby programs use the same pair of input rows.
-    if TILE_MAJOR:
-        p = tl.program_id(0).to(tl.int64)
-        tile = tl.program_id(1)
-    else:
-        n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
-        pid = tl.program_id(0).to(tl.int64)
-        p = pid // n_tiles
-        tile = pid % n_tiles
-    u, v, c = _tile_indices(tile, V, C, BU, BV, BC)
-    acc = _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
-    _store(Y, acc, p, u, v, c, U, V, C)
+    n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
+    n_tasks = N_ROWS.to(tl.int64) * n_tiles
+    for task in range(tl.program_id(0).to(tl.int64), n_tasks, tl.num_programs(0).to(tl.int64)):
+        # We can number the tasks two ways. If we vary the pair index first,
+        # nearby pairs with the same neighbor may reuse its features. If we vary
+        # the tile index first, nearby programs use the same pair of input rows.
+        if TILE_MAJOR:
+            p = task % N_ROWS
+            tile = task // N_ROWS
+        else:
+            p = task // n_tiles
+            tile = task % n_tiles
+        u, v, c = _tile_indices(tile, V, C, BU, BV, BC)
+        acc = _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
+        _store(Y, acc, p, u, v, c, U, V, C)
 
 
 def _unit_axis(t):
@@ -446,6 +446,11 @@ def _unit_axis(t):
     return min(axes, key=lambda a: (t.stride(a), -a), default=0)
 
 
+# HIP requires grid size times threads per program to be less than 2**32
+# along each axis. Allow for up to eight 64-lane waves per program.
+_MAX_PROGRAMS = (2**32 - 1) // (8 * 64)
+
+
 def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     y = _empty_output(x, z, alpha, beta, gamma, output_size)
     if not x.numel() or not z.numel() or not y.numel() or (gamma is not None and not len(gamma)):
@@ -454,7 +459,7 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
 
     def grid(meta):
         tiles = triton.cdiv(u, meta["BU"]) * triton.cdiv(v, meta["BV"]) * triton.cdiv(c, meta["BC"])
-        return (rows, tiles) if meta.get("TILE_MAJOR") else (rows * tiles,)
+        return (min(rows * tiles, _MAX_PROGRAMS),)
 
     # We don't want to repeat the autotuning for small changes in batch size.
     # Group the numbers of atoms or pairs by factors of 16, and the mean numbers
@@ -464,7 +469,7 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     # the actual strides, which can depend on batch size.
     layout = 4 * _unit_axis(x) + _unit_axis(z)
     count_bucket = rows.bit_length() // 4
-    sizes = dict(U=u, V=v, C=c, K=x.shape[-1], LAYOUT=layout)
+    sizes = dict(N_ROWS=rows, U=u, V=v, C=c, K=x.shape[-1], LAYOUT=layout)
     # The stride along an axis of length one is immaterial.
     for prefix, operand in (("SX", x), ("SZ", z)):
         for axis, size in enumerate(operand.shape):
