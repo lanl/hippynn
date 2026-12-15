@@ -82,7 +82,8 @@ def evaluate_polynomials_kernel(
     monomial_ids = tl.arange(0, MONOMIAL_BLOCK_SIZE)[None, :, None]
 
     # Each program evaluates all polynomials on a block of points.
-    x_pid = tl.program_id(0)
+    x_pid = tl.program_id(0).to(tl.int64)
+    n_points = tl.cast(n_points, tl.int64)
     x_offsets = x_pid * POINT_BLOCK_SIZE * input_size + tl.arange(0, POINT_BLOCK_SIZE * input_size)
     x = tl.load(input_ptr + x_offsets, mask=x_offsets < n_points * input_size)
     x = x.reshape((POINT_BLOCK_SIZE, input_size))
@@ -147,7 +148,8 @@ def evaluate_polynomials_parallel_kernel(
     # polynomial for this block of points. Its first monomial is at offsets[poly].
     monomial_ids = tl.arange(0, MONOMIAL_BLOCK_SIZE)
 
-    x_pid = tl.program_id(0)
+    x_pid = tl.program_id(0).to(tl.int64)
+    n_points = tl.cast(n_points, tl.int64)
     poly = tl.program_id(1)
     x_offsets = x_pid * POINT_BLOCK_SIZE * input_size + tl.arange(0, POINT_BLOCK_SIZE * input_size)
     x = tl.load(input_ptr + x_offsets, mask=x_offsets < n_points * input_size)
