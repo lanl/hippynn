@@ -84,9 +84,11 @@ class KernelRegistry:
             return cls.get_implementation(choice)
 
         for name in cls.recommended:
-            # For example, both triton_codegen and triton use the triton package.
+            if name not in cls._registered_implementations:
+                continue
+            # Sparse is built into pytorch, but an explicit "pytorch" still means dense.
             package = name.partition("_")[0]
-            if package not in CUSTOM_KERNELS_AVAILABLE or name not in cls._registered_implementations:
+            if name != "sparse" and package not in CUSTOM_KERNELS_AVAILABLE:
                 continue
             if name == "pytorch" and choice is True:
                 raise CustomKernelError(f"{cls.setting} requires accelerated {cls.__name__}, but none are available.")
@@ -136,7 +138,7 @@ class IndexMulKernels(KernelRegistry):
 
     ops = ("indexmul",)
     setting = "USE_INDEXMUL_KERNELS"
-    recommended = ("triton", "numba", "pytorch")
+    recommended = ("triton", "numba", "sparse", "pytorch")
 
 
 class PolynomialKernels(KernelRegistry):

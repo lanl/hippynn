@@ -44,9 +44,12 @@ from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
 
 try:
-    from .indexmul_numba import numba_indexmul
+    from .indexmul_numba import numba_indexmul as cpu_indexmul
 except ImportError:
-    numba_indexmul = None  # If numba is unavailable, use pytorch on the CPU.
+    try:
+        from .indexmul_sparse import sparse_indexmul as cpu_indexmul
+    except ImportError:
+        cpu_indexmul = None  # Use dense pytorch on the CPU.
 
 
 @triton.jit
@@ -470,7 +473,7 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     return y
 
 
-indexmul = wrap_indexmul("triton", cpu=numba_indexmul, cuda=triton_indexmul)
+indexmul = wrap_indexmul("triton", cpu=cpu_indexmul, cuda=triton_indexmul)
 triton_indexmul_kernels = IndexMulKernels("triton", indexmul)
 
 # Select the triton implementation here, independently of USE_INDEXMUL_KERNELS.

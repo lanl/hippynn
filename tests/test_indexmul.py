@@ -32,6 +32,17 @@ def test_indexmul(implementation, device, empty):
     assert torch.autograd.gradgradcheck(fn, (x, z), fast_mode=True)
 
 
+def test_sparse_indexmul_repeated_pair():
+    """All pairs can reduce to a single sparse entry, even with multiple output features."""
+    indexmul = IndexMulKernels.get_implementation("sparse").indexmul
+    x = torch.randn(3, 2, 1, 1)
+    z = torch.randn(1, 4, 1, 1)
+    atom = torch.zeros(3, dtype=torch.int32)
+    with torch.sparse.check_sparse_tensor_invariants():
+        result = indexmul(x, z, None, atom, atom, 1)
+    torch.testing.assert_close(result[0, :, :, 0], torch.outer(x.sum(0).flatten(), z.flatten()))
+
+
 @pytest.fixture
 def kernel_settings():
     env, tensor_env = settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS
@@ -77,6 +88,13 @@ def test_interaction_sum_gradients(kernel_settings, implementation, angular, emp
         kernel_settings.USE_ENV_KERNELS = "indexmul"
         custom_kernels.set_custom_kernels("pytorch")
     torch.testing.assert_close(evaluate(interaction_sums.premix), expected)
+
+
+def test_indexmul_pytorch_selection(kernel_settings):
+    """With only pytorch installed, auto uses sparse but we can still request dense."""
+    with patch.object(custom_kernels, "CUSTOM_KERNELS_AVAILABLE", ["pytorch"]):
+        assert IndexMulKernels.select_implementation("auto") is IndexMulKernels.get_implementation("sparse")
+        assert IndexMulKernels.select_implementation("pytorch") is IndexMulKernels.get_implementation("pytorch")
 
 
 def test_tensor_envsum_selection(kernel_settings):

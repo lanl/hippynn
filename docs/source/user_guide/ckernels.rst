@@ -14,14 +14,11 @@ Brief Description
 We use custom kernels in hippynn to accelerate the HIP-NN neural network message passing and
 to significantly reduce the amount of memory required in passing messages.
 On the GPU, the best implementation to select is ``"triton"``, followed by ``"cupy"``,
-followed by ``"numba"``. On the CPU, only ``"numba"`` is available. In general, these
-custom kernels are very useful, and the only reasons for them to be off is if are
-if the packages are not available for installation in your environment or if diagnosing
-whether or not a bug could be related to potential misconfiguration of these additional packages.
-``"triton"`` comes with recent versions of ``"pytorch"``, so optimistically you may already be
-configured to use the custom kernels. Finally, there is the ``"sparse"`` implementation, which
-uses torch.sparse functions. This saves memory much as the kernels from external packages,
-however, it does not currently achieve a significant speedup over pytorch.
+followed by ``"numba"``. ``"triton"`` comes with recent versions of ``"pytorch"``, so
+optimistically you may already be configured to use the custom kernels.
+On the CPU, we recommend ``"numba"``. If you can't install numba, you can also use the
+sparse matrix operations in pytorch for the environment sums and indexmul.
+See `The indexmul Kernel`_ below.
 
 
 Comparison Table
@@ -77,11 +74,11 @@ Comparison Table
    * - sparse
      - CSR-dense using torch.sparse operations.
      - Yes
-     - None
+     - Varies
      - Yes
      - Yes
-     - pytorch>=2.4
-     - Cannot handle all systems, but raises an error on failure.
+     - pytorch
+     - Select separately for the environment sums or indexmul.
 
 .. note::
    Kernels which do not support the CPU fall back to numba if it is available, and
@@ -93,13 +90,9 @@ Comparison Table
    and you're using a GPU, then you may find best performance with kernels set to ``"pytorch"``.
 
 .. note::
-   The sparse implementation is slow for very small workload sizes. At large workload
-   sizes, it is about as fast as pytorch (while using less memory), but still slower
-   than numba.
-
-.. note::
-   The sparse implementation does not handle message-passing where atoms can appear
-   together in two or more sets of pairs due to small systems with periodic boundary conditions.
+   ``USE_ENV_KERNELS = "sparse"`` does not handle repeated pairs of atoms, as can occur
+   in small systems with periodic boundary conditions. To use sparse matrix multiplication
+   in this case, set ``USE_ENV_KERNELS = "indexmul"`` and ``USE_INDEXMUL_KERNELS = "sparse"``.
 
 
 Selecting Custom Kernels
@@ -332,9 +325,13 @@ written in terms of the same operation.
 
 We use indexmul for ``mixmsg`` and ``angsum`` in HIP-HOP-NN. You can also use it for
 ``envsum``, ``sensesum`` and ``featsum`` by setting ``USE_ENV_KERNELS`` to ``"indexmul"``.
-There are pytorch, numba (CPU) and triton (GPU) implementations of indexmul. The numba
-implementation reverts to pytorch on the GPU, and the triton implementation uses numba
-on the CPU if available, and otherwise pytorch.
+With automatic selection we try triton (GPU), numba (CPU), sparse and finally pytorch.
+The last two work on both the CPU and GPU.
+
+With ``"sparse"`` we use sparse matrix multiplication in pytorch so we don't need to
+store the products for all pairs before summing. For small systems it can take longer
+to set up the sparse matrix than to do the sum directly. Set ``USE_INDEXMUL_KERNELS``
+to ``"pytorch"`` to use the dense implementation instead.
 
 
 Polynomial Invariants

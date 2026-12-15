@@ -94,7 +94,7 @@ The following settings are available:
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_INDEXMUL_KERNELS
      - Override USE_CUSTOM_KERNELS for indexmul, used in HIP-HOP-NN premix and when USE_ENV_KERNELS is set to indexmul.
-     - auto, true, false, pytorch, numba, triton
+     - auto, true, false, pytorch, sparse, numba, triton
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - INTERACTION_SCHEDULE

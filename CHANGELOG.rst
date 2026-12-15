@@ -94,7 +94,8 @@ New Features:
   ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` evaluates each polynomial in a separate triton program.
 - Registered the accelerated environment sums, tensor products, indexed bilinear products
   and polynomial evaluations as pytorch custom operators for use with ``torch.compile``.
-- Added ``custom_kernels.indexmul`` with pytorch, numba and triton implementations.
+- Added ``custom_kernels.indexmul``. With automatic selection we try triton, numba,
+  sparse pytorch and dense pytorch in that order.
   Set ``USE_ENV_KERNELS="indexmul"`` to use it for ``envsum``, ``sensesum`` and ``featsum``.
 - ``custom_kernels.tensor_envsum`` now prefers ``"triton_indexmul"`` when available.
   Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` for the ordinary environment sum

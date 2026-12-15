@@ -16,6 +16,11 @@ from ..utils import csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
 from .indexmul_pytorch import indexmul as pytorch_indexmul
 
+try:
+    from .indexmul_sparse import sparse_indexmul
+except ImportError:
+    sparse_indexmul = None  # Use dense pytorch on the GPU.
+
 
 # Allowing reassociation lets LLVM do the sum over k in parallel. In our float32
 # tests it computed eight partial sums at once using SIMD and added them in a tree.
@@ -75,5 +80,5 @@ def numba_indexmul(x, z, alpha, beta, gamma, output_size):
     return output
 
 
-indexmul = wrap_indexmul("numba", cpu=numba_indexmul)
+indexmul = wrap_indexmul("numba", cpu=numba_indexmul, cuda=sparse_indexmul)
 numba_indexmul_kernels = IndexMulKernels("numba", indexmul)

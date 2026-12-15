@@ -21,7 +21,8 @@ preferred backend, but we may use other backends for individual families of kern
 
 For individual implementations, see e.g. :meth:`MessagePassingKernels.get_available_implementations`.
 Use ``USE_ENV_KERNELS`` rather than ``USE_CUSTOM_KERNELS`` to select ``"sparse"`` or ``"indexmul"``
-for envsum, sensesum and featsum. For tensor_envsum we prefer ``"triton_indexmul"``
+for envsum, sensesum and featsum. Set ``USE_INDEXMUL_KERNELS`` to ``"sparse"`` to use
+sparse pytorch matrix multiplication for indexmul. For tensor_envsum we prefer ``"triton_indexmul"``
 when available. Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` to use the ordinary envsum.
 
 For more information, see :doc:`/user_guide/ckernels`
@@ -37,7 +38,8 @@ For more information, see :doc:`/user_guide/ckernels`
 # an explanation. We warn the user and continue with the other implementations.
 #
 # For automatic selection, add your implementation to the family's recommended
-# list in registry.py. Start the name with the package name, e.g. triton_codegen.
+# list in registry.py. Start the name with the package name, e.g. triton_codegen,
+# except for sparse, which is part of pytorch but selected only on auto or by name.
 import warnings
 from contextlib import contextmanager
 from typing import Union
@@ -75,6 +77,8 @@ def populate_custom_kernel_availability():
     available = ["pytorch"]
     with _warn_on_import_error("pytorch sparse environment"):
         from .env import env_sparse
+    with _warn_on_import_error("pytorch sparse indexmul"):
+        from .indexed_bilinear import indexmul_sparse
 
     try:
         import numba
@@ -177,7 +181,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
             if active is True:
                 raise CustomKernelError("Custom kernels were required, but no recommended acceleration is available.")
             warnings.warn(
-                "No recommended custom kernels are available. Performance may be degraded.\n"
+                "Only pytorch kernels are available. Performance may be degraded.\n"
                 "To silence this warning, set HIPPYNN_USE_CUSTOM_KERNELS=False",
                 stacklevel=2,
             )

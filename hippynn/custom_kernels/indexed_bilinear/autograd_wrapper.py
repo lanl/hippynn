@@ -38,8 +38,8 @@ def _setup_context(ctx, inputs, output):
 def wrap_indexmul(name, *, cpu=None, cuda=None):
     """
     Registers a separate pytorch operation for each implementation. For example,
-    if we select numba and pass in tensors on the GPU, we use pytorch even if
-    we also have the triton implementation available.
+    if we select numba and pass in tensors on the GPU, we use sparse pytorch
+    when available, even if we also have the triton implementation.
 
     :param name: name of the implementation in IndexMulKernels
     :param cpu: non-autograd implementation of indexmul for CPU, or None to use pytorch
