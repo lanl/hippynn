@@ -39,7 +39,7 @@ import triton.language as tl
 from ..indexmul_operations import envsum as indexmul_envsum
 from ..registry import IndexMulKernels, TensorMessagePassingKernels
 from ..tensor_env.tensor_env_pytorch import tensor_envsum
-from ..triton_autotune import WIDE_TILES, autotune
+from ..triton_autotune import BLOCK_SIZES, register_autotuner, tuning_parameters
 from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
 
@@ -168,168 +168,167 @@ def _store(Y, acc, row, u, v, c, U: tl.constexpr, V: tl.constexpr, C: tl.constex
     tl.store(Y + offsets, acc, mask=valid)
 
 
-def _fast_tiles(sizes, k, atom, contiguous):
-    """Output tile on the active axes, K tile, warps and whether to pipeline or use tile-major order."""
-    if len(sizes) >= 2:
-        # Outer products: cover the shorter axis if possible, and reuse the
-        # other input across a long tile. Also try blocking the other way.
-        m, n = sizes[:2]
-        wide = (128, 32) if n <= 32 and m > n else (32, 128)
-        yield wide, 1, 2 if min(m, n) <= 4 else 1, m * n > 256
-        yield (32, 64), 1, 1, True
-        yield (64, 32), 1, 1, True
-        yield wide, 1, 2, False
-    elif not sizes or k == 1:
-        yield (128,), 1, 1, False
-        yield (64,), 1, 2, False
-    elif contiguous:
-        # K varies fastest in both operands. Use vector loads over 16 or 32
-        # elements, except when K is so short we can just loop over it.
-        if k <= 4:
-            yield (256,), 1, 2, False
-            yield (128,), 4, 1, True
-        else:
-            yield (64,), 32, 1, True
-            yield (128,), 16, 1, True
-            yield (64,), 256, 1, False
-            yield (128,), 32, 2, False
-    elif atom:
-        # Strided K, summing over neighbors: fill the tile budget. For very
-        # narrow layers try splitting even the few output features in two.
-        yield (64,), 256, 1, False
-        yield (128,), 256, 1, False
-        yield (32,), 256, 2, False
-        if sizes[0] <= 4:
-            yield (triton.next_power_of_2(sizes[0]) // 2,), 256, 1, False
-    else:
-        # Strided K, one result per pair: compare a sequential sum with a
-        # parallel reduction, preferring the sequential sum for short K.
-        if k <= 16:
-            yield (256,), 1, 1, False
-            yield (256,), 256, 1, True
-        else:
-            yield (128,), 256, 1, True
-            yield (256,), 1, 1, False
-        yield (128,), 256, 1, False
-        yield (128,), 1, 2, False
+def _indexmul_configs(atom):
+    # Vary all four axes independently. Include tiny tiles for layers with
+    # only a few features, up to the single precision budget on 64 lanes.
+    configs = []
+    for u, v, c, k in product(BLOCK_SIZES, repeat=4):
+        volume = u * v * c * k
+        if volume > 128 * 64:
+            continue
+        for w in (1, 2, 4, 8):
+            if w >= 4 and volume < 16 * w:
+                continue
+            for mode in (1, 2, 3) if atom else (False, True):
+                blocks = dict(BU=u, BV=v, BC=c, BK=k)
+                blocks["LOOP_STAGES" if atom else "TILE_MAJOR"] = mode
+                configs.append(triton.Config(blocks, num_warps=w, num_stages=1))
+    return configs
 
 
-def _indexmul_configs(kernel, args, level, warp_size, small_grid):
-    """
-    Try the short list first, then widen the search for moderate and full.
+def _prune_indexmul(configs, named_args, *, atom, **kwargs):
+    """Prune by tile volume, shape and the reduction and memory layout.
 
     The October 2026 indexmulkernels sweep measured 18,451 configurations
     over 62 forward, backward and double-backward cases. Replaying the short
     list against those times kept a configuration within 3.7% of the best
     for each case. The best choices may differ on other GPUs.
     """
+    args = {**named_args, **kwargs}
     y, k = args["Y"], args["K"]
-    atom = kernel is indexmul_atom_owned
+    level, warp_size, small_grid = tuning_parameters(y)
     contiguous = args["LAYOUT"] == 15  # 4 * 3 + 3: K varies fastest in both operands.
-    axes = [i for i, n in enumerate(y.shape[1:]) if n > 1]
-    sizes = [y.shape[i + 1] for i in axes]
+    sizes = y.shape[1:]
+    axes = [i for i, n in enumerate(sizes) if n > 1]
     outer = len(axes) >= 2
     dot = len(axes) == 1 and k > 1
+    limits = tuple(map(triton.next_power_of_2, sizes))
     full_k = triton.next_power_of_2(k)
-
-    # Limit BU * BV * BC * BK to 128 single precision numbers per thread
-    # of one warp. Use the same tiles when comparing different warp counts.
+    # Compare different warp counts at the same tile volume.
     budget = (64 if y.dtype == torch.float64 else 128) * warp_size
 
-    def output_blocks(shape):
+    def shape(m, n=1):
+        # Tile the first two nontrivial output axes, e.g. U and V for
+        # envsum but just V for featsum. Only "full" splits all three.
         blocks = [1, 1, 1]
-        for axis, tile in zip(axes, shape):
-            blocks[axis] = min(tile, triton.next_power_of_2(y.shape[axis + 1]))
-        return blocks
+        for axis, width in zip(axes, (m, n)):
+            blocks[axis] = min(width, limits[axis])
+        return tuple(blocks)
 
-    def configs(blocks, bk, warps, alternate, full=False):
-        bu, bv, bc = blocks
-        tiles = dict(BU=bu, BV=bv, BC=bc, BK=bk)
+    # For "off" prefer the first suitable tile. For "fast" keep the short
+    # list. With "moderate" vary the warp count and program order separately.
+    # Each entry specifies (output shape, K block, warps, pipeline or tile-major).
+    if outer:
+        m, n = (sizes[i] for i in axes[:2])
+        # Span the shorter axis for reuse. Also try blocking the other way.
+        wide = [shape(32, 128), shape(128, 32)]
+        if n <= 32 and m > n:
+            wide.reverse()
+        shapes = [*wide, shape(32, 64), shape(64, 32)]
+        tiles = [(blocks, 1, 1, True) for blocks in shapes]
+        if min(m, n) <= 4:
+            # For very small products, prefer two warps without pipelining.
+            tiles.insert(0 if m * n <= 256 else 1, (shape(128, 128), 1, 2, False))
+        moderate = {*shapes, shape(64, 64)}
+        if warp_size > 32:
+            moderate.update(shape(u, v) for u, v in ((32, 256), (64, 128), (128, 64), (256, 32)))
+        if small_grid or level == "full":
+            moderate.update((shape(16, 32), shape(32, 16)))
+    elif dot:
+        moderate = {shape(64), shape(128), shape(256)}
+        if small_grid or level == "full":
+            moderate.add(shape(32))
         if atom:
-            # With three stages we can start loading the inputs for the next
-            # neighbor while computing the contribution of this one. Since
-            # triton pipelines the innermost loop, we want all of K to fit in
-            # one block. We also need room to store the extra input values.
-            # With "full" we try all three stage counts for each block size.
-            loads = (bu + bv) * bc * bk
-            pipeline = outer and args["DEGREE_BITS"] > 1 and bk >= k and loads <= 16 * warp_size * warps
-            stages = (1, 2, 3) if full else (3 if alternate and pipeline else 1,)
-            for s in stages:
-                yield triton.Config(dict(tiles, LOOP_STAGES=s), num_warps=warps, num_stages=1)
+            # Span the output for short neighbor lists. For wide outputs
+            # or 32 or more neighbors, prefer more parallelism instead.
+            width = sizes[axes[0]]
+            widths = (128, 64) if width <= 128 and args["DEGREE_BITS"] <= 5 else (64, 128)
+            tiles = [(shape(m), 256, 1, False) for m in widths]
+            tiles.append((shape(32), 256, 2, False))
+            if width <= 4:
+                # Even a narrow layer can benefit from splitting in two.
+                half = shape(limits[axes[0]] // 2)
+                tiles.append((half, 256, 1, False))
+                moderate.add(half)
+        elif contiguous and k > 4:
+            # K varies fastest in both operands. Try vector loads over 16
+            # or 32 elements, or reducing as much of K as fits at once.
+            tiles = [(shape(64), 32, 1, True), (shape(64), 16, 1, True), (shape(128), 16, 1, True), (shape(64), 256, 1, False)]
         else:
-            # Tile-major order uses the second grid dimension for output tiles.
-            n_tiles = math.prod(triton.cdiv(n, b) for n, b in zip(y.shape[1:], blocks))
-            if full and n_tiles <= 65535:
-                orders = (False, True)
-            else:
-                orders = (alternate and dot and n_tiles <= 65535,)
-            for tile_major in orders:
-                yield triton.Config(dict(tiles, TILE_MAJOR=tile_major), num_warps=warps, num_stages=1)
+            # For short or strided K compare a sequential sum with a parallel
+            # reduction, preferring the sequential sum for short K.
+            warps = (2, 1) if k <= 4 else (1, 2)
+            sequential = [(shape(256), 1, w, False) for w in warps]
+            parallel = [(shape(128), 256, 1, False), (shape(256), 256, 1, True)]
+            tiles = sequential + parallel if k <= 16 else parallel + sequential
+    else:
+        tiles = [(shape(128), 1, 1, False), (shape(64), 1, 2, False)]
+        moderate = {shape(64), shape(128)}
 
-    for shape, bk, warps, alternate in _fast_tiles(sizes, k, atom, contiguous):
-        blocks = output_blocks(shape)
+    def tile_major_fits(blocks):
+        # Tile-major order uses the second grid dimension for output tiles.
+        return math.prod(triton.cdiv(n, b) for n, b in zip(sizes, blocks)) <= 65535
+
+    def alternate_mode(blocks, bk, w):
+        if not atom:
+            return dot and tile_major_fits(blocks)
+        # Pipeline the neighbor loop when K fits in one block and
+        # there's room for another pair of input tiles.
+        u, v, c = blocks
+        loads = (u + v) * c * bk
+        pipeline = outer and args["DEGREE_BITS"] > 1 and bk >= k and loads <= 16 * warp_size * w
+        return 3 if pipeline else 1
+
+    plain = 1 if atom else False
+    fast = set()
+    for blocks, bk, w, alternate in tiles:
         bk = min(bk, full_k, budget // math.prod(blocks))
         if bk:
-            yield from configs(blocks, bk, warps, alternate)
-    if level in ("off", "fast"):
-        return
+            mode = alternate_mode(blocks, bk, w) if alternate else plain
+            fast.add((blocks, bk, w, mode))
+            if level == "off":
+                break
 
-    if level == "full":
-        # Wide research sweep. Vary all axes independently, including C.
-        options = [range(min(8, (n - 1).bit_length()) + 1) for n in (*y.shape[1:], k)]
-        for powers in product(*options):
-            volume = 1 << sum(powers)
-            if volume > budget:
-                continue
-            *blocks, bk = (1 << power for power in powers)
-            for warps in (1, 2, 4, 8):
-                if 2 * volume >= warp_size * warps:
-                    yield from configs(blocks, bk, warps, False, full=True)
-
-    # Moderate: explore shape, warp count and program order independently.
-    # Keep these choices even in the full sweep: very small tiles can fall
-    # below the half-a-warp cutoff above.
-    if outer:
-        shapes = [(32, 64), (64, 32), (32, 128), (128, 32), (64, 64)]
-        if warp_size > 32:
-            shapes.extend(WIDE_TILES)
-        if small_grid or level == "full":
-            shapes += [(16, 32), (32, 16)]
-    elif dot:
-        shapes = [(64,), (128,), (256,)]
-        if small_grid or level == "full":
-            shapes.append((32,))
-        if sizes[0] <= 4:
-            shapes.append((triton.next_power_of_2(sizes[0]) // 2,))
-    else:
-        shapes = [(64,), (128,)]
-
-    for shape in shapes:
-        blocks = output_blocks(shape)
-        limit = min(full_k, budget // math.prod(blocks))
-        if not limit:
+    choices = []
+    for config in configs:
+        params = config.kwargs
+        u, v, c, bk = params["BU"], params["BV"], params["BC"], params["BK"]
+        if u > limits[0] or v > limits[1] or c > limits[2] or bk > full_k:
             continue
-        if dot and contiguous:
-            k_tiles = {min(b, full_k) for b in (16, 32, 256)}
-            if k <= 32:
-                k_tiles.add(1)
-        else:
-            k_tiles = {1, limit}
-            if dot:
-                k_tiles.add(min(256, full_k))
-        for bk in sorted(k_tiles):
-            if bk <= limit:
-                for warps in (1, 2):
-                    yield from configs(blocks, bk, warps, False)
-                    yield from configs(blocks, bk, warps, True)
-                # More warps can help fill the GPU when the number of resident
-                # blocks is limiting. Try one order for tiles with enough work
-                # to give each of the four warps at least eight elements per lane.
-                if math.prod(blocks) * bk >= 4 * warp_size * 8:
-                    yield from configs(blocks, bk, 4, False)
+        blocks = u, v, c
+        volume = u * v * c * bk
+        if volume > budget:
+            continue
+        w = config.num_warps
+        mode = params["LOOP_STAGES" if atom else "TILE_MAJOR"]
+        if (blocks, bk, w, mode) in fast:
+            choices.append(config)
+        elif level == "full" and 2 * volume >= warp_size * w:
+            if atom or not mode or tile_major_fits(blocks):
+                choices.append(config)
+        elif level in ("moderate", "full") and blocks in moderate:
+            # Keep small tiles even when they fall below the half-warp
+            # cutoff for the exhaustive search. Only try four warps if
+            # each lane has at least eight elements to work on.
+            if w > 4 or (w == 4 and (mode != plain or volume < 32 * warp_size)):
+                continue
+            if mode != plain and mode != alternate_mode(blocks, bk, w):
+                continue
+            if dot and contiguous:
+                if bk in (16, 32, min(256, full_k)) or (k <= 32 and bk == 1):
+                    choices.append(config)
+            elif bk == 1 or bk == min(256, full_k, budget // (u * v * c)):
+                choices.append(config)
+    return choices
 
 
-@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "ATOM_COUNT_BUCKET", "LAYOUT", "DEGREE_BITS"), owners="Y")
+@register_autotuner
+@triton.autotune(
+    configs=_indexmul_configs(atom=True),
+    key=("U", "V", "C", "K", "ATOM_COUNT_BUCKET", "LAYOUT", "DEGREE_BITS"),
+    prune_configs_by={"early_config_prune": partial(_prune_indexmul, atom=True)},
+    cache_results=True,
+)
 @triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET", "DEGREE_BITS", "LAYOUT"])
 def indexmul_atom_owned(
     X,
@@ -382,7 +381,13 @@ def indexmul_atom_owned(
     _store(Y, acc, atom, u, v, c, U, V, C)
 
 
-@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "PAIR_COUNT_BUCKET", "LAYOUT"), owners="Y")
+@register_autotuner
+@triton.autotune(
+    configs=_indexmul_configs(atom=False),
+    key=("U", "V", "C", "K", "PAIR_COUNT_BUCKET", "LAYOUT"),
+    prune_configs_by={"early_config_prune": partial(_prune_indexmul, atom=False)},
+    cache_results=True,
+)
 @triton.jit(do_not_specialize=["PAIR_COUNT_BUCKET", "LAYOUT"])
 def indexmul_pair_owned(
     X,

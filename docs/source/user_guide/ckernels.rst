@@ -141,9 +141,11 @@ for a given layer size, triton tries a few configurations and uses the fastest o
 This is the default (``TRITON_AUTOTUNE = "fast"``). We group the numbers of atoms
 or pairs by factors of 16 so we can tune separately for small and large batches.
 
-To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``. We still have to compile
-the kernels. To try more configurations, use ``"moderate"`` or ``"full"``. The latter
-can take several minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
+We narrow down the list of configurations for each kernel based on the layer size,
+floating point type and GPU. To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``.
+We then choose one configuration without timing it, but still have to compile the kernel.
+To try more configurations, use ``"moderate"`` or ``"full"``. The latter can take several
+minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
 
 Triton reuses the choice made on the first GPU for a given problem size. If you
 change ``TRITON_AUTOTUNE`` or switch to a different type of GPU, call

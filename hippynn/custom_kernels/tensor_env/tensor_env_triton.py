@@ -26,92 +26,102 @@ import torch
 from torch import Tensor
 import triton
 import triton.language as tl
-from ..triton_autotune import autotune
+from ..triton_autotune import BLOCK_SIZES, register_autotuner, env_short_list, tuning_parameters
 from ..utils import _lock_device, resort_pairs, resort_pairs_cached
 from ..registry import TensorMessagePassingKernels
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
 
 
-def _tensor_tiles(tensor, feat, reduce_feat, compute_ets, fused, level, small_grid):
-    """Yield sensitivity block, feature block and warp count, preferred tile first."""
+def _tensor_configs():
+    return [
+        triton.Config(dict(TENSOR_BLOCK_SIZE=t, SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=stages)
+        for t, s, f, w, stages in product((1, 2, 4, 8, 16), (1, 2, 4, 8, 16, 32), BLOCK_SIZES, (1, 2, 4, 8), range(2, 7))
+        if t * s * f <= 256 * 64 * w
+    ]
+
+
+def _fast_tiles(tensor, feat, reduce_feat, compute_ets, fused):
+    """Preferred (sensitivity block, feature block, warps) for each set of outputs."""
     forward = not (reduce_feat or compute_ets)
     if feat <= 16:
         # Few features: work on more sensitivities per program.
         s = 32 if tensor <= 4 else 8
-        for w in (2, 1) if forward else (1, 2):
-            yield s, 16, w
-    elif tensor <= 4:
+        return [(s, 16, 2), (s, 16, 1)] if forward else [(s, 16, 1), (s, 16, 2)]
+    if tensor <= 4:
         # With few tensor components we can often span the sensitivities
         # and features in one tile, avoiding atomic adds in the backwards pass.
-        if forward:
-            yield (8, 128, 1) if tensor == 1 else (4, 64, 2)
         wide = (32, 128, 2 if tensor == 1 else 4)
         narrow = (32, 64, 1 if tensor == 1 else 2)
-        yield from (wide, narrow) if reduce_feat else (narrow, wide)
+        tiles = [wide, narrow] if reduce_feat else [narrow, wide]
+        if forward:
+            tiles.insert(0, (8, 128, 1) if tensor == 1 else (4, 64, 2))
         if tensor > 1:
-            yield 32, 128, 2
-            yield 4, 128, 1
-    elif fused and compute_ets:
-        # For ETs in the double backwards pass we reduce over both tensor
-        # and sensitivity indices while accumulating a new environment.
-        yield 4, 64, 2
-        yield 4, 128, 4
-    else:
-        yield 4, 128, 2
-        yield 4, 64, 2
-        if feat > 128:
-            yield 4, 256, 4
-            yield 4, 64, 1
-        else:
-            yield (8, 128, 4) if forward else (4, 128, 4)
-
-    if level == "moderate":
-        yield from product((4, 8), (64, 128, 256), (2, 4))
-        # A single warp avoids reductions between warps. More of these
-        # tiles fit the live element budget on a 64-lane wavefront.
-        yield 4, 64, 1
-        yield 4, 128, 1
-        yield 8, 64, 1
-        if tensor <= 4:
-            yield from product((16, 32), (64, 128), (1, 2))
-        else:
-            yield 16, 64, 2
-            yield 16, 128, 2
-    elif level == "full":
-        yield from product((4, 8, 16, 32), (64, 128, 256), (1, 2, 4, 8))
-
-    if small_grid or level == "full":
-        # Trade more parallelism for extra atomic adds when reducing features.
-        yield 4, 32, 1
-        yield 4, 32, 2
+            tiles.extend([(32, 128, 2), (4, 128, 1)])
+        return tiles
+    if fused and compute_ets:
+        # Reduce over both tensor and sensitivity indices while accumulating
+        # a new environment in the double backwards pass.
+        return [(4, 64, 2), (4, 128, 4)]
+    if feat > 128:
+        return [(4, 128, 2), (4, 64, 2), (4, 256, 4), (4, 64, 1)]
+    return [(4, 128, 2), (4, 64, 2), (8 if forward else 4, 128, 4)]
 
 
-def _tensor_configs(kernel, args, level, warp_size, small_grid):
+def _prune_tensor_configs(configs, named_args, **kwargs):
+    args = {**named_args, **kwargs}
+    level, warp_size, small_grid = tuning_parameters(args["atom_ids_ptr"])
     tensor = min(16, triton.next_power_of_2(args["tensor_size"]))
     sens = triton.next_power_of_2(args["sens_size"])
     feat = triton.next_power_of_2(args["feat_size"])
     reduce_feat = args["compute_esz"] or args["compute_etz"]
     fused = args["compute_tsz"] and (reduce_feat or args["compute_ets"])
-    # In the double backwards pass we may need both the sum over neighbors
-    # (Tsz) and one or more of the other three sums. We then have to keep
-    # a block of the input environment as well as the corresponding block
-    # of Tsz while looping over neighbors. Allow half as many elements per
-    # block in this case.
-    budget = warp_size * (128 if fused else 256)
+    # When computing Tsz together with one of the other sums, we have to
+    # keep both the input environment and the corresponding block of Tsz.
+    budget = warp_size * (128 if fused else 256) // tensor
     if args["dtype"] == tl.float64:
         budget //= 2
-    for s, f, w in _tensor_tiles(tensor, feat, reduce_feat, args["compute_ets"], fused, level, small_grid):
-        s, f = min(s, sens), min(f, feat)
-        if tensor * s * f <= budget * w:
-            blocks = dict(TENSOR_BLOCK_SIZE=tensor, SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f)
-            for stages in range(2, 7) if level == "full" else (2,):
-                yield triton.Config(blocks, num_warps=w, num_stages=stages)
+    tiles = _fast_tiles(tensor, feat, reduce_feat, args["compute_ets"], fused)
+    fast = env_short_list(tiles, sens, feat, budget, level)
+    choices = []
+    for config in configs:
+        if config.kwargs["TENSOR_BLOCK_SIZE"] != tensor or (level != "full" and config.num_stages != 2):
+            continue
+        s, f = config.kwargs["SENS_BLOCK_SIZE"], config.kwargs["FEAT_BLOCK_SIZE"]
+        w = config.num_warps
+        if not (min(4, sens) <= s <= sens and f <= feat and s * f <= budget * w):
+            continue
+        if (s, f, w) in fast:
+            choices.append(config)
+        elif level in ("off", "fast"):
+            continue
+        elif f < min(64, feat):
+            # On small grids trade more parallelism for extra atomic adds.
+            if (small_grid or level == "full") and s == min(4, sens) and f == 32 and w <= 2:
+                choices.append(config)
+        elif level == "full" or (s <= 8 and w in (2, 4)):
+            choices.append(config)
+        elif w == 1 and s <= 8 and s * f <= 512:
+            choices.append(config)
+        elif s >= 16 and f <= 128 and (w == 2 or (tensor <= 4 and w == 1)):
+            choices.append(config)
+    return choices
 
 
-@autotune(
-    configs=_tensor_configs,
-    key=("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets", "ATOM_COUNT_BUCKET"),
-    owners="atom_ids_ptr",
+@register_autotuner
+@triton.autotune(
+    configs=_tensor_configs(),
+    key=(
+        "tensor_size",
+        "sens_size",
+        "feat_size",
+        "compute_tsz",
+        "compute_esz",
+        "compute_etz",
+        "compute_ets",
+        "ATOM_COUNT_BUCKET",
+    ),
+    prune_configs_by={"early_config_prune": _prune_tensor_configs},
+    cache_results=True,
     reset_to_zero=("out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"),
 )
 @triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET"])

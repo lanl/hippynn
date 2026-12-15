@@ -7,7 +7,7 @@ from itertools import product
 import torch
 import triton
 import triton.language as tl
-from ..triton_autotune import WIDE_TILES, autotune
+from ..triton_autotune import BLOCK_SIZES, register_autotuner, env_short_list, tuning_parameters
 from ..utils import resort_pairs_cached
 from ..registry import MessagePassingKernels
 
@@ -19,81 +19,91 @@ except ImportError:
     from .env_pytorch import envsum as envsum_alternative, sensesum as sensesum_alternative, featsum as featsum_alternative
 
 
-def _env_tiles(kernel, sens, feat, level, warp_size, small_grid):
-    """Yield (sensitivity block, feature block, warps), preferred tile first."""
-    # In envsum we can compute all the features for a few sensitivities at
-    # a time, or vice versa. In the backwards pass we sum over features in
-    # sensesum and over sensitivities in featsum. Thus even for the same
-    # layer we may want three different block sizes.
-
-    # In the input layer there are often very few features, so we can
-    # work on more sensitivities at a time.
-    if feat <= 16:
-        if kernel is featsum_kernel:
-            # With one warp we don't have to add partial sums from different warps.
-            yield (16 if sens <= 32 else 256), 16, 1
-        yield 256, 16, 2
-        yield 256, 16, 1
-        yield 16, 16, 1
-    elif kernel is envsum_kernel:
-        # Outer product. Span the features for reuse, but keep a square
-        # tile for layers with many features and sensitivities.
-        if feat > 128:
-            yield 64, 64, 2
-        yield 32, 128, 1
-        yield 32, 128, 2
-        yield 16, 128, 1
-        yield 64, 64, 2
-    elif kernel is sensesum_kernel:
-        # Reduce over contiguous features. Short chunks allow us to work
-        # on many sensitivities in parallel without large reductions.
-        if sens <= 32:
-            yield 32, 128, 1
-        yield 64, 16, 1
-        yield 128, 16, 1
-        yield 64, 32, 1
-        yield 32, 128, 1
-    else:
-        # featsum reduces over strided sensitivities. Use wider feature
-        # blocks so neighboring threads can load adjacent elements.
-        if sens <= 32:
-            yield 32, 128, 1
-        yield 64, 32, 1
-        yield 32, 64, 1
-        yield 32, 128, 1
-
-    if level == "moderate":
-        # Compare the same tile at different amounts of work per thread.
-        for s, f in ((32, 32), (32, 64), (64, 32), (64, 64), (128, 32), (32, 128)):
-            yield s, f, 1
-            yield s, f, 2
-            if min(s, sens) * min(f, feat) >= 4 * warp_size * 8:
-                yield s, f, 4
-        if warp_size > 32:
-            for s, f in WIDE_TILES:
-                yield s, f, 1
-        if small_grid:
-            # Splitting a reduction axis doesn't increase the number of programs.
-            if kernel is not featsum_kernel:
-                yield 16, 32, 1
-            if kernel is not sensesum_kernel:
-                yield 32, 16, 1
-    elif level == "full":
-        # Include the original four- and eight-warp configurations as well.
-        yield from product((16, 32, 64, 128, 256), (16, 32, 64, 128, 256), (1, 2, 4, 8))
+# Include blocks down to one element for layers with very few features or
+# sensitivities. The largest per-warp budget is for 64 lanes in single precision.
+_env_configs = [
+    triton.Config(dict(SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=2)
+    for s, f, w in product(BLOCK_SIZES, BLOCK_SIZES, (1, 2, 4, 8))
+    if s * f <= 128 * 64 * w
+]
 
 
-def _env_configs(kernel, args, level, warp_size, small_grid):
-    sens, feat = args["sens_size"], args["feat_size"]
+def _prune_env(configs, args, rows, tiles, small_tiles):
+    level, warp_size, small_grid = tuning_parameters(rows)
+    sens = triton.next_power_of_2(args["sens_size"])
+    feat = triton.next_power_of_2(args["feat_size"])
     budget = (64 if args["dtype"] == tl.float64 else 128) * warp_size
-    for s, f, w in _env_tiles(kernel, sens, feat, level, warp_size, small_grid):
-        s = min(s, triton.next_power_of_2(sens))
-        f = min(f, triton.next_power_of_2(feat))
-        if s * f <= budget * w:
-            yield triton.Config(dict(SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=2)
+    if level == "moderate" and small_grid:
+        # Splitting a reduction axis doesn't increase the number of programs.
+        tiles = tiles + small_tiles
+    fast = env_short_list(tiles, sens, feat, budget, level)
+
+    choices = []
+    for config in configs:
+        s, f = config.kwargs["SENS_BLOCK_SIZE"], config.kwargs["FEAT_BLOCK_SIZE"]
+        w = config.num_warps
+        if not (min(16, sens) <= s <= sens and min(16, feat) <= f <= feat and s * f <= budget * w):
+            continue
+        if level == "full" or (s, f, w) in fast:
+            choices.append(config)
+        elif level == "moderate" and s >= min(32, sens) and f >= min(32, feat):
+            # Compare rectangular and square tiles. Try four warps only
+            # when each lane has at least eight elements to work on.
+            area = max(32, s) * max(32, f)
+            if area <= 4096 and (w <= 2 or (w == 4 and s * f >= 32 * warp_size)):
+                choices.append(config)
+            elif warp_size > 32 and area == 8192 and w == 1:
+                choices.append(config)
+    return choices
 
 
-@autotune(configs=_env_configs, key=("sens_size", "feat_size", "ATOM_COUNT_BUCKET"), owners="atom_ids_ptr")
+# For the input layer we can work on many sensitivities at once.
+_narrow_tiles = [(256, 16, 2), (256, 16, 1), (16, 16, 1)]
+
+
+def _prune_envsum(configs, named_args, **kwargs):
+    args = {**named_args, **kwargs}
+    # Outer product. Span the features for reuse, but prefer a square
+    # tile for layers with many features.
+    tiles = [(32, 128, 1), (32, 128, 2), (16, 128, 1), (64, 64, 2)]
+    if args["feat_size"] <= 16:
+        tiles = _narrow_tiles
+    elif args["feat_size"] > 128:
+        tiles.reverse()
+    return _prune_env(configs, args, args["atom_ids_ptr"], tiles, [(16, 32, 1), (32, 16, 1)])
+
+
+def _prune_sensesum(configs, named_args, **kwargs):
+    args = {**named_args, **kwargs}
+    # Reduce over contiguous features. Short chunks allow us to work on
+    # many sensitivities in parallel without large reductions.
+    tiles = [(64, 16, 1), (128, 16, 1), (64, 32, 1), (32, 128, 1)]
+    if args["feat_size"] <= 16:
+        tiles = _narrow_tiles
+    elif args["sens_size"] <= 32:
+        tiles.reverse()
+    return _prune_env(configs, args, args["out_sense_ptr"], tiles, [(16, 32, 1)])
+
+
+def _prune_featsum(configs, named_args, **kwargs):
+    args = {**named_args, **kwargs}
+    # Reduce over strided sensitivities. Use wider feature blocks so
+    # neighboring threads can load adjacent elements.
+    tiles = [(64, 32, 1), (32, 64, 1), (32, 128, 1)]
+    if args["feat_size"] <= 16:
+        tiles = [(16 if args["sens_size"] <= 32 else 256, 16, 1), *_narrow_tiles]
+    elif args["sens_size"] <= 32:
+        tiles.reverse()
+    return _prune_env(configs, args, args["atom2_ids_ptr"], tiles, [(32, 16, 1)])
+
+
+@register_autotuner
+@triton.autotune(
+    configs=_env_configs,
+    key=("sens_size", "feat_size", "ATOM_COUNT_BUCKET"),
+    prune_configs_by={"early_config_prune": _prune_envsum},
+    cache_results=True,
+)
 @triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET"])
 def envsum_kernel(
     out_env_ptr,
@@ -183,7 +193,13 @@ def envsum(sense, features, pfirst, psecond):
     return envsum_triton(sense, features, pfirst, psecond, atom1_ids, atom1_starts, out_env=None)
 
 
-@autotune(configs=_env_configs, key=("sens_size", "feat_size", "PAIR_COUNT_BUCKET"), owners="out_sense_ptr")
+@register_autotuner
+@triton.autotune(
+    configs=_env_configs,
+    key=("sens_size", "feat_size", "PAIR_COUNT_BUCKET"),
+    prune_configs_by={"early_config_prune": _prune_sensesum},
+    cache_results=True,
+)
 @triton.jit(do_not_specialize=["PAIR_COUNT_BUCKET"])
 def sensesum_kernel(
     out_sense_ptr,
@@ -270,7 +286,13 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
     return out_sense
 
 
-@autotune(configs=_env_configs, key=("sens_size", "feat_size", "ATOM_COUNT_BUCKET"), owners="atom2_ids_ptr")
+@register_autotuner
+@triton.autotune(
+    configs=_env_configs,
+    key=("sens_size", "feat_size", "ATOM_COUNT_BUCKET"),
+    prune_configs_by={"early_config_prune": _prune_featsum},
+    cache_results=True,
+)
 @triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET"])
 def featsum_kernel(
     out_feat,
