@@ -110,11 +110,11 @@ def _tensor_configs(kernel, args, level, warp_size, small_grid):
 
 @autotune(
     configs=_tensor_configs,
-    key=("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets"),
+    key=("tensor_size", "sens_size", "feat_size", "compute_tsz", "compute_esz", "compute_etz", "compute_ets", "ATOM_COUNT_BUCKET"),
     owners="atom_ids_ptr",
     reset_to_zero=("out_tsz_ptr", "out_esz_ptr", "out_etz_ptr", "out_ets_ptr"),
 )
-@triton.jit
+@triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET"])
 def tensor_products_kernel(
     out_tsz_ptr,
     out_esz_ptr,
@@ -135,6 +135,7 @@ def tensor_products_kernel(
     compute_esz: tl.constexpr,
     compute_etz: tl.constexpr,
     compute_ets: tl.constexpr,
+    ATOM_COUNT_BUCKET,
     TENSOR_BLOCK_SIZE: tl.constexpr,
     SENS_BLOCK_SIZE: tl.constexpr,
     FEAT_BLOCK_SIZE: tl.constexpr,
@@ -281,6 +282,7 @@ def tensor_products(
             n_nu,
             n_feat,
             *compute,
+            ATOM_COUNT_BUCKET=n_atom_with_pairs.bit_length() // 4,
             dtype=dtype,
         )
 

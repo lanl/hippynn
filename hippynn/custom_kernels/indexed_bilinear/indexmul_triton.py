@@ -329,8 +329,8 @@ def _indexmul_configs(kernel, args, level, warp_size, small_grid):
                     yield from configs(blocks, bk, 4, False)
 
 
-@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "OWNER_BITS", "LAYOUT", "DEGREE_BITS"), owners="Y")
-@triton.jit(do_not_specialize=["OWNER_BITS", "DEGREE_BITS", "LAYOUT"])
+@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "ATOM_COUNT_BUCKET", "LAYOUT", "DEGREE_BITS"), owners="Y")
+@triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET", "DEGREE_BITS", "LAYOUT"])
 def indexmul_atom_owned(
     X,
     Z,
@@ -351,7 +351,7 @@ def indexmul_atom_owned(
     SZ1,
     SZ2,
     SZ3,
-    OWNER_BITS,
+    ATOM_COUNT_BUCKET,
     DEGREE_BITS,
     LAYOUT,
     BU: tl.constexpr,
@@ -382,8 +382,8 @@ def indexmul_atom_owned(
     _store(Y, acc, atom, u, v, c, U, V, C)
 
 
-@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "OWNER_BITS", "LAYOUT"), owners="Y")
-@triton.jit(do_not_specialize=["OWNER_BITS", "LAYOUT"])
+@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "PAIR_COUNT_BUCKET", "LAYOUT"), owners="Y")
+@triton.jit(do_not_specialize=["PAIR_COUNT_BUCKET", "LAYOUT"])
 def indexmul_pair_owned(
     X,
     Z,
@@ -402,7 +402,7 @@ def indexmul_pair_owned(
     SZ1,
     SZ2,
     SZ3,
-    OWNER_BITS,
+    PAIR_COUNT_BUCKET,
     LAYOUT,
     BU: tl.constexpr,
     BV: tl.constexpr,
@@ -458,18 +458,19 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     # distinguishes e.g. a transpose from a contiguous input without including
     # the actual strides, which can depend on batch size.
     layout = 4 * _unit_axis(x) + _unit_axis(z)
-    sizes = dict(U=u, V=v, C=c, K=x.shape[-1], OWNER_BITS=rows.bit_length() // 4, LAYOUT=layout)
+    count_bucket = rows.bit_length() // 4
+    sizes = dict(U=u, V=v, C=c, K=x.shape[-1], LAYOUT=layout)
     # The stride along an axis of length one is immaterial.
     for prefix, operand in (("SX", x), ("SZ", z)):
         for axis, size in enumerate(operand.shape):
             sizes[f"{prefix}{axis}"] = operand.stride(axis) if size > 1 else 0
     with _lock_device(x):
         if gamma is None:
-            indexmul_pair_owned[grid](x, z, alpha, beta, y, **sizes)
+            indexmul_pair_owned[grid](x, z, alpha, beta, y, PAIR_COUNT_BUCKET=count_bucket, **sizes)
         else:
             order, _, starts = csr_pointers_cached(gamma, rows)
             sizes["DEGREE_BITS"] = triton.cdiv(len(gamma), rows).bit_length()
-            indexmul_atom_owned[grid](x, z, alpha, beta, y, starts, order, **sizes)
+            indexmul_atom_owned[grid](x, z, alpha, beta, y, starts, order, ATOM_COUNT_BUCKET=count_bucket, **sizes)
     return y
 
 

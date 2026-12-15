@@ -93,8 +93,8 @@ def _env_configs(kernel, args, level, warp_size, small_grid):
             yield triton.Config(dict(SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=2)
 
 
-@autotune(configs=_env_configs, key=("sens_size", "feat_size"), owners="atom_ids_ptr")
-@triton.jit
+@autotune(configs=_env_configs, key=("sens_size", "feat_size", "ATOM_COUNT_BUCKET"), owners="atom_ids_ptr")
+@triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET"])
 def envsum_kernel(
     out_env_ptr,
     sens_ptr,
@@ -105,6 +105,7 @@ def envsum_kernel(
     atom_size,
     sens_size: tl.constexpr,
     feat_size: tl.constexpr,
+    ATOM_COUNT_BUCKET,
     SENS_BLOCK_SIZE: tl.constexpr,
     FEAT_BLOCK_SIZE: tl.constexpr,
     dtype: tl.constexpr = tl.float32,
@@ -169,6 +170,7 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
         n_atom_with_pairs,
         n_nu,
         n_feat,
+        ATOM_COUNT_BUCKET=n_atom_with_pairs.bit_length() // 4,
         dtype=dtype,
     )
     return out_env
@@ -181,8 +183,8 @@ def envsum(sense, features, pfirst, psecond):
     return envsum_triton(sense, features, pfirst, psecond, atom1_ids, atom1_starts, out_env=None)
 
 
-@autotune(configs=_env_configs, key=("sens_size", "feat_size"), owners="out_sense_ptr")
-@triton.jit
+@autotune(configs=_env_configs, key=("sens_size", "feat_size", "PAIR_COUNT_BUCKET"), owners="out_sense_ptr")
+@triton.jit(do_not_specialize=["PAIR_COUNT_BUCKET"])
 def sensesum_kernel(
     out_sense_ptr,
     env_ptr,
@@ -192,6 +194,7 @@ def sensesum_kernel(
     pair_size,
     sens_size: tl.constexpr,
     feat_size: tl.constexpr,
+    PAIR_COUNT_BUCKET,
     SENS_BLOCK_SIZE: tl.constexpr,
     FEAT_BLOCK_SIZE: tl.constexpr,
     dtype: tl.constexpr = tl.float32,
@@ -261,13 +264,14 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
         n_pairs,
         n_nu,
         n_feat,
+        PAIR_COUNT_BUCKET=n_pairs.bit_length() // 4,
         dtype=dtype,
     )
     return out_sense
 
 
-@autotune(configs=_env_configs, key=("sens_size", "feat_size"), owners="atom2_ids_ptr")
-@triton.jit
+@autotune(configs=_env_configs, key=("sens_size", "feat_size", "ATOM_COUNT_BUCKET"), owners="atom2_ids_ptr")
+@triton.jit(do_not_specialize=["ATOM_COUNT_BUCKET"])
 def featsum_kernel(
     out_feat,
     env_ptr,
@@ -279,6 +283,7 @@ def featsum_kernel(
     atom_size,
     sens_size: tl.constexpr,
     feat_size: tl.constexpr,
+    ATOM_COUNT_BUCKET,
     SENS_BLOCK_SIZE: tl.constexpr,
     FEAT_BLOCK_SIZE: tl.constexpr,
     dtype: tl.constexpr = tl.float32,
@@ -343,6 +348,7 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
         n_atoms_with_pairs,
         n_nu,
         n_feat,
+        ATOM_COUNT_BUCKET=n_atoms_with_pairs.bit_length() // 4,
         dtype=dtype,
     )
     return out_feat
