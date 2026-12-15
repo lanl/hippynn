@@ -16,7 +16,7 @@ import torch.nn.functional as F
 import triton
 import triton.language as tl
 from ..registry import PolynomialKernels
-from ..triton_autotune import launch
+from ..triton_autotune import autotune
 from .autograd_wrapper import evaluate_invariants, wrap_polynomial_table
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
@@ -57,7 +57,7 @@ def prod(x, y):
     return x * y
 
 
-@triton.autotune(configs=get_autotune_config(), key=["n_monomials", "input_size", "degree", "point_bucket"])
+@autotune(configs=get_autotune_config(), key=["n_monomials", "input_size", "degree", "point_bucket"])
 @triton.jit
 def evaluate_polynomials_kernel(
     input_ptr,
@@ -120,7 +120,7 @@ def evaluate_polynomials_kernel(
         tl.store(output_ptr + output_offsets + poly, output, mask=point_mask)
 
 
-@triton.autotune(configs=get_parallel_autotune_config(), key=["n_monomials", "n_polynomials", "input_size", "degree", "point_bucket"])
+@autotune(configs=get_parallel_autotune_config(), key=["n_monomials", "n_polynomials", "input_size", "degree", "point_bucket"])
 @triton.jit
 def evaluate_polynomials_parallel_kernel(
     input_ptr,
@@ -201,9 +201,7 @@ def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
     point_bucket = 4 ** (n_points.bit_length() // 2)
     if parallel:
         grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]), n_polynomials)
-        launch(
-            evaluate_polynomials_parallel_kernel,
-            grid,
+        evaluate_polynomials_parallel_kernel[grid](
             x,
             coefs,
             terms,
@@ -220,9 +218,7 @@ def evaluate_polynomials(x, coefs, terms, sizes, parallel=False):
         )
     else:
         grid = lambda META: (triton.cdiv(n_points, META["POINT_BLOCK_SIZE"]),)
-        launch(
-            evaluate_polynomials_kernel,
-            grid,
+        evaluate_polynomials_kernel[grid](
             x,
             coefs,
             terms,

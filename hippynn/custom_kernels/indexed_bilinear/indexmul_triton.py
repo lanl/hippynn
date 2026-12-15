@@ -39,7 +39,7 @@ import triton.language as tl
 from ..indexmul_operations import envsum as indexmul_envsum
 from ..registry import IndexMulKernels, TensorMessagePassingKernels
 from ..tensor_env.tensor_env_pytorch import tensor_envsum
-from ..triton_autotune import WIDE_TILES, get_autotuner, launch
+from ..triton_autotune import WIDE_TILES, autotune
 from ..utils import _lock_device, csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
 
@@ -163,103 +163,6 @@ def _store(Y, acc, row, u, v, c, U: tl.constexpr, V: tl.constexpr, C: tl.constex
     offsets = row * (U * V * C) + u[:, None, None] * (V * C) + v[None, :, None] * C + c[None, None, :]
     valid = (u[:, None, None] < U) & (v[None, :, None] < V) & (c[None, None, :] < C)
     tl.store(Y + offsets, acc, mask=valid)
-
-
-@triton.jit(do_not_specialize=["OWNER_BITS", "DEGREE_BITS", "LAYOUT"])
-def indexmul_atom_owned(
-    X,
-    Z,
-    ALPHA,
-    BETA,
-    Y,
-    STARTS,
-    ORDER,
-    U: tl.constexpr,
-    V: tl.constexpr,
-    C: tl.constexpr,
-    K: tl.constexpr,
-    SX0,
-    SX1,
-    SX2,
-    SX3,
-    SZ0,
-    SZ1,
-    SZ2,
-    SZ3,
-    OWNER_BITS,
-    DEGREE_BITS,
-    LAYOUT,
-    BU: tl.constexpr,
-    BV: tl.constexpr,
-    BC: tl.constexpr,
-    BK: tl.constexpr,
-    LOOP_STAGES: tl.constexpr,
-):
-    """Computes indexmul with a sum over neighbors, as in envsum and featsum."""
-    # Consecutive groups of n_tiles programs each calculate the result for one atom.
-    dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
-    n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
-    pid = tl.program_id(0).to(tl.int64)
-    atom = pid // n_tiles
-    u, v, c = _tile_indices(pid % n_tiles, V, C, BU, BV, BC)
-
-    # STARTS gives the first pair for this atom in the sorted list. We use ORDER
-    # to look up the original pair number rather than sorting X and Z as well.
-    # If the atom has no neighbors, start == stop and we store zeros.
-    # With LOOP_STAGES > 1, triton can start loading data for the next neighbor
-    # while we are still computing the contribution of this one.
-    acc = tl.zeros((BU, BV, BC), dtype)
-    start = tl.load(STARTS + atom)
-    stop = tl.load(STARTS + atom + 1)
-    for edge in tl.range(start, stop, num_stages=LOOP_STAGES):
-        p = tl.load(ORDER + edge)
-        acc += _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
-    _store(Y, acc, atom, u, v, c, U, V, C)
-
-
-@triton.jit(do_not_specialize=["OWNER_BITS", "LAYOUT"])
-def indexmul_pair_owned(
-    X,
-    Z,
-    ALPHA,
-    BETA,
-    Y,
-    U: tl.constexpr,
-    V: tl.constexpr,
-    C: tl.constexpr,
-    K: tl.constexpr,
-    SX0,
-    SX1,
-    SX2,
-    SX3,
-    SZ0,
-    SZ1,
-    SZ2,
-    SZ3,
-    OWNER_BITS,
-    LAYOUT,
-    BU: tl.constexpr,
-    BV: tl.constexpr,
-    BC: tl.constexpr,
-    BK: tl.constexpr,
-    TILE_MAJOR: tl.constexpr,
-):
-    """Computes indexmul for each pair separately, as in sensesum."""
-    dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
-    # We can number the programs two ways. If we vary the pair index first,
-    # nearby pairs with the same neighbor may reuse its features. If we vary
-    # the tile index first, nearby programs use the same pair of input rows.
-    if TILE_MAJOR:
-        p = tl.program_id(0).to(tl.int64)
-        tile = tl.program_id(1)
-    else:
-        n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
-        pid = tl.program_id(0).to(tl.int64)
-        p = pid // n_tiles
-        tile = pid % n_tiles
-    u, v, c = _tile_indices(tile, V, C, BU, BV, BC)
-    acc = _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
-    _store(Y, acc, p, u, v, c, U, V, C)
 
 
 def _fast_tiles(sizes, k, atom, contiguous):
@@ -423,6 +326,105 @@ def _indexmul_configs(kernel, args, level, warp_size, small_grid):
                     yield from configs(blocks, bk, 4, False)
 
 
+@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "OWNER_BITS", "LAYOUT", "DEGREE_BITS"), owners="Y")
+@triton.jit(do_not_specialize=["OWNER_BITS", "DEGREE_BITS", "LAYOUT"])
+def indexmul_atom_owned(
+    X,
+    Z,
+    ALPHA,
+    BETA,
+    Y,
+    STARTS,
+    ORDER,
+    U: tl.constexpr,
+    V: tl.constexpr,
+    C: tl.constexpr,
+    K: tl.constexpr,
+    SX0,
+    SX1,
+    SX2,
+    SX3,
+    SZ0,
+    SZ1,
+    SZ2,
+    SZ3,
+    OWNER_BITS,
+    DEGREE_BITS,
+    LAYOUT,
+    BU: tl.constexpr,
+    BV: tl.constexpr,
+    BC: tl.constexpr,
+    BK: tl.constexpr,
+    LOOP_STAGES: tl.constexpr,
+):
+    """Computes indexmul with a sum over neighbors, as in envsum and featsum."""
+    # Consecutive groups of n_tiles programs each calculate the result for one atom.
+    dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
+    n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
+    pid = tl.program_id(0).to(tl.int64)
+    atom = pid // n_tiles
+    u, v, c = _tile_indices(pid % n_tiles, V, C, BU, BV, BC)
+
+    # STARTS gives the first pair for this atom in the sorted list. We use ORDER
+    # to look up the original pair number rather than sorting X and Z as well.
+    # If the atom has no neighbors, start == stop and we store zeros.
+    # With LOOP_STAGES > 1, triton can start loading data for the next neighbor
+    # while we are still computing the contribution of this one.
+    acc = tl.zeros((BU, BV, BC), dtype)
+    start = tl.load(STARTS + atom)
+    stop = tl.load(STARTS + atom + 1)
+    for edge in tl.range(start, stop, num_stages=LOOP_STAGES):
+        p = tl.load(ORDER + edge)
+        acc += _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
+    _store(Y, acc, atom, u, v, c, U, V, C)
+
+
+@autotune(configs=_indexmul_configs, key=("U", "V", "C", "K", "OWNER_BITS", "LAYOUT"), owners="Y")
+@triton.jit(do_not_specialize=["OWNER_BITS", "LAYOUT"])
+def indexmul_pair_owned(
+    X,
+    Z,
+    ALPHA,
+    BETA,
+    Y,
+    U: tl.constexpr,
+    V: tl.constexpr,
+    C: tl.constexpr,
+    K: tl.constexpr,
+    SX0,
+    SX1,
+    SX2,
+    SX3,
+    SZ0,
+    SZ1,
+    SZ2,
+    SZ3,
+    OWNER_BITS,
+    LAYOUT,
+    BU: tl.constexpr,
+    BV: tl.constexpr,
+    BC: tl.constexpr,
+    BK: tl.constexpr,
+    TILE_MAJOR: tl.constexpr,
+):
+    """Computes indexmul for each pair separately, as in sensesum."""
+    dtype: tl.constexpr = tl.float64 if X.dtype.element_ty == tl.float64 else tl.float32
+    # We can number the programs two ways. If we vary the pair index first,
+    # nearby pairs with the same neighbor may reuse its features. If we vary
+    # the tile index first, nearby programs use the same pair of input rows.
+    if TILE_MAJOR:
+        p = tl.program_id(0).to(tl.int64)
+        tile = tl.program_id(1)
+    else:
+        n_tiles = tl.cdiv(U, BU) * tl.cdiv(V, BV) * tl.cdiv(C, BC)
+        pid = tl.program_id(0).to(tl.int64)
+        p = pid // n_tiles
+        tile = pid % n_tiles
+    u, v, c = _tile_indices(tile, V, C, BU, BV, BC)
+    acc = _contract_tile(X, Z, ALPHA, BETA, p, u, v, c, U, V, C, K, SX0, SX1, SX2, SX3, SZ0, SZ1, SZ2, SZ3, BU, BV, BC, BK, dtype)
+    _store(Y, acc, p, u, v, c, U, V, C)
+
+
 def _unit_axis(t):
     """
     Returns the index of the axis with the smallest stride within one row.
@@ -458,16 +460,13 @@ def triton_indexmul(x, z, alpha, beta, gamma, output_size):
     for prefix, operand in (("SX", x), ("SZ", z)):
         for axis, size in enumerate(operand.shape):
             sizes[f"{prefix}{axis}"] = operand.stride(axis) if size > 1 else 0
-    key = ("U", "V", "C", "K", "OWNER_BITS", "LAYOUT")
     with _lock_device(x):
         if gamma is None:
-            kernel = get_autotuner(indexmul_pair_owned, x.device, key, _indexmul_configs, owners=rows)
-            launch(kernel, grid, x, z, alpha, beta, y, **sizes)
+            indexmul_pair_owned[grid](x, z, alpha, beta, y, **sizes)
         else:
             order, _, starts = csr_pointers_cached(gamma, rows)
             sizes["DEGREE_BITS"] = triton.cdiv(len(gamma), rows).bit_length()
-            kernel = get_autotuner(indexmul_atom_owned, x.device, key + ("DEGREE_BITS",), _indexmul_configs, owners=rows)
-            launch(kernel, grid, x, z, alpha, beta, y, starts, order, **sizes)
+            indexmul_atom_owned[grid](x, z, alpha, beta, y, starts, order, **sizes)
     return y
 
 

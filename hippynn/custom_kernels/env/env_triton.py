@@ -7,7 +7,7 @@ from itertools import product
 import torch
 import triton
 import triton.language as tl
-from ..triton_autotune import WIDE_TILES, get_autotuner, launch
+from ..triton_autotune import WIDE_TILES, autotune
 from ..utils import resort_pairs_cached
 from ..registry import MessagePassingKernels
 
@@ -93,10 +93,7 @@ def _env_configs(kernel, args, level, warp_size, small_grid):
             yield triton.Config(dict(SENS_BLOCK_SIZE=s, FEAT_BLOCK_SIZE=f), num_warps=w, num_stages=2)
 
 
-def _get_env_autotuner(kernel, device, owners):
-    return get_autotuner(kernel, device, ("sens_size", "feat_size"), _env_configs, owners=owners)
-
-
+@autotune(configs=_env_configs, key=("sens_size", "feat_size"), owners="atom_ids_ptr")
 @triton.jit
 def envsum_kernel(
     out_env_ptr,
@@ -162,9 +159,7 @@ def envsum_triton(sensitivities, features, pair_first, pair_second, atom_ids, at
 
     grid = lambda META: (n_atom_with_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]), triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    launch(
-        _get_env_autotuner(envsum_kernel, features.device, n_atom_with_pairs),
-        grid,
+    envsum_kernel[grid](
         out_env,
         sensitivities.contiguous(),
         features.contiguous(),
@@ -186,6 +181,7 @@ def envsum(sense, features, pfirst, psecond):
     return envsum_triton(sense, features, pfirst, psecond, atom1_ids, atom1_starts, out_env=None)
 
 
+@autotune(configs=_env_configs, key=("sens_size", "feat_size"), owners="out_sense_ptr")
 @triton.jit
 def sensesum_kernel(
     out_sense_ptr,
@@ -256,9 +252,7 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
         dtype = tl.float64
 
     grid = lambda META: (n_pairs, triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]))
-    launch(
-        _get_env_autotuner(sensesum_kernel, env.device, n_pairs),
-        grid,
+    sensesum_kernel[grid](
         out_sense,
         env.contiguous(),
         features.contiguous(),
@@ -272,6 +266,7 @@ def sensesum(env, features, pair_first, pair_second, out_sense=None):
     return out_sense
 
 
+@autotune(configs=_env_configs, key=("sens_size", "feat_size"), owners="atom2_ids_ptr")
 @triton.jit
 def featsum_kernel(
     out_feat,
@@ -337,9 +332,7 @@ def featsum_triton(env, sense, pair_first, pair_second, atom2_ids, atom2_starts,
 
     grid = lambda META: (n_atoms_with_pairs, triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]))
 
-    launch(
-        _get_env_autotuner(featsum_kernel, env.device, n_atoms_with_pairs),
-        grid,
+    featsum_kernel[grid](
         out_feat,
         env.contiguous(),
         sense.contiguous(),
