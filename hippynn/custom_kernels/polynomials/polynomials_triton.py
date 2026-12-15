@@ -77,8 +77,8 @@ def evaluate_polynomials_kernel(
     dtype: tl.constexpr = tl.float32,
 ):
     # We have padded the columns of the inputs and the monomial indices to powers
-    # of two. We only use point_bucket for autotuning, so we don't have to repeat
-    # the timings unless the number of points crosses a power of four.
+    # of two. For autotuning we group the numbers of points by factors of four
+    # so we don't have to repeat the timings for small changes in batch size.
     monomial_ids = tl.arange(0, MONOMIAL_BLOCK_SIZE)[None, :, None]
 
     # Each program evaluates all polynomials on a block of points.

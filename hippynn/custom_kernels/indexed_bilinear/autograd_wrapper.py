@@ -93,7 +93,10 @@ def wrap_indexmul(name, *, cpu=None, cuda=None):
         """
         Computes the inner product of x and z over the last index for each pair,
         accumulating the result onto gamma. If an index tensor is None, we use
-        the pair number for that index. All indices must be in bounds.
+        the pair number for that index.
+
+        Use the same floating point type for x and z, and int32 or int64 for the
+        indices. All tensors should be on the same device and all indices in bounds.
 
         :param x: (Nx, U, C, K) floating point tensor
         :param z: (Nz, V, C, K) floating point tensor

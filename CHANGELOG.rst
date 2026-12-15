@@ -37,6 +37,14 @@ Breaking changes:
   whose ``_lock_device`` moved to ``hippynn.custom_kernels.utils``. ``calc_invariants`` moved to
   ``hippynn.custom_kernels.polynomials.polynomials_pytorch``. ``calc_invariants`` can
   still be imported from ``hippynn.layers.hiplayers.tensors``.
+- ``USE_CUSTOM_KERNELS="sparse"`` and ``set_custom_kernels("sparse")`` are no longer
+  accepted. Use ``USE_ENV_KERNELS="sparse"`` instead. ``CUSTOM_KERNELS_AVAILABLE``
+  now lists packages. For the available implementations of the environment sums,
+  use ``MessagePassingKernels.get_available_implementations()``.
+- For authors of custom kernels, ``MessagePassingKernels`` no longer takes a ``compiler``
+  argument, and ``wrap_envops`` takes the implementation name as its first argument.
+  ``get_id_and_starts``, ``resort_pairs`` and ``resort_pairs_cached`` now require the
+  number of atoms (``output_size``) and include atoms with no neighbors in the result.
 - ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
   Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
   Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
@@ -113,8 +121,6 @@ New Features:
 - ``USE_CUSTOM_KERNELS="auto"`` now selects an implementation independently for each
   family of kernels. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
   and ``USE_POLYNOMIAL_KERNELS`` settings override this choice for the individual families.
-  If you previously used ``USE_CUSTOM_KERNELS="sparse"``, replace it with
-  ``USE_ENV_KERNELS="sparse"`` to keep using sparse pytorch for ``envsum``, ``sensesum`` and ``featsum``.
 
 
 

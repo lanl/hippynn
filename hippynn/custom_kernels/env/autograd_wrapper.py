@@ -1,7 +1,9 @@
 """
 Register envsum, sensesum and featsum for use with pytorch autograd.
 
-Each sum is the derivative of the other two with respect to one of their inputs.
+In the backwards pass for each sum we use the other two sums. For example, given
+the gradient of the loss with respect to the environment, we use sensesum to
+compute the gradient with respect to the sensitivities and featsum for the features.
 We register the three together so that even if the user changes the active kernels
 we use the same implementation in the backwards and double-backwards passes.
 """
@@ -29,7 +31,15 @@ def _empty_feat(env, sense, pfirst, psecond):
 
 
 def wrap_envops(name, envsum_impl, sensesum_impl, featsum_impl):
-    """Register a separate set of three pytorch operations for each implementation."""
+    """
+    Register a separate set of three pytorch operations for each implementation.
+
+    :param name: name of the implementation in MessagePassingKernels
+    :param envsum_impl: non-autograd implementation of envsum
+    :param sensesum_impl: non-autograd implementation of sensesum
+    :param featsum_impl: non-autograd implementation of featsum
+    :return: envsum, sensesum and featsum wrapped for use with pytorch autograd
+    """
 
     @torch.library.custom_op(f"hippynn::envsum_{name}", mutates_args=())
     def envsum(sense: Tensor, feat: Tensor, pfirst: Tensor, psecond: Tensor) -> Tensor:

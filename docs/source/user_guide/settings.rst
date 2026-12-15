@@ -19,13 +19,6 @@ found in earlier sources.
 Some settings can be directly changed during script execution.
 If possible, this is indicated in the `dynamic` column in the following table.
 
-With ``USE_CUSTOM_KERNELS`` set to ``"auto"``, we select the first available recommended
-implementation separately for each family of kernels. A package name restricts the choice to
-that package, with pytorch as a fallback. For each individual kernel setting, ``"auto"``
-follows this global choice, whereas a name specifies an exact implementation. For example,
-``USE_CUSTOM_KERNELS = "triton"`` allows ``"triton_codegen"`` for the polynomials, but
-``USE_POLYNOMIAL_KERNELS = "triton"`` does not. See :doc:`/user_guide/ckernels` for examples.
-
 The following settings are available:
 
 .. list-table:: Hippynn Settings Summary
@@ -53,7 +46,7 @@ The following settings are available:
      - false
      - Yes
    * - USE_CUSTOM_KERNELS
-     - Select a backend for the custom kernels, or use auto to choose an implementation for each family. See :doc:`/user_guide/ckernels`.
+     - Select a package for the custom kernels. Auto chooses an implementation for each family. See :doc:`/user_guide/ckernels` for the order of preference and how to override it.
      - auto, true, false, pytorch, numba, cupy, triton
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
@@ -108,7 +101,7 @@ The following settings are available:
      - fast
      - Call :func:`~hippynn.custom_kernels.clear_caches` after changing this setting.
    * - USE_TENSOR_ENV_KERNELS
-     - Select the sum over neighbors in HIP-NN-TS and in the postmix calculation for HIP-HOP-NN. See :doc:`/user_guide/ckernels`.
+     - Override USE_CUSTOM_KERNELS for tensor_envsum in HIP-NN-TS and the postmix calculation in HIP-HOP-NN.
      - auto, true, false, pytorch, envsum, triton, triton_indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`

@@ -5,15 +5,12 @@ This module provides implementations in pytorch, numba, cupy, and triton.
 
 Pytorch implementations take extra memory, but launch faster than numba kernels.
 Numba kernels use far less memory, but do come with some launching overhead on GPUs.
-Cupy kernels only work on the GPU, but are faster than numba.
-Cupy kernels require numba for CPU operations.
-Triton custom kernels only work on the GPU, and are generaly faster than CUPY.
-Triton kernels revert to numba or pytorch as available on module import.
+For the ordinary environment sums, we recommend triton on the GPU and numba on
+the CPU. The triton implementation uses numba on the CPU if it is available,
+and pytorch otherwise. We need numba to import the cupy implementation.
 
 On import, this module attempts to set the custom kernels as specified by the
 user in hippynn.settings.
-
-See the :doc:`/user_guide/ckernels` section of the documentation for more information.
 
 The available backends are listed in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE`.
 With automatic selection, :data:`hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE` gives the
@@ -135,7 +132,7 @@ def populate_custom_kernel_availability():
 
 def set_custom_kernels(active: Union[bool, str] = True) -> str:
     """
-    Activate or deactivate custom kernels for interaction.
+    Select the custom kernels for the interaction sum and HIP-HOP-NN invariants.
 
     This function changes the global variables:
         - :func:`hippynn.custom_kernels.envsum`
@@ -152,12 +149,14 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
 
     You can select particular implementations by changing ``USE_ENV_KERNELS``,
     ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS`` or ``USE_POLYNOMIAL_KERNELS``
-    before calling this function. See :doc:`/user_guide/settings`.
+    before calling this function. To use the current value of ``USE_CUSTOM_KERNELS``,
+    pass it as the argument ``active``. See :doc:`/user_guide/settings`.
 
-    :param active: package name or ``"auto"``. True requires an available accelerator;
-        False is equivalent to ``"pytorch"``.
-    :return: the selected backend. With automatic selection we report the first backend
+    :param active: package name or ``"auto"``. True (the default) requires at least one
+        recommended implementation from triton, numba or cupy. False is equivalent to ``"pytorch"``.
+    :return: the selected package. With automatic selection we report the first package
         with a recommended implementation, in order of preference: triton, numba, cupy, pytorch.
+    :raises CustomKernelError: if a required package or implementation is unavailable
     """
     populate_custom_kernel_availability()
 

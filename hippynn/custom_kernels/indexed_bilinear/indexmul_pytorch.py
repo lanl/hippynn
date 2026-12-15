@@ -15,7 +15,8 @@ def indexmul(x, z, alpha, beta, gamma=None, output_size=None):
     If any of the index tensors is None, we use the pair number itself for
     that index. For example, for envsum the sensitivities are already given
     for each pair, so alpha is None, beta is pair_second and gamma is pair_first.
-    All indices must be in bounds.
+    Use the same floating point type for x and z, and int32 or int64 for the
+    indices. All tensors should be on the same device and all indices in bounds.
 
     See the :doc:`/user_guide/ckernels` section of the documentation for more information.
 

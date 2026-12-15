@@ -10,7 +10,8 @@ if not cupy.cuda.is_available():
         warnings.warn("Cupy is installed but cupy.cuda.is_available() returned False. "
                       "Custom kernels will most likely fail on GPU tensors. ")
 
-# If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
+# Use numba on the CPU. Note that the pytorch fallback below doesn't let us
+# use cupy without numba, since we also import the wrappers from env_numba.
 try:
     from .env_numba import new_envsum as envsum_alternative, new_sensesum as sensesum_alternative, new_featsum as featsum_alternative
 except ImportError:

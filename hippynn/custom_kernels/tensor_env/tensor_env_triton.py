@@ -322,23 +322,14 @@ def _backward(ctx, *grad_outputs):
     *operands, pair_second, atom_ids, atom_starts = ctx.saved_tensors
     needs_grad = ctx.needs_input_grad[:4]
 
-    # Notice that output k is the product of the three inputs other than input k,
-    # summed over the appropriate indices. If g is the gradient of the loss with
-    # respect to output k, we put g in place of input k and compute the other
-    # three sums. For example, for the backwards pass of Tsz we put g in place of E.
-    # If we computed several outputs, we add up the contributions from each:
-    #   k=0, g = d/dTsz[i,t,nu,b]: dT[ij,t]     = sum_{nu,b}   g[i,t,nu,b] s[ij,nu] z[j,b]     (Esz with E = g)
-    #                              ds[ij,nu]    = sum_{t,b}    g[i,t,nu,b] T[ij,t] z[j,b]      (ETz with E = g)
-    #                              dz[j,b]      = sum_{i,t,nu} g[i,t,nu,b] T[ij,t] s[ij,nu]    (ETs with E = g)
-    #   k=1, g = d/dEsz[ij,t]:     dE[i,t,nu,b] = sum_j        g[ij,t] s[ij,nu] z[j,b]         (Tsz with T = g)
-    #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] g[ij,t] z[j,b]      (ETz with T = g)
-    #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] g[ij,t] s[ij,nu]    (ETs with T = g)
-    #   k=2, g = d/dETz[ij,nu]:    dE[i,t,nu,b] = sum_j        T[ij,t] g[ij,nu] z[j,b]         (Tsz with s = g)
-    #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] g[ij,nu] z[j,b]     (Esz with s = g)
-    #                              dz[j,b]      = sum_{i,t,nu} E[i,t,nu,b] T[ij,t] g[ij,nu]    (ETs with s = g)
-    #   k=3, g = d/dETs[j,b]:      dE[i,t,nu,b] = sum_j        T[ij,t] s[ij,nu] g[j,b]         (Tsz with z = g)
-    #                              dT[ij,t]     = sum_{nu,b}   E[i,t,nu,b] s[ij,nu] g[j,b]     (Esz with z = g)
-    #                              ds[ij,nu]    = sum_{t,b}    E[i,t,nu,b] T[ij,t] g[j,b]      (ETz with z = g)
+    # Output k is the product of the three inputs other than input k, summed
+    # over the appropriate indices. Put the gradient of the loss with respect
+    # to output k in place of input k and compute the other three sums.
+    # For example, for Tsz we put g = dL/dTsz in place of E:
+    #   dT[ij,t]     = sum_{nu,b}   g[i,t,nu,b] s[ij,nu] z[j,b]   (Esz)
+    #   ds[ij,nu]    = sum_{t,b}    g[i,t,nu,b] T[ij,t] z[j,b]    (ETz)
+    #   dz[j,b]      = sum_{i,t,nu} g[i,t,nu,b] T[ij,t] s[ij,nu]  (ETs)
+    # If we computed several outputs we add up the contributions from each.
     # Thus for tensor_envsum (Tsz only) we need just one call for the backwards
     # pass and up to three for the double-backwards pass (Esz, ETz and ETs).
     grads = [None] * 4

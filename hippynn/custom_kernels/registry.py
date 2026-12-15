@@ -40,7 +40,13 @@ class KernelRegistry:
 
     @classmethod
     def get_implementation(cls, impl_name):
-        """Look up an implementation by its exact name, irrespective of the kernel settings."""
+        """
+        Look up an implementation by name, irrespective of the kernel settings.
+
+        :param impl_name: name of the implementation
+        :return: the registered implementation of this family of kernels
+        :raises CustomKernelError: if the implementation is not available
+        """
         from . import CustomKernelError
 
         try:
@@ -54,8 +60,8 @@ class KernelRegistry:
         """
         Return the available implementations of the custom kernels.
 
-        :param hidden: Show all implementations, even those which have no improved performance characteristics.
-        :return:
+        :param hidden: include implementations whose names start with an underscore
+        :return: list of names of the available implementations
         """
 
         return [k for k in cls._registered_implementations.keys() if hidden or not k.startswith("_")]

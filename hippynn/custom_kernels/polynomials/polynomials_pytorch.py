@@ -23,7 +23,8 @@ def calc_invariants(l_max: int, n_max: int, tensor_features, C: List[Tensor]):
     :param l_max: maximum tensor order
     :param n_max: maximum number of tensors multiplied together in an invariant
     :param tensor_features: (n_points, n_tensor) floating point tensor
-    :param C: list of tensors giving the Cartesian basis for each order
+    :param C: list of tensors giving the Cartesian basis for each order. The custom
+        kernels assume the same basis as in HIP-HOP-NN when reusing polynomials.
     :return: invariants (n_points, n_invariants) floating point tensor
     """
     intermediates: Dict[str, Tensor] = {}
