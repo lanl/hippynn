@@ -135,9 +135,8 @@ def {name}(x_ptr, output_ptr, x_row_stride, x_col_stride, output_row_stride, out
         BLOCK: gl.constexpr):
     """Evaluates {len(program.outputs)} polynomials, one point per thread."""
     layout: gl.constexpr = gl.BlockedLayout([1], [BLOCK], [gl.num_warps()], [0])
-    rows = gl.program_id(0) * BLOCK + gl.arange(0, BLOCK, layout=layout)
+    rows = gl.program_id(0).to(gl.int64) * BLOCK + gl.arange(0, BLOCK, layout=layout)
     mask = rows < num_points
-    rows = rows.to(gl.int64)
     x_col_stride = x_col_stride.to(gl.int64)
     output_col_stride = output_col_stride.to(gl.int64)
     x_row_ptr = x_ptr + rows * x_row_stride
