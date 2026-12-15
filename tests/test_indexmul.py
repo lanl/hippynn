@@ -71,7 +71,12 @@ def test_interaction_sum_gradients(kernel_settings, implementation, angular, emp
         force_grads = torch.autograd.grad(gradients[0].square().sum(), inputs)
         return y, gradients, force_grads
 
-    torch.testing.assert_close(evaluate(interaction_sums.premix), evaluate(interaction_sums.postmix))
+    expected = evaluate(interaction_sums.postmix)
+    if not angular:
+        # Scalar premix uses the selected featsum, unlike the pair messages in HIP-HOP-NN.
+        kernel_settings.USE_ENV_KERNELS = "indexmul"
+        custom_kernels.set_custom_kernels("pytorch")
+    torch.testing.assert_close(evaluate(interaction_sums.premix), expected)
 
 
 def test_tensor_envsum_selection(kernel_settings):
@@ -99,7 +104,7 @@ def test_interaction_sum_fallback(kernel_settings):
         with pytest.warns(RuntimeWarning, match="postmix"):
             actual = custom_kernels.interaction_sum(*args)
     # Restoring envsum doesn't change the cached order. An OOM in premix must propagate.
-    with patch.object(interaction_sums, "mixmsg", side_effect=torch.OutOfMemoryError()):
+    with patch.object(custom_kernels, "featsum", side_effect=torch.OutOfMemoryError()):
         with pytest.raises(torch.OutOfMemoryError):
             custom_kernels.interaction_sum(*args)
     torch.testing.assert_close(actual, expected)

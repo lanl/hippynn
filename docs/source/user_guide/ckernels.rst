@@ -280,10 +280,11 @@ For example, in the case of HIP-HOP-NN we have
 
 Notice that the matrix multiplication involving :math:`V` now needs to be done only once
 per atom, rather than once per atom for each tensor component. Also, we no longer have to
-store the tensor environment. For scalar HIP-NN, we simply omit :math:`T` and accumulate
-:math:`m` directly onto the first atom of each pair. In this case, the sum over neighbors
-involves the *output* features instead of the *input* features. This can be considerably
-more work, for example in the first interaction layer of a network with very few elements.
+store the tensor environment. For scalar HIP-NN, we omit :math:`T` and use ``featsum``
+with the pair indices interchanged to accumulate :math:`m` directly onto the first atom
+of each pair. In this case, the sum over neighbors involves the *output* features instead
+of the *input* features. This can be considerably more work, for example in the first
+interaction layer of a network with very few elements.
 
 We refer to these two orders of summation as ``"postmix"`` and ``"premix"``, respectively.
 You can select either one using ``INTERACTION_SCHEDULE``. The default is ``"postmix"``.
@@ -329,10 +330,11 @@ the features of atom :math:`p_j`, and store their inner product over features fo
 As with the three environment kernels, the backwards and double-backwards passes can be
 written in terms of the same operation.
 
-The premix calculation uses indexmul. You can also use it for envsum, sensesum and featsum
-by setting ``USE_ENV_KERNELS`` to ``"indexmul"``. There are pytorch, numba (CPU) and triton
-(GPU) implementations of indexmul. The numba implementation reverts to pytorch on the GPU,
-and the triton implementation uses numba on the CPU if available, and otherwise pytorch.
+We use indexmul for ``mixmsg`` and ``angsum`` in HIP-HOP-NN. You can also use it for
+``envsum``, ``sensesum`` and ``featsum`` by setting ``USE_ENV_KERNELS`` to ``"indexmul"``.
+There are pytorch, numba (CPU) and triton (GPU) implementations of indexmul. The numba
+implementation reverts to pytorch on the GPU, and the triton implementation uses numba
+on the CPU if available, and otherwise pytorch.
 
 
 Polynomial Invariants

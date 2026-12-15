@@ -43,8 +43,8 @@ def premix(sense, features, weights, pair_first, pair_second, angular=None):
     premixed = torch.mm(features, weights.reshape(n_dist * nf_out, nf_in).t())
     premixed = premixed.reshape(features.shape[0], n_dist, nf_out)
     if angular is None:
-        # No need to store a message for every pair and multiply it by 1 in angsum.
-        return mixmsg(sense, premixed, pair_second, pair_first)
+        # featsum gathers from its first atom and accumulates onto its second.
+        return custom_kernels.featsum(premixed, sense, pair_second, pair_first)
     messages = mixmsg(sense, premixed, pair_second)
     return angsum(angular, messages, pair_first, features.shape[0])
 
@@ -105,7 +105,7 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
     #   mm:     Q[j,k,a] = sum_f V[k,a,f] Z[j,f]
     #   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]
     #   angsum: Y[i,d,a] += T[p,d] M[p,a]
-    # For scalar HIP-NN we sum directly onto atom i in mixmsg, so there is no angsum.
+    # For scalar HIP-NN, featsum computes M and sums it directly onto atom i.
     premix_mm_cost = n_atoms * n_dist * nf_out * nf_in
     mixmsg_cost = n_pairs * nf_out * n_dist
     angsum_cost = 0 if angular is None else n_pairs * n_tensor * nf_out

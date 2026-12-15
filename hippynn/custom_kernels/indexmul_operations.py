@@ -32,8 +32,8 @@ def envsum(sensitivities, features, pair_first, pair_second, *, indexmul=None):
     if indexmul is None:
         indexmul = custom_kernels.indexmul
     result = indexmul(
-        sensitivities.unsqueeze(2).unsqueeze(3),
-        features.unsqueeze(2).unsqueeze(3),
+        x=sensitivities.unsqueeze(2).unsqueeze(3),
+        z=features.unsqueeze(2).unsqueeze(3),
         alpha=None,
         beta=pair_second,
         gamma=pair_first,
@@ -54,7 +54,14 @@ def sensesum(env, features, pair_first, pair_second):
     :param pair_second: (n_pairs,) index tensor indicating second atom of pair
     :return: sense (n_pairs, n_nu) floating point tensor
     """
-    result = custom_kernels.indexmul(env.unsqueeze(2), features.unsqueeze(1).unsqueeze(2), pair_first, pair_second)
+    result = custom_kernels.indexmul(
+        x=env.unsqueeze(2),
+        z=features.unsqueeze(1).unsqueeze(2),
+        alpha=pair_first,
+        beta=pair_second,
+        gamma=None,
+        output_size=None,
+    )
     return result.squeeze(3).squeeze(2)
 
 
@@ -63,36 +70,41 @@ def featsum(env, sense, pair_first, pair_second):
     Computes the inner product of the sensitivities with the environment at pair_first,
     summing over sensitivity indices and accumulating the result onto pair_second.
 
-    Note that we can use mixmsg for this purpose if we interchange the first and
-    second atoms of each pair.
-
     :param env: (n_atoms, n_nu, n_feat) floating point tensor
     :param sense: (n_pairs, n_nu) floating point tensor
     :param pair_first: (n_pairs,) index tensor indicating first atom of pair
     :param pair_second: (n_pairs,) index tensor indicating second atom of pair
     :return: feat (n_atoms, n_feat) floating point tensor
     """
-    return mixmsg(sense, env, pair_first, pair_second)
+    result = custom_kernels.indexmul(
+        x=sense.unsqueeze(1).unsqueeze(2),
+        z=env.transpose(1, 2).unsqueeze(2),
+        alpha=None,
+        beta=pair_first,
+        gamma=pair_second,
+        output_size=env.shape[0],
+    )
+    return result.squeeze(3).squeeze(1)
 
 
-def mixmsg(sense, premixed, pair_second, pair_first=None):
+def mixmsg(sense, premixed, pair_second):
     """
     Computes the inner product of the radial sensitivities with the features from
     pair_second, after multiplication of the features by the interaction weights.
-    The sum is over the radial sensitivity indices.
-
-    For HIP-HOP-NN we need the message for each pair to use in angsum. For scalar
-    HIP-NN we can supply pair_first and sum over neighbors at the same time.
+    The sum is over the radial sensitivity indices, with one message per pair.
 
     :param sense: (n_pairs, n_dist) floating point tensor
     :param premixed: (n_atoms, n_dist, nf_out) floating point tensor
     :param pair_second: (n_pairs,) index tensor indicating second atom of pair
-    :param pair_first: (n_pairs,) index tensor indicating first atom of pair, or None
-    :return: messages (n_pairs, nf_out) if pair_first is None, otherwise features (n_atoms, nf_out)
+    :return: messages (n_pairs, nf_out) floating point tensor
     """
-    n_atoms = None if pair_first is None else premixed.shape[0]
     result = custom_kernels.indexmul(
-        sense.unsqueeze(1).unsqueeze(2), premixed.transpose(1, 2).unsqueeze(2), None, pair_second, pair_first, n_atoms
+        x=sense.unsqueeze(1).unsqueeze(2),
+        z=premixed.transpose(1, 2).unsqueeze(2),
+        alpha=None,
+        beta=pair_second,
+        gamma=None,
+        output_size=None,
     )
     return result.squeeze(3).squeeze(1)
 
@@ -109,8 +121,8 @@ def angsum(angular, messages, pair_first, n_atoms):
     :return: tensor features (n_atoms, n_tensor, nf_out) floating point tensor
     """
     result = custom_kernels.indexmul(
-        angular.unsqueeze(2).unsqueeze(3),
-        messages.unsqueeze(2).unsqueeze(3),
+        x=angular.unsqueeze(2).unsqueeze(3),
+        z=messages.unsqueeze(2).unsqueeze(3),
         alpha=None,
         beta=None,
         gamma=pair_first,
