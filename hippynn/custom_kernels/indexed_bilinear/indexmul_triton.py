@@ -87,6 +87,10 @@ def _contract_tile(
     X = X + a * SX0
     Z = Z + b * SZ0
 
+    # For transposed inputs, k times the stride can exceed 32 bits even for small K.
+    SX3 = tl.cast(SX3, tl.int64)
+    SZ3 = tl.cast(SZ3, tl.int64)
+
     # Note (Nov 2026): For inner products with only one index varying in the
     # output tile, we found that triton changed the layout of the 4-dimensional
     # product below via shared memory for every block of k. With a 2-dimensional
