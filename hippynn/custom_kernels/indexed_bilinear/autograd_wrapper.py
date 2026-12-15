@@ -26,7 +26,7 @@ from .indexmul_pytorch import indexmul as pytorch_indexmul
 def _empty_output(x, z, alpha, beta, gamma, output_size):
     if gamma is None:
         # If alpha is None, x already has one row for each pair.
-        output_size = len(x) if alpha is None else len(alpha)
+        output_size = x.shape[0] if alpha is None else alpha.shape[0]
     return x.new_empty((output_size, x.shape[1], z.shape[1], x.shape[2]))
 
 

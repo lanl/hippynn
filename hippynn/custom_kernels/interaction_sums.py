@@ -174,6 +174,12 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
     :return: features (n_atoms, nf_out) if angular is None, otherwise (n_atoms, n_tensor, nf_out)
     """
     args = sense, features, weights, pair_first, pair_second, angular
+    # Computing the cache key makes torch.compile specialize on the numbers of
+    # atoms and pairs, even when the order is independent of the batch size.
+    if torch.compiler.is_compiling() and settings.INTERACTION_SCHEDULE in ("postmix", "premix"):
+        schedule = _select_schedule(*args)
+        return schedule(*args)
+
     key = _schedule_key(sense, features, weights, angular)
     schedule = _schedule_cache.get(key)
     if schedule is None:

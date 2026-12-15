@@ -109,6 +109,29 @@ def test_tensor_envsum_selection(kernel_settings):
     assert custom_kernels.envsum is envsum
 
 
+@pytest.mark.parametrize("order", ["postmix", "premix"])
+@pytest.mark.parametrize("angular", [False, True])
+def test_compiled_interaction_sum(kernel_settings, order, angular):
+    """A fixed schedule can use the same compiled graph for different batch sizes."""
+    kernel_settings.INTERACTION_SCHEDULE = order
+    kernel_settings.USE_INDEXMUL_KERNELS = "sparse"  # Exercise the indexmul custom op in angular premix.
+    custom_kernels.set_custom_kernels("pytorch")
+    compiled = torch.compile(custom_kernels.interaction_sum, fullgraph=True, dynamic=True, backend="aot_eager")
+    weights = torch.randn(2, 5, 3, dtype=torch.float64)
+
+    def check(n_atoms):
+        atoms = torch.arange(n_atoms)
+        i = atoms.repeat(2)
+        j = torch.cat([atoms.roll(1), atoms.roll(-1)])
+        tensors = torch.randn(len(i), 4, dtype=torch.float64) if angular else None
+        args = torch.randn(len(i), 2, dtype=torch.float64), torch.randn(n_atoms, 3, dtype=torch.float64), weights, i, j, tensors
+        torch.testing.assert_close(compiled(*args), interaction_sums.postmix(*args))
+
+    check(40)
+    with torch.compiler.set_stance("fail_on_recompile"):
+        check(41)
+
+
 def test_interaction_sum_fallback(kernel_settings):
     """Only timing can switch orders on OOM. The selected order runs with gradients enabled."""
     kernel_settings.INTERACTION_SCHEDULE = "auto"
