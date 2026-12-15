@@ -182,6 +182,59 @@ def test_mliap_matches_the_model_with_species_in_model_order(interface_class, da
 
 
 @ignore_sensitivity_warning
+@pytest.mark.parametrize("distance_unit, energy_unit", [(None, None), (10.0, None), (None, 27.2), (10.0, 27.2)])
+def test_mliap_forces_are_the_energy_gradient_in_lammps_units(interface_class, distance_unit, energy_unit):
+    # distance_unit is the model's distance unit in LAMMPS units, e.g. 10 for a model in nm and LAMMPS in angstroms.
+    energy = energy_node()
+    model_energy, _ = predict(energy)  # Before the interface casts the shared model to float64.
+    unified = interface_class(energy, ELEMENTS, compute_dtype=torch.float64,
+                             energy_unit=energy_unit, distance_unit=distance_unit)
+    scale = distance_unit or 1.0
+    assert 2 * unified.rcutfac == pytest.approx(3.0 * scale)  # The model's dist_hard_max, in LAMMPS units.
+
+    def evaluate(positions):
+        data = StandInData()
+        data.rij = positions[data.pair_j] - positions[data.pair_i]
+        unified.compute_forces(data)
+        return data
+
+    positions = WATER_R * scale
+    data = evaluate(positions)
+    assert data.energy == pytest.approx((energy_unit or 1.0) * model_energy, rel=1e-5)
+    step = 1e-5 * scale
+    for atom, axis in [(0, 1), (2, 0)]:
+        plus, minus = positions.copy(), positions.copy()
+        plus[atom, axis] += step
+        minus[atom, axis] -= step
+        derivative = (evaluate(plus).energy - evaluate(minus).energy) / (2 * step)
+        assert data.f[atom, axis] == pytest.approx(-derivative, rel=1e-6)
+
+
+@ignore_sensitivity_warning
+@pytest.mark.parametrize("distance_unit", [0.0, -10.0, float("nan"), float("inf"), float("-inf")])
+def test_mliap_rejects_a_distance_unit_that_is_not_positive_and_finite(interface_class, distance_unit):
+    with pytest.raises(ValueError, match="distance_unit must be a positive, finite number"):
+        interface_class(energy_node(), ELEMENTS, distance_unit=distance_unit)
+    # Earlier versions saved any value.
+    saved = interface_class(energy_node(), ELEMENTS)
+    saved.distance_unit = distance_unit
+    del saved.rcutfac_in_lammps_units
+    with pytest.raises(ValueError, match="distance_unit must be a positive, finite number"):
+        unpickled(saved)
+
+
+@ignore_sensitivity_warning
+def test_mliap_converts_the_cutoff_of_an_interface_saved_in_model_units(interface_class):
+    unified = interface_class(energy_node(), ELEMENTS, distance_unit=10.0)
+    # As saved by earlier versions, which kept the cutoff in model units.
+    unified.rcutfac /= 10.0
+    del unified.rcutfac_in_lammps_units
+    loaded = unpickled(unified)
+    assert 2 * loaded.rcutfac == pytest.approx(30.0)
+    assert 2 * unpickled(loaded).rcutfac == pytest.approx(30.0)
+
+
+@ignore_sensitivity_warning
 def test_mliap_releases_the_lammps_data_after_an_error(interface_class):
     unified = interface_class(energy_node(), ELEMENTS)
 

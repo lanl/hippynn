@@ -2,6 +2,7 @@
 Interface for creating LAMMPS MLIAP Unified models.
 """
 # builtins
+import math
 import warnings
 
 # base requirements
@@ -22,6 +23,15 @@ from ...networks.hipnn import Hipnn, HipnnVec, HipnnQuad
 
 
 LAMMPS_COMM_MODULES = [Hipnn, HipnnVec, HipnnQuad]
+
+
+def check_distance_unit(distance_unit):
+    """Raise ``ValueError`` unless ``distance_unit`` is ``None`` or a positive, finite number."""
+    if distance_unit is not None and not (math.isfinite(distance_unit) and distance_unit > 0):
+        raise ValueError(
+            f"distance_unit must be a positive, finite number, the model's distance unit in LAMMPS distance "
+            f"units (e.g. 10 for a model in nm and LAMMPS in angstroms), not {distance_unit!r}."
+        )
 
 
 class MLIAPInterface(MLIAPUnified):
@@ -49,10 +59,12 @@ class MLIAPInterface(MLIAPUnified):
         :param energy_unit: If present, multiply the result by the given energy units.
             If your model was trained in Hartree and your lammps script will operate in eV,
             use energy_unit = ase.units.Ha = 27.211386024367243
-        :param distance_unit: If present, multi input distances by this much as well as dividing into output forces.
-            If your model was trained to accept nm as input and lammps uses Angstroms,
+        :param distance_unit: If present, the model's distance unit in LAMMPS distance units. LAMMPS distances
+            are divided by it, forces are divided by it, and the model's cutoff (``rcutfac``) is multiplied by it.
+            If your model was trained to accept nm as input and LAMMPS uses angstroms,
             use distance_unit = ase.units.nm = 10.
         """
+        check_distance_unit(distance_unit)
         super().__init__()
         if settings.PYTORCH_GPU_MEM_FRAC < 1.0:
             torch.cuda.set_per_process_memory_fraction(settings.PYTORCH_GPU_MEM_FRAC)
@@ -64,6 +76,9 @@ class MLIAPInterface(MLIAPUnified):
 
         # Build the calculator
         self.rcutfac, self.species_set, self.graph = setup_LAMMPS_graph(energy_node)
+        if distance_unit is not None:
+            self.rcutfac *= distance_unit  # LAMMPS takes the cutoff in its own distance units.
+        self.rcutfac_in_lammps_units = True
         self.nparams = sum(p.nelement() for p in self.graph.parameters())
         self.compute_dtype = compute_dtype
         self.graph.to(compute_dtype)
@@ -210,7 +225,7 @@ class MLIAPInterface(MLIAPUnified):
                 rij = self.empty_tensor([0, 3]).type(self.compute_dtype)
 
             if self.distance_unit is not None:
-                rij = self.distance_unit * rij
+                rij = rij / self.distance_unit
 
             # note your sign for rij might need to be +1 or -1, depending on how your implementation works
             inputs = [z_vals, pair_i, pair_j, -rij, nlocal]
@@ -274,6 +289,10 @@ class MLIAPInterface(MLIAPUnified):
             self.energy_unit = None
         if not hasattr(self, "distance_unit"):
             self.distance_unit = None
+        check_distance_unit(self.distance_unit)  # Earlier versions saved any value.
+        if self.distance_unit is not None and not getattr(self, "rcutfac_in_lammps_units", False):
+            self.rcutfac *= self.distance_unit  # Earlier versions kept the cutoff in model units.
+        self.rcutfac_in_lammps_units = True
 
         self.species_set = self.species_set.to(self.model_device)
         self.graph.to(self.model_device)
