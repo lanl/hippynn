@@ -164,7 +164,7 @@ def tensor_products_kernel(
 
     start = tl.load(atom_starts_ptr + atom_id, mask=valid_atom_id, other=0)
     end = tl.load(atom_starts_ptr + atom_id + 1, mask=valid_atom_id, other=0)
-    target_id = tl.load(atom_ids_ptr + atom_id, mask=valid_atom_id, other=0)
+    target_id = tl.load(atom_ids_ptr + atom_id, mask=valid_atom_id, other=0).to(tl.int64)
 
     tensor_block_ids = tl.arange(0, TENSOR_BLOCK_SIZE) + (tensor_id * TENSOR_BLOCK_SIZE)
     sens_block_ids = tl.arange(0, SENS_BLOCK_SIZE) + (sens_id * SENS_BLOCK_SIZE)
@@ -194,7 +194,7 @@ def tensor_products_kernel(
         tsz = tl.zeros((TENSOR_BLOCK_SIZE, SENS_BLOCK_SIZE, FEAT_BLOCK_SIZE), dtype=dtype)
 
     for ind in range(start, end):
-        atom2_id = tl.load(psecond_ptr + ind)
+        atom2_id = tl.load(psecond_ptr + ind).to(tl.int64)
         if compute_tsz or compute_esz or compute_etz:
             feat = tl.load(feat_ptr + atom2_id * feat_size + feat_block_ids, mask=valid_feat, other=0.0)
         if compute_tsz or compute_etz or compute_ets:
