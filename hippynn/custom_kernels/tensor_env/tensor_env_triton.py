@@ -26,8 +26,8 @@ import torch
 from torch import Tensor
 import triton
 import triton.language as tl
-from ..triton_autotune import BLOCK_SIZES, register_autotuner, env_short_list, tuning_parameters
-from ..utils import _lock_device, resort_pairs, resort_pairs_cached
+from ..env.env_triton import env_short_list
+from ..utils import BLOCK_SIZES, _lock_device, register_autotuner, resort_pairs, resort_pairs_cached, tuning_parameters
 from ..registry import TensorMessagePassingKernels
 from .tensor_env_pytorch import tensor_envsum as tensor_envsum_alternative
 

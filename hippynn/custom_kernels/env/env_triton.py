@@ -7,8 +7,7 @@ from itertools import product
 import torch
 import triton
 import triton.language as tl
-from ..triton_autotune import BLOCK_SIZES, register_autotuner, env_short_list, tuning_parameters
-from ..utils import resort_pairs_cached
+from ..utils import BLOCK_SIZES, register_autotuner, resort_pairs_cached, tuning_parameters
 from ..registry import MessagePassingKernels
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
@@ -26,6 +25,22 @@ _env_configs = [
     for s, f, w in product(BLOCK_SIZES, BLOCK_SIZES, (1, 2, 4, 8))
     if s * f <= 128 * 64 * w
 ]
+
+
+def env_short_list(tiles, sens, feat, budget, level):
+    """Fit the preferred (sensitivity block, feature block, warps) to the layer.
+
+    For "off" keep only the first tile that fits the per-warp budget. Triton
+    compiles the kernel without benchmarking when we return a single choice.
+    """
+    choices = set()
+    for s, f, w in tiles:
+        s, f = min(s, sens), min(f, feat)
+        if s * f <= budget * w:
+            choices.add((s, f, w))
+            if level == "off":
+                break
+    return choices
 
 
 def _prune_env(configs, args, rows, tiles, small_tiles):

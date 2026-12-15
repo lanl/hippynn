@@ -53,7 +53,6 @@ from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
 from .polynomials.autograd_wrapper import clear_polynomial_cache as _clear_polynomial_cache
 from .interaction_sums import interaction_sum, _schedule_cache
-from .triton_autotune import _triton_autotuners
 from . import utils
 
 
@@ -221,7 +220,7 @@ def clear_caches():
         utils.clear_pair_cache()
         _schedule_cache.clear()
         _clear_polynomial_cache()
-        for tuner in _triton_autotuners:
+        for tuner in utils._triton_autotuners:
             tuner.cache.clear()
 
 

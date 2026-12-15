@@ -16,7 +16,7 @@ import torch.nn.functional as F
 import triton
 import triton.language as tl
 from ..registry import PolynomialKernels
-from ..triton_autotune import register_autotuner
+from ..utils import register_autotuner
 from .autograd_wrapper import evaluate_invariants, wrap_polynomial_table
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.

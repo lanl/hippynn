@@ -19,8 +19,7 @@ import torch
 
 from .. import custom_kernels, settings
 from .indexmul_operations import angsum, mixmsg
-from .triton_autotune import _triton_autotuners
-from .utils import _DEVICE_CONTEXT_LOCK
+from .utils import _DEVICE_CONTEXT_LOCK, _triton_autotuners
 
 
 def postmix(sense, features, weights, pair_first, pair_second, angular=None):

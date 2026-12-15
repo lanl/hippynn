@@ -10,6 +10,8 @@ from contextlib import contextmanager
 import collections
 from typing import List
 
+from .._settings_setup import autotune_handler, settings
+
 
 def get_id_and_starts(key, output_size):
     """
@@ -159,3 +161,27 @@ def _lock_device(tensor):
             yield
     finally:
         _DEVICE_CONTEXT_LOCK.release()
+
+
+BLOCK_SIZES = (1, 2, 4, 8, 16, 32, 64, 128, 256)
+
+_triton_autotuners = []
+
+
+def register_autotuner(tuner):
+    """Keep track of a triton autotuner for cache clearing and cleanup after an OOM."""
+    _triton_autotuners.append(tuner)
+    return tuner
+
+
+def tuning_parameters(rows):
+    """Common inputs to the pruning rules for envsum, tensor_envsum and indexmul."""
+    # Read the settings and device properties when triton prunes its configurations.
+    # At import time we don't know which GPU will run the calculation, and on a
+    # cache hit triton already knows which configuration to use.
+    props = torch.cuda.get_device_properties(rows.device)
+    level = autotune_handler(settings.TRITON_AUTOTUNE)
+    # With fewer than eight atoms or pairs per multiprocessor, try smaller
+    # tiles so more programs can run in parallel.
+    small_grid = len(rows) < 8 * props.multi_processor_count
+    return level, props.warp_size, small_grid

@@ -39,8 +39,7 @@ import triton.language as tl
 from ..indexmul_operations import envsum as indexmul_envsum
 from ..registry import IndexMulKernels, TensorMessagePassingKernels
 from ..tensor_env.tensor_env_pytorch import tensor_envsum
-from ..triton_autotune import BLOCK_SIZES, register_autotuner, tuning_parameters
-from ..utils import _lock_device, csr_pointers_cached
+from ..utils import BLOCK_SIZES, _lock_device, csr_pointers_cached, register_autotuner, tuning_parameters
 from .autograd_wrapper import _empty_output, wrap_indexmul
 
 try:
