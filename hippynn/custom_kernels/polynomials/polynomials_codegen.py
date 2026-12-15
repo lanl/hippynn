@@ -134,7 +134,7 @@ def kernel_source(name, program):
 def {name}(x_ptr, output_ptr, x_row_stride, x_col_stride, output_row_stride, output_col_stride, num_points,
         BLOCK: gl.constexpr):
     """Evaluates {len(program.outputs)} polynomials, one point per thread."""
-    layout: gl.constexpr = gl.BlockedLayout([1], [32], [gl.num_warps()], [0])
+    layout: gl.constexpr = gl.BlockedLayout([1], [BLOCK], [gl.num_warps()], [0])
     rows = gl.program_id(0) * BLOCK + gl.arange(0, BLOCK, layout=layout)
     mask = rows < num_points
     rows = rows.to(gl.int64)
@@ -179,13 +179,14 @@ def evaluate_polynomials(x, level):
     # rather than the polynomials to be contiguous in the output.
     n_points = x.shape[0]
     output = x.new_empty((len(program.outputs), n_points)).t()
-    kernel[(triton.cdiv(n_points, 32),)](
+    block = torch.cuda.get_device_properties(x.device).warp_size
+    kernel[(triton.cdiv(n_points, block),)](
         x,
         output,
         *x.stride(),
         *output.stride(),
         n_points,
-        BLOCK=32,
+        BLOCK=block,
         num_warps=1,
         num_stages=1,
     )
