@@ -86,7 +86,7 @@ def test_tensor_envsum_selection(kernel_settings):
 
 
 def test_interaction_sum_fallback(kernel_settings):
-    """If one order fails during timing, the other must still run with gradients enabled."""
+    """Only timing can switch orders on OOM. The selected order runs with gradients enabled."""
     kernel_settings.INTERACTION_SCHEDULE = "auto"
     custom_kernels.set_custom_kernels("pytorch")
     custom_kernels.clear_schedule_cache()
@@ -94,8 +94,15 @@ def test_interaction_sum_fallback(kernel_settings):
     weights = torch.randn(2, 3, 5, requires_grad=True)
     args = torch.randn(3, 2), torch.randn(4, 5), weights, i, j
     expected = interaction_sums.postmix(*args)
-    with patch.object(custom_kernels, "envsum", side_effect=torch.OutOfMemoryError()), pytest.warns(RuntimeWarning):
-        actual = custom_kernels.interaction_sum(*args)
+    with patch.object(custom_kernels, "envsum", wraps=custom_kernels.envsum) as envsum:
+        envsum.side_effect = torch.OutOfMemoryError()
+        with pytest.warns(RuntimeWarning, match="postmix"):
+            actual = custom_kernels.interaction_sum(*args)
+        # Postmix would work now, but an OOM in the cached premix must propagate.
+        envsum.side_effect = None
+        with patch.object(interaction_sums, "mixmsg", side_effect=torch.OutOfMemoryError()):
+            with pytest.raises(torch.OutOfMemoryError):
+                custom_kernels.interaction_sum(*args)
     custom_kernels.clear_schedule_cache()
     torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))

@@ -303,10 +303,8 @@ If you would rather not choose the order yourself, there are two other options:
   layer dimensions, device, floating point type and kernel implementations.
   To repeat the timings, call ``hippynn.custom_kernels.clear_schedule_cache()``.
 
-With ``"auto"``, if one order fails during timing or during the forward pass, we try the
-other. For example, there might not be enough memory to store the tensor environment in
-``"postmix"``. If the other order works, we issue a warning with the original error message.
-If neither works, we raise both errors together in an ``ExceptionGroup``.
+With ``"auto"``, if one order runs out of memory during timing, we issue a warning and
+select the other. We do not switch orders if the forward pass itself fails.
 
 Both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
 pass into account. With ``"heuristic"`` we only run one of the two calculations, but there

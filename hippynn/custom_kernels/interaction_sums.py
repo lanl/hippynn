@@ -11,7 +11,6 @@ In either case pytorch autograd takes care of the backwards pass using the
 kernels for the individual operations. See :doc:`/user_guide/ckernels`.
 """
 
-import traceback
 import warnings
 from statistics import median
 from time import perf_counter
@@ -60,7 +59,7 @@ def clear_schedule_cache():
 
 @torch.no_grad()
 def _time_schedules(args, device):
-    """Return the faster schedule, or the schedule that failed and its exception."""
+    """Choose the faster order, or the other order if one runs out of memory during timing."""
     timings = {premix: [], postmix: []}
     for run in range(4):
         for schedule, times in timings.items():
@@ -69,16 +68,21 @@ def _time_schedules(args, device):
                 schedule(*args)
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
-            except Exception as error:
-                # There is no need to finish timing. Try the other schedule with autograd as usual.
-                return schedule, error
+            except torch.OutOfMemoryError as error:
+                other = postmix if schedule is premix else premix
+                warnings.warn(
+                    f"Ran out of memory timing {schedule.__name__}. Using {other.__name__} instead.\n{error}",
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+                return other
             if run > 0:  # Allow for compilation on the first call to each schedule.
                 times.append(perf_counter() - start)
-    return min(timings, key=lambda schedule: median(timings[schedule])), None
+    return min(timings, key=lambda schedule: median(timings[schedule]))
 
 
 def _select_schedule(sense, features, weights, pair_first, pair_second, angular):
-    """Choose the order of summation, or return None if we need timings to decide."""
+    """Choose the order of summation, timing both orders if necessary."""
     schedule = settings.INTERACTION_SCHEDULE
     if schedule == "postmix":
         return postmix
@@ -125,7 +129,27 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
         return premix
     if premix_cost > 10 * postmix_cost:
         return postmix
-    return None
+
+    # Group similar numbers of atoms and neighbors so we don't have to repeat the
+    # timings every time the number of atoms or pairs in a batch changes slightly.
+    degree = (n_pairs + n_atoms - 1) // n_atoms
+    key = (
+        features.device,
+        features.dtype,
+        weights.shape,
+        angular is None,
+        n_tensor,
+        (n_atoms - 1).bit_length(),
+        (degree - 1).bit_length(),
+        settings.TRITON_AUTOTUNE,
+        custom_kernels.indexmul,
+        custom_kernels.envsum,
+        custom_kernels.tensor_envsum,
+    )
+    if key not in _schedule_cache:
+        args = sense, features, weights, pair_first, pair_second, angular
+        _schedule_cache[key] = _time_schedules(args, features.device)
+    return _schedule_cache[key]
 
 
 def interaction_sum(sense, features, weights, pair_first, pair_second, angular=None):
@@ -150,59 +174,4 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
     """
     args = sense, features, weights, pair_first, pair_second, angular
     schedule = _select_schedule(*args)
-    if settings.INTERACTION_SCHEDULE != "auto":
-        return schedule(*args)
-
-    key = None
-    failure = None
-    if schedule is None:
-        # Group similar numbers of atoms and neighbors so we don't have to repeat the
-        # timings every time the number of atoms or pairs in a batch changes slightly.
-        n_atoms, n_pairs = features.shape[0], sense.shape[0]
-        degree = (n_pairs + n_atoms - 1) // n_atoms
-        key = (
-            features.device,
-            features.dtype,
-            weights.shape,
-            angular is None,
-            1 if angular is None else angular.shape[1],
-            (n_atoms - 1).bit_length(),
-            (degree - 1).bit_length(),
-            settings.TRITON_AUTOTUNE,
-            custom_kernels.indexmul,
-            custom_kernels.envsum,
-            custom_kernels.tensor_envsum,
-        )
-        schedule = _schedule_cache.get(key)
-        if schedule is None:
-            schedule, failure = _time_schedules(args, features.device)
-
-    if failure is None:
-        # A schedule which worked during timing may run out of memory on a later batch
-        # or when we need to save tensors for the backwards pass.
-        try:
-            result = schedule(*args)
-        except Exception as error:
-            failure = error
-
-    if failure is not None:
-        # Keep the traceback but release any intermediate tensors before trying the other sum.
-        traceback.clear_frames(failure.__traceback__)
-        alternative = postmix if schedule is premix else premix
-        try:
-            result = alternative(*args)
-        except Exception as error:
-            failure.add_note(f"Interaction schedule: {schedule.__name__}")
-            error.add_note(f"Interaction schedule: {alternative.__name__}")
-            raise ExceptionGroup("Both automatic interaction schedules failed", [failure, error]) from None
-        warnings.warn(
-            f"Automatic interaction scheduling: {schedule.__name__} failed. Using {alternative.__name__} instead.\n"
-            f"error message: {type(failure).__name__}: {failure}",
-            RuntimeWarning,
-            stacklevel=2,
-        )
-        schedule = alternative
-
-    if key is not None:
-        _schedule_cache[key] = schedule
-    return result
+    return schedule(*args)
