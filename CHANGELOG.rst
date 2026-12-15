@@ -115,6 +115,9 @@ Improvements:
 
 Bug Fixes:
 ----------
+- Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
+- Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
+  are on different devices, and failing to pickle after an error.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.

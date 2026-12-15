@@ -41,7 +41,9 @@ class MLIAPInterface(MLIAPUnified):
     ):
         """
         :param energy_node: Node for energy
-        :param element_types: list of atomic symbols corresponding to element types
+        :param element_types: list of element names for LAMMPS ``pair_coeff``, one per species of the model,
+            in the order of the model's ``possible_species`` without the padding species 0.
+            ``element_types[k]`` is the name of species ``possible_species[k + 1]``.
         :param ndescriptors: the number of descriptors to report to LAMMPS
         :param model_device: the device to send torch data to (cpu or cuda)
         :param energy_unit: If present, multiply the result by the given energy units.
@@ -189,29 +191,32 @@ class MLIAPInterface(MLIAPUnified):
             return
 
         self.mliap_data = data  # hook data onto the (persistent) object for, e.g., comms hooks. This is needed!
-        self.perform_setup()
+        try:
+            self.perform_setup()
 
-        elems = self.as_tensor(data.elems).type(torch.int64).reshape(1, data.ntotal)
-        z_vals = self.species_set[elems + 1]
-        npairs = data.npairs
+            # LAMMPS data may live on a different device than the model; results are written back to its device.
+            elems = torch.as_tensor(data.elems)
+            species_index = elems.to(device=self.model_device, dtype=torch.int64).reshape(1, data.ntotal)
+            z_vals = self.species_set[species_index + 1]
+            npairs = data.npairs
 
-        if npairs > 0:
-            pair_i = self.as_tensor(data.pair_i).type(torch.int64)
-            pair_j = self.as_tensor(data.pair_j).type(torch.int64)
-            rij = self.as_tensor(data.rij).type(self.compute_dtype)
-        else:
-            pair_i = self.empty_tensor(0).type(torch.int64)
-            pair_j = self.empty_tensor(0).type(torch.int64)
-            rij = self.empty_tensor([0, 3]).type(self.compute_dtype)
+            if npairs > 0:
+                pair_i = self.as_tensor(data.pair_i).type(torch.int64)
+                pair_j = self.as_tensor(data.pair_j).type(torch.int64)
+                rij = self.as_tensor(data.rij).type(self.compute_dtype)
+            else:
+                pair_i = self.empty_tensor(0).type(torch.int64)
+                pair_j = self.empty_tensor(0).type(torch.int64)
+                rij = self.empty_tensor([0, 3]).type(self.compute_dtype)
 
-        if self.distance_unit is not None:
-            rij = self.distance_unit * rij
+            if self.distance_unit is not None:
+                rij = self.distance_unit * rij
 
-        # note your sign for rij might need to be +1 or -1, depending on how your implementation works
-        inputs = [z_vals, pair_i, pair_j, -rij, nlocal]
-        atom_energy, total_energy, fij = self.graph(*inputs)
-
-
+            # note your sign for rij might need to be +1 or -1, depending on how your implementation works
+            inputs = [z_vals, pair_i, pair_j, -rij, nlocal]
+            atom_energy, total_energy, fij = self.graph(*inputs)
+        finally:
+            self.mliap_data = None  # unhook data, see hooking above, also on errors.
 
         # convert units
         if self.energy_unit is not None:
@@ -232,7 +237,7 @@ class MLIAPInterface(MLIAPUnified):
         total_energy = total_energy.detach().to(return_device)
         data.energy = total_energy.item()
 
-        f = self.as_tensor(data.f)
+        f = torch.as_tensor(data.f)
         fij = fij.type(f.dtype).detach().to(return_device)
 
         if not self.using_kokkos:
@@ -246,12 +251,10 @@ class MLIAPInterface(MLIAPUnified):
             eatoms = torch.as_tensor(data.eatoms, device=return_device)
             eatoms.copy_(atom_energy)
             if npairs > 0:
-                if return_device == "cpu":
+                if return_device.type == "cpu":
                     data.update_pair_forces_cpu(fij)
                 else:
                     data.update_pair_forces_gpu(fij)
-
-        self.mliap_data = None  # unhook data, see hooking above.
 
     def __getstate__(self):
         self.species_set = self.species_set.to(torch.device("cpu"))

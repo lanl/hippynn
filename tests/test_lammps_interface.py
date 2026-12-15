@@ -1,0 +1,252 @@
+"""ML-IAP tests use stand-ins for LAMMPS. Only the integration test needs LAMMPS."""
+import io
+import os
+import subprocess
+import sys
+from importlib import import_module
+from types import ModuleType
+
+import numpy as np
+import pytest
+import torch
+
+import hippynn
+from hippynn.graphs import GraphModule, inputs, networks, physics, targets
+
+from conftest import ignore_sensitivity_warning, requires_cuda
+
+# The stand-ins without exchange intentionally exercise the single-rank fallback.
+pytestmark = pytest.mark.filterwarnings(
+    "ignore:Lammps feature communication was requested but not available:UserWarning"
+)
+
+
+def test_hippynn_imports_when_lammps_mliap_cannot_load(tmp_path):
+    # A lammps package whose mliap fails the way LAMMPS's does when it can't find libpython.
+    lammps = tmp_path / "lammps"
+    (lammps / "mliap").mkdir(parents=True)
+    (lammps / "__init__.py").write_text("")
+    (lammps / "mliap" / "__init__.py").write_text('raise OSError("Unable to locate python shared library")')
+    path = os.pathsep.join(filter(None, [str(tmp_path), os.environ.get("PYTHONPATH")]))
+    # In a new process, because conftest.py has already imported hippynn here.
+    result = subprocess.run([sys.executable, "-c", "import hippynn, lammps; print(lammps.__file__)"],
+                            env={**os.environ, "PYTHONPATH": path}, capture_output=True, text=True, timeout=300)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith(str(tmp_path))
+
+
+@pytest.fixture(scope="module")
+def interface_class():
+    """Use the real base if available. Otherwise stub only the base import for these tests."""
+    abc = "lammps.mliap.mliap_unified_abc"
+    try:
+        import_module(abc)
+    except (ImportError, OSError):  # LAMMPS may be installed but unable to load libpython.
+        stub = ModuleType(abc)
+        stub.MLIAPUnified = object
+        package = "hippynn.interfaces.lammps_interface"
+        existing = set(sys.modules)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setitem(sys.modules, abc, stub)
+            from hippynn.interfaces.lammps_interface import MLIAPInterface
+        # Keep the class importable for pickle round trips, then remove the test-only interface.
+        try:
+            yield MLIAPInterface
+        finally:
+            for name in set(sys.modules) - existing:
+                if name == package or name.startswith(package + "."):
+                    del sys.modules[name]
+            del hippynn.interfaces.lammps_interface
+    else:
+        from hippynn.interfaces.lammps_interface import MLIAPInterface
+        yield MLIAPInterface
+
+
+# Oxygen first: element_types follow possible_species, not atomic number.
+SPECIES = [0, 8, 1]
+ELEMENTS = ["O", "H"]
+WATER_Z = [8, 1, 1]
+WATER_R = np.array([[0.0, 0.0, 0.0], [0.96, 0.0, 0.0], [-0.24, 0.93, 0.0]])
+WATER_ELEMS = [ELEMENTS.index("O"), ELEMENTS.index("H"), ELEMENTS.index("H")]
+
+
+def energy_node(seed=0):
+    torch.manual_seed(seed)
+    species = inputs.SpeciesNode(db_name="Z")
+    positions = inputs.PositionsNode(db_name="R")
+    network = networks.Hipnn(
+        "HIPNN",
+        (species, positions),
+        module_kwargs={
+            "possible_species": SPECIES,
+            "n_features": 8,
+            "n_sensitivities": 8,
+            "dist_soft_min": 0.5,
+            "dist_soft_max": 2.5,
+            "dist_hard_max": 3.0,
+            "n_interaction_layers": 2,
+            "n_atom_layers": 1,
+            "sensitivity_type": "inverse",
+            "resnet": True,
+        },
+    )
+    return targets.HEnergyNode("E", network)
+
+
+def predict(energy):
+    """Energy and forces of the water molecule from the model itself."""
+    species = energy.find_unique_relative(inputs.SpeciesNode)
+    positions = energy.find_unique_relative(inputs.PositionsNode)
+    forces = physics.GradientNode("F", (energy, positions), sign=-1)
+    model = GraphModule([species, positions], [energy.system_energy, forces])
+    coordinates = torch.tensor(WATER_R[None], dtype=torch.float32, requires_grad=True)
+    total, force = model(torch.tensor([WATER_Z]), coordinates)
+    return total.item(), force.detach().numpy()[0]
+
+
+def water_pairs():
+    """A full neighbor list of the isolated water molecule, with LAMMPS' displacement x[j] - x[i]."""
+    pairs = [(i, j) for i in range(3) for j in range(3) if i != j]
+    pair_i = np.array([i for i, _ in pairs], dtype=np.int32)
+    pair_j = np.array([j for _, j in pairs], dtype=np.int32)
+    return pair_i, pair_j, WATER_R[pair_j] - WATER_R[pair_i]
+
+
+class StandInData:
+    """What the CPU ``MLIAPData`` gives the interface for an isolated molecule: a full neighbor list, no ghosts."""
+
+    def __init__(self):
+        self.ntotal = self.nlistatoms = 3
+        self.elems = np.asarray(WATER_ELEMS, dtype=np.int32)
+        self.pair_i, self.pair_j, self.rij = water_pairs()
+        self.npairs = len(self.pair_i)
+        self.f = np.zeros((3, 3))
+        self.energy = None
+        self.eatoms = None
+        self.not_picklable = lambda: None  # As LAMMPS' own data object isn't.
+
+    def update_pair_forces(self, fij):
+        # As LAMMPS' update_pair_forces does for local atoms.
+        np.add.at(self.f, self.pair_i, fij)
+        np.subtract.at(self.f, self.pair_j, fij)
+
+
+class KokkosStandInData:
+    """What the KOKKOS ``MLIAPData`` gives the interface when LAMMPS keeps its data on the CPU (e.g. KOKKOS OpenMP)."""
+
+    def __init__(self):
+        pair_i, pair_j, rij = water_pairs()
+        self.ntotal = self.nlistatoms = 3
+        self.elems = torch.tensor(WATER_ELEMS, dtype=torch.int32)
+        self.pair_i, self.pair_j, self.rij = torch.tensor(pair_i), torch.tensor(pair_j), torch.tensor(rij)
+        self.npairs = len(pair_i)
+        self.eatoms = torch.zeros(3, dtype=torch.float64)
+        self.f = torch.zeros(3, 3, dtype=torch.float64)
+        self.energy = None
+        self.pair_forces = []
+
+    def accumulate_forces(self, fij):
+        self.f.index_add_(0, self.pair_i.long(), fij)
+        self.f.index_add_(0, self.pair_j.long(), -fij)
+
+    def update_pair_forces_cpu(self, fij):
+        self.accumulate_forces(fij)
+        self.pair_forces.append(("cpu", fij.device.type))
+
+    def update_pair_forces_gpu(self, fij):
+        self.accumulate_forces(fij)
+        self.pair_forces.append(("gpu", fij.device.type))
+
+
+KokkosStandInData.__module__ = "mliap_unified_couple_kokkos"
+
+
+def unpickled(unified):
+    """The interface as LAMMPS loads it, from a pickle."""
+    buffer = io.BytesIO()
+    torch.save(unified, buffer)
+    buffer.seek(0)
+    return torch.load(buffer, weights_only=False)
+
+
+@ignore_sensitivity_warning
+@pytest.mark.parametrize("data_class", [StandInData, KokkosStandInData])
+def test_mliap_matches_the_model_with_species_in_model_order(interface_class, data_class):
+    energy = energy_node()
+    data = data_class()
+    interface_class(energy, ELEMENTS).compute_forces(data)
+    expected_energy, expected_forces = predict(energy)
+    assert data.energy == pytest.approx(expected_energy, abs=1e-5)
+    assert float(data.eatoms.sum()) == pytest.approx(expected_energy, abs=1e-5)
+    np.testing.assert_allclose(data.f, expected_forces, atol=1e-5)
+
+
+@ignore_sensitivity_warning
+def test_mliap_releases_the_lammps_data_after_an_error(interface_class):
+    unified = interface_class(energy_node(), ELEMENTS)
+
+    def broken_graph(*inputs):
+        raise RuntimeError("the model failed")
+
+    unified.graph = broken_graph
+    with pytest.raises(RuntimeError, match="the model failed"):
+        unified.compute_forces(StandInData())
+    assert unified.mliap_data is None
+    unified.graph = interface_class(energy_node(), ELEMENTS).graph
+    unpickled(unified)  # The LAMMPS data would make this fail.
+
+
+@ignore_sensitivity_warning
+@requires_cuda
+def test_mliap_writes_kokkos_results_to_the_device_of_the_lammps_data(interface_class):
+    energy = energy_node()
+    unified = unpickled(interface_class(energy, ELEMENTS, model_device=torch.device("cuda")))
+    data = KokkosStandInData()
+    unified.compute_forces(data)
+    expected_energy, expected_forces = predict(energy)
+    np.testing.assert_allclose(data.f.cpu().numpy(), expected_forces, atol=1e-4)
+    assert data.energy == pytest.approx(expected_energy, abs=1e-4)
+    assert float(data.eatoms.sum()) == pytest.approx(expected_energy, abs=1e-4)
+    assert data.pair_forces == [("cpu", "cpu")]
+
+
+@ignore_sensitivity_warning
+def test_mliap_runs_in_lammps():
+    try:
+        from lammps import lammps as Lammps
+        import_module("lammps.mliap.mliap_unified_abc")
+    except (ImportError, OSError) as error:
+        pytest.skip(f"LAMMPS ML-IAP unavailable: {error}")
+    from hippynn.interfaces.lammps_interface import MLIAPInterface
+
+    lmp = Lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
+    try:
+        if not lmp.has_style("pair", "mliap"):
+            pytest.skip("this LAMMPS library has no mliap pair style")
+        from lammps import mliap
+
+        energy = energy_node()
+        mliap.activate_mliappy(lmp)
+        mliap.load_unified(MLIAPInterface(energy, ELEMENTS))
+        lmp.commands_list(
+            [
+                "units metal",
+                "atom_style atomic",
+                "atom_modify map array",
+                "boundary m m m",
+                "region box block -5 5 -5 5 -5 5",
+                "create_box 2 box",
+                *(f"create_atoms {1 if z == 8 else 2} single {x} {y} {w}" for z, (x, y, w) in zip(WATER_Z, WATER_R)),
+                "mass 1 15.999",
+                "mass 2 1.008",
+                "pair_style mliap unified EXISTS 0",
+                "pair_coeff * * O H",
+                "run 0",
+            ]
+        )
+        expected_energy, expected_forces = predict(energy)
+        assert lmp.get_thermo("pe") == pytest.approx(expected_energy, abs=1e-5)
+        forces = np.array(lmp.gather_atoms("f", 1, 3)).reshape(-1, 3)
+        np.testing.assert_allclose(forces, expected_forces, atol=1e-5)
+    finally:
+        lmp.close()
