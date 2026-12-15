@@ -101,12 +101,12 @@ The following settings are available:
      - Whether to multiply the features by the interaction weights before or after summing over neighbors in scalar HIP-NN and HIP-HOP-NN. See :doc:`/user_guide/ckernels`.
      - postmix, premix, heuristic, auto
      - postmix
-     - Call :func:`~hippynn.custom_kernels.clear_schedule_cache` after changing this setting.
+     - Call :func:`~hippynn.custom_kernels.clear_caches` after changing this setting.
    * - TRITON_AUTOTUNE
      - How many configurations to try for the triton interaction kernels. See :doc:`/user_guide/ckernels`.
      - off, fast, moderate, full
      - fast
-     - Yes
+     - Call :func:`~hippynn.custom_kernels.clear_caches` after changing this setting.
    * - USE_TENSOR_ENV_KERNELS
      - Select the sum over neighbors in HIP-NN-TS and in the postmix calculation for HIP-HOP-NN. See :doc:`/user_guide/ckernels`.
      - auto, true, false, pytorch, envsum, triton, triton_indexmul

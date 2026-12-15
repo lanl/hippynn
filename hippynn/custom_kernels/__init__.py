@@ -51,8 +51,10 @@ from .indexed_bilinear import indexmul_pytorch
 from . import indexmul_operations  # Registers envsum, sensesum and featsum using indexmul.
 from .tensor_env import tensor_env_pytorch
 from .polynomials import polynomials_pytorch
-from .polynomials.autograd_wrapper import clear_polynomial_cache
-from .interaction_sums import clear_schedule_cache, interaction_sum
+from .polynomials.autograd_wrapper import clear_polynomial_cache as _clear_polynomial_cache
+from .interaction_sums import interaction_sum, _schedule_cache
+from .triton_autotune import _triton_autotuners
+from . import utils
 
 
 class CustomKernelError(Exception):
@@ -206,6 +208,21 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     CUSTOM_KERNELS_ACTIVE = backend
 
     return backend
+
+
+def clear_caches():
+    """Clear sorted pairs, interaction schedules, polynomial tables and evaluators, and triton tuning choices.
+
+    Call between calculations, e.g. after changing ``INTERACTION_SCHEDULE`` or
+    ``TRITON_AUTOTUNE``. This does not remove compiled kernels or timings on disk.
+    Rebuild compiled calculations that refer to cached polynomials.
+    """
+    with utils._DEVICE_CONTEXT_LOCK:
+        utils.clear_pair_cache()
+        _schedule_cache.clear()
+        _clear_polynomial_cache()
+        for tuner in _triton_autotuners:
+            tuner.cache.clear()
 
 
 CUSTOM_KERNELS_AVAILABLE = []  #: Packages available for custom kernels on this system.

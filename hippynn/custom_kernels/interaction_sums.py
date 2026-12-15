@@ -19,6 +19,8 @@ import torch
 
 from .. import custom_kernels, settings
 from .indexmul_operations import angsum, mixmsg
+from .triton_autotune import _triton_autotuners
+from .utils import _DEVICE_CONTEXT_LOCK
 
 
 def postmix(sense, features, weights, pair_first, pair_second, angular=None):
@@ -52,11 +54,6 @@ def premix(sense, features, weights, pair_first, pair_second, angular=None):
 _schedule_cache = {}
 
 
-def clear_schedule_cache():
-    """Forget the selected schedules so we can choose them again."""
-    _schedule_cache.clear()
-
-
 @torch.no_grad()
 def _time_schedules(args, device):
     """Choose the faster order, or the other order if one runs out of memory during timing."""
@@ -69,6 +66,11 @@ def _time_schedules(args, device):
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
             except torch.OutOfMemoryError as error:
+                # As of Dec 2026, triton 3.9 only releases arguments on success.
+                # Free the failed launch's buffers before trying the other order.
+                with _DEVICE_CONTEXT_LOCK:
+                    for tuner in _triton_autotuners:
+                        tuner.nargs = None
                 other = postmix if schedule is premix else premix
                 warnings.warn(
                     f"Ran out of memory timing {schedule.__name__}. Using {other.__name__} instead.\n{error}",

@@ -56,7 +56,7 @@ def kernel_settings():
     settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS = env, tensor_env
     settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS = indexmul, polynomial
     settings.INTERACTION_SCHEDULE = schedule
-    custom_kernels.clear_schedule_cache()
+    custom_kernels.clear_caches()
     # Restore automatic selection as well as any per-family overrides.
     custom_kernels.set_custom_kernels(settings.USE_CUSTOM_KERNELS)
 
@@ -113,7 +113,7 @@ def test_interaction_sum_fallback(kernel_settings):
     """Only timing can switch orders on OOM. The selected order runs with gradients enabled."""
     kernel_settings.INTERACTION_SCHEDULE = "auto"
     custom_kernels.set_custom_kernels("pytorch")
-    custom_kernels.clear_schedule_cache()
+    custom_kernels.clear_caches()
     i, j = torch.tensor([[0, 1, 0], [1, 2, 1]])
     weights = torch.randn(2, 3, 5, requires_grad=True)
     args = torch.randn(3, 2), torch.randn(4, 5), weights, i, j
@@ -125,6 +125,10 @@ def test_interaction_sum_fallback(kernel_settings):
     with patch.object(custom_kernels, "featsum", side_effect=torch.OutOfMemoryError()):
         with pytest.raises(torch.OutOfMemoryError):
             custom_kernels.interaction_sum(*args)
+        # Clearing the caches lets us choose postmix for the same inputs.
+        kernel_settings.INTERACTION_SCHEDULE = "postmix"
+        custom_kernels.clear_caches()
+        torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
     torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))
 
@@ -147,7 +151,7 @@ def test_force_training_across_mixing_orders(kernel_settings, hop):
 
     def evaluate(order):
         kernel_settings.INTERACTION_SCHEDULE = order
-        custom_kernels.clear_schedule_cache()
+        custom_kernels.clear_caches()
         vectors = positions[j] - positions[i]
         distances = vectors.norm(dim=1)
         inputs = [features, i, j, distances]

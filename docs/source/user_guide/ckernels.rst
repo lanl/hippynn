@@ -129,9 +129,8 @@ uses the triton implementation of indexmul independently of ``USE_INDEXMUL_KERNE
 Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` (or equivalently ``"pytorch"``) to use
 the ordinary ``envsum`` selected by ``USE_ENV_KERNELS``.
 
-Note that :func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel
-settings when it is called, whereas you can change ``TRITON_AUTOTUNE`` directly between
-calls to the interaction layer. See :doc:`settings` for a list of the available options.
+:func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel settings
+when it is called. See :doc:`settings` for a list of the available options.
 
 
 Autotuning the triton kernels
@@ -139,14 +138,18 @@ Autotuning the triton kernels
 
 The first time we use ``envsum``, ``tensor_envsum``, ``indexmul`` or their derivatives
 for a given layer size, triton tries a few configurations and uses the fastest one.
-This is the default (``TRITON_AUTOTUNE = "fast"``).
+This is the default (``TRITON_AUTOTUNE = "fast"``). We group the numbers of atoms
+or pairs by factors of 16 so we can tune separately for small and large batches.
 
 To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``. We still have to compile
 the kernels. To try more configurations, use ``"moderate"`` or ``"full"``. The latter
 can take several minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
 
-We keep the results for each setting separately. For example, if you switch from
-``"fast"`` to ``"off"`` and back to ``"fast"``, we can reuse the original timings.
+Triton reuses the choice made on the first GPU for a given problem size. If you
+change ``TRITON_AUTOTUNE`` or switch to a different type of GPU, call
+``hippynn.custom_kernels.clear_caches()`` to choose again. This also clears the
+sorted pairs, interaction schedules and cached polynomials, but leaves compiled
+kernels and timings on disk.
 
 
 Detailed Explanation
@@ -295,7 +298,7 @@ If you would rather not choose the order yourself, there are two other options:
 
 We save the chosen order for subsequent batches with similar numbers of atoms and neighbors,
 for the same layer dimensions, device and floating point type. To choose again, e.g. after
-changing ``INTERACTION_SCHEDULE``, call ``hippynn.custom_kernels.clear_schedule_cache()``.
+changing ``INTERACTION_SCHEDULE``, call ``hippynn.custom_kernels.clear_caches()``.
 
 With ``"auto"``, if one order runs out of memory during timing, we issue a warning and
 select the other. We do not switch orders if the forward pass itself fails.
@@ -396,11 +399,12 @@ accepted by the network layers.
 Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same ``l_max``
 and ``n_max`` on the same device and with the same floating point type share the polynomials
 and their derivatives. To clear these tables and the triton evaluators built from them, call
-``hippynn.custom_kernels.clear_polynomial_cache()``.
+``hippynn.custom_kernels.clear_caches()``.
 
 If you use ``torch.compile`` with ``fullgraph=True``, run the calculation once without
 compilation so we can construct the polynomials before pytorch traces the calculation.
-Repeat this step if you clear the polynomial cache.
+If you clear the caches, repeat this step and recompile, since the compiled calculation
+may refer to the old polynomials.
 
 On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL_KERNELS``:
 

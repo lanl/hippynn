@@ -105,6 +105,8 @@ New Features:
   (``"postmix"``, the default). Use ``"heuristic"`` or ``"auto"`` to choose the order for each layer.
 - Added ``TRITON_AUTOTUNE`` to control how many configurations to try for the triton
   interaction kernels (``"off"``, ``"fast"``, ``"moderate"`` or ``"full"``). The default is ``"fast"``.
+- Use ``custom_kernels.clear_caches()`` to clear the cached pair orderings, interaction
+  schedules, polynomial tables and evaluators, and triton tuning choices.
 - Added higher-order contractions to the HIP-HOP-NN polynomial kernels.
   ``USE_POLYNOMIAL_KERNELS="triton_codegen"`` generates triton code for the invariants
   and their derivatives using Gluon.
