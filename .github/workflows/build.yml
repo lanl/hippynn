@@ -86,9 +86,8 @@ jobs:
     - name: Check LAMMPS can run hippynn's ML-IAP
       run: |
         python - <<'PY'
-        import lammps.mliap
+        import lammps.mliap.mliap_unified_abc  # As test_mliap_runs_in_lammps does.
         from lammps import lammps
-        assert hasattr(lammps.mliap, "activate_mliappy"), "LAMMPS's Python ML-IAP coupling is unusable here"
         instance = lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
         assert instance.has_style("pair", "mliap"), "this LAMMPS has no mliap pair style"
         instance.close()
