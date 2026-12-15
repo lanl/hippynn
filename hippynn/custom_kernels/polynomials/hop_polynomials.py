@@ -52,7 +52,9 @@ HOP_INVARIANTS = (
     "ijp,iko,kmlo,lmjp",
     "ljp,iko,kmio,lmjp",
     "ijk,lmn,il,jm,kn",
-    "abc,def,ghi,jkl,ihck,gfda,lebj",
+    # Without opt_einsum, torch contracts from left to right. Interleave ranks
+    # three and four to avoid forming the outer product of all four rank-three tensors.
+    "def,gfda,abc,lebj,jkl,ihck,ghi",
 )
 
 
