@@ -137,9 +137,8 @@ Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` (or equivalently ``"pytorch"``) t
 the ordinary ``envsum`` selected by ``USE_ENV_KERNELS``.
 
 Note that :func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel
-settings when it is called, whereas you can change ``INTERACTION_SCHEDULE`` and
-``TRITON_AUTOTUNE`` directly between calls to the interaction layer. See :doc:`settings`
-for a list of the available options.
+settings when it is called, whereas you can change ``TRITON_AUTOTUNE`` directly between
+calls to the interaction layer. See :doc:`settings` for a list of the available options.
 
 
 Autotuning the triton kernels
@@ -298,10 +297,11 @@ If you would rather not choose the order yourself, there are two other options:
   and uses the order requiring fewer of them. If the estimates are equal, we use ``"postmix"``.
 * ``"auto"`` uses the same estimate if one order requires more than ten times as much work
   as the other. Otherwise, we run both calculations once to allow for compilation, then time
-  three forward passes of each and use the one with the shorter median time. We save this
-  choice for subsequent batches with similar numbers of atoms and neighbors, for the same
-  layer dimensions, device, floating point type and kernel implementations.
-  To repeat the timings, call ``hippynn.custom_kernels.clear_schedule_cache()``.
+  three forward passes of each and use the one with the shorter median time.
+
+We save the chosen order for subsequent batches with similar numbers of atoms and neighbors,
+for the same layer dimensions, device and floating point type. To choose again, e.g. after
+changing ``INTERACTION_SCHEDULE``, call ``hippynn.custom_kernels.clear_schedule_cache()``.
 
 With ``"auto"``, if one order runs out of memory during timing, we issue a warning and
 select the other. We do not switch orders if the forward pass itself fails.

@@ -53,7 +53,7 @@ _schedule_cache = {}
 
 
 def clear_schedule_cache():
-    """Forget the choices made by automatic scheduling so we can time the interaction sums again."""
+    """Forget the selected schedules so we can choose them again."""
     _schedule_cache.clear()
 
 
@@ -130,26 +130,26 @@ def _select_schedule(sense, features, weights, pair_first, pair_second, angular)
     if premix_cost > 10 * postmix_cost:
         return postmix
 
+    args = sense, features, weights, pair_first, pair_second, angular
+    return _time_schedules(args, features.device)
+
+
+def _schedule_key(sense, features, weights, angular):
+    n_atoms, n_pairs = features.shape[0], sense.shape[0]
+    if not n_pairs:
+        return None
+
     # Group similar numbers of atoms and neighbors so we don't have to repeat the
     # timings every time the number of atoms or pairs in a batch changes slightly.
     degree = (n_pairs + n_atoms - 1) // n_atoms
-    key = (
+    return (
         features.device,
         features.dtype,
         weights.shape,
-        angular is None,
-        n_tensor,
+        None if angular is None else angular.shape[1],
         (n_atoms - 1).bit_length(),
         (degree - 1).bit_length(),
-        settings.TRITON_AUTOTUNE,
-        custom_kernels.indexmul,
-        custom_kernels.envsum,
-        custom_kernels.tensor_envsum,
     )
-    if key not in _schedule_cache:
-        args = sense, features, weights, pair_first, pair_second, angular
-        _schedule_cache[key] = _time_schedules(args, features.device)
-    return _schedule_cache[key]
 
 
 def interaction_sum(sense, features, weights, pair_first, pair_second, angular=None):
@@ -173,5 +173,9 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
     :return: features (n_atoms, nf_out) if angular is None, otherwise (n_atoms, n_tensor, nf_out)
     """
     args = sense, features, weights, pair_first, pair_second, angular
-    schedule = _select_schedule(*args)
+    key = _schedule_key(sense, features, weights, angular)
+    schedule = _schedule_cache.get(key)
+    if schedule is None:
+        schedule = _select_schedule(*args)
+        _schedule_cache[key] = schedule
     return schedule(*args)

@@ -45,6 +45,7 @@ def kernel_settings():
     settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS = env, tensor_env
     settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS = indexmul, polynomial
     settings.INTERACTION_SCHEDULE = schedule
+    custom_kernels.clear_schedule_cache()
     # Restore automatic selection as well as any per-family overrides.
     custom_kernels.set_custom_kernels(settings.USE_CUSTOM_KERNELS)
 
@@ -94,16 +95,13 @@ def test_interaction_sum_fallback(kernel_settings):
     weights = torch.randn(2, 3, 5, requires_grad=True)
     args = torch.randn(3, 2), torch.randn(4, 5), weights, i, j
     expected = interaction_sums.postmix(*args)
-    with patch.object(custom_kernels, "envsum", wraps=custom_kernels.envsum) as envsum:
-        envsum.side_effect = torch.OutOfMemoryError()
+    with patch.object(custom_kernels, "envsum", side_effect=torch.OutOfMemoryError()):
         with pytest.warns(RuntimeWarning, match="postmix"):
             actual = custom_kernels.interaction_sum(*args)
-        # Postmix would work now, but an OOM in the cached premix must propagate.
-        envsum.side_effect = None
-        with patch.object(interaction_sums, "mixmsg", side_effect=torch.OutOfMemoryError()):
-            with pytest.raises(torch.OutOfMemoryError):
-                custom_kernels.interaction_sum(*args)
-    custom_kernels.clear_schedule_cache()
+    # Restoring envsum doesn't change the cached order. An OOM in premix must propagate.
+    with patch.object(interaction_sums, "mixmsg", side_effect=torch.OutOfMemoryError()):
+        with pytest.raises(torch.OutOfMemoryError):
+            custom_kernels.interaction_sum(*args)
     torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))
 
@@ -126,6 +124,7 @@ def test_force_training_across_mixing_orders(kernel_settings, hop):
 
     def evaluate(order):
         kernel_settings.INTERACTION_SCHEDULE = order
+        custom_kernels.clear_schedule_cache()
         vectors = positions[j] - positions[i]
         distances = vectors.norm(dim=1)
         inputs = [features, i, j, distances]
