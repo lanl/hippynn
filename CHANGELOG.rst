@@ -123,6 +123,13 @@ Bug Fixes:
   are on different devices, and failing to pickle after an error.
 - Fix ``MLIAPInterface`` forces disagreeing with the energy when ``distance_unit`` is set.
   Invalid values of ``distance_unit`` are now errors.
+- Fix ``MLIAPInterface`` not moving its model to ``model_device`` when built directly, and
+  saving it moving the model to the CPU.
+- Fix ``MLIAPInterface`` on MPI ranks without local atoms reporting the previous step's
+  energy and, in kokkos mode, hanging multilayer models.
+- Fix ``MLIAPInterface`` failing to pickle after LAMMPS has loaded it.
+- Fix LAMMPS feature communication hooks staying on the model after ``MLIAPInterface``
+  evaluations.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.

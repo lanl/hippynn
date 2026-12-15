@@ -3,6 +3,7 @@ import io
 import os
 import subprocess
 import sys
+import threading
 from importlib import import_module
 from types import ModuleType
 
@@ -132,16 +133,17 @@ class StandInData:
 
 
 class KokkosStandInData:
-    """What the KOKKOS ``MLIAPData`` gives the interface when LAMMPS keeps its data on the CPU (e.g. KOKKOS OpenMP)."""
+    """What the KOKKOS ``MLIAPData`` gives the interface, with LAMMPS' data on ``device``: the CPU for KOKKOS OpenMP."""
 
-    def __init__(self):
+    def __init__(self, device="cpu"):
         pair_i, pair_j, rij = water_pairs()
         self.ntotal = self.nlistatoms = 3
-        self.elems = torch.tensor(WATER_ELEMS, dtype=torch.int32)
-        self.pair_i, self.pair_j, self.rij = torch.tensor(pair_i), torch.tensor(pair_j), torch.tensor(rij)
+        self.elems = torch.tensor(WATER_ELEMS, dtype=torch.int32, device=device)
+        self.pair_i, self.pair_j = torch.tensor(pair_i, device=device), torch.tensor(pair_j, device=device)
+        self.rij = torch.tensor(rij, device=device)
         self.npairs = len(pair_i)
-        self.eatoms = torch.zeros(3, dtype=torch.float64)
-        self.f = torch.zeros(3, 3, dtype=torch.float64)
+        self.eatoms = torch.zeros(3, dtype=torch.float64, device=device)
+        self.f = torch.zeros(3, 3, dtype=torch.float64, device=device)
         self.energy = None
         self.pair_forces = []
 
@@ -159,6 +161,32 @@ class KokkosStandInData:
 
 
 KokkosStandInData.__module__ = "mliap_unified_couple_kokkos"
+
+
+class ExchangingKokkosStandInData(KokkosStandInData):
+    """KOKKOS data that offers LAMMPS' feature exchange, recording each exchange. One rank: nothing to exchange."""
+
+    def __init__(self):
+        super().__init__()
+        self.exchanges = []
+
+    def forward_exchange(self, local_features, ghost_features, n_features):
+        self.exchanges.append("forward")
+
+    def reverse_exchange(self, local_gradients, ghost_gradients, n_features):
+        self.exchanges.append("reverse")
+
+
+ExchangingKokkosStandInData.__module__ = "mliap_unified_couple_kokkos"
+
+
+def keep_output(module, inputs, output):
+    """A user's forward hook, which saving and loading must keep."""
+
+
+def second_interaction_layer(unified):
+    (network,) = [module for module in unified.graph.modules() if isinstance(module, hippynn.networks.hipnn.Hipnn)]
+    return network.interaction_layers[1]
 
 
 def unpickled(unified):
@@ -235,7 +263,7 @@ def test_mliap_converts_the_cutoff_of_an_interface_saved_in_model_units(interfac
 
 
 @ignore_sensitivity_warning
-def test_mliap_releases_the_lammps_data_after_an_error(interface_class):
+def test_mliap_saves_without_the_lammps_data_or_interface(interface_class):
     unified = interface_class(energy_node(), ELEMENTS)
 
     def broken_graph(*inputs):
@@ -246,21 +274,143 @@ def test_mliap_releases_the_lammps_data_after_an_error(interface_class):
         unified.compute_forces(StandInData())
     assert unified.mliap_data is None
     unified.graph = interface_class(energy_node(), ELEMENTS).graph
-    unpickled(unified)  # The LAMMPS data would make this fail.
+    # LAMMPS attaches an object that can't be pickled when it loads the interface.
+    live_interface = unified.interface = threading.Lock()
+    assert unpickled(unified).interface is None
+    assert unified.interface is live_interface
+
+
+@ignore_sensitivity_warning
+def test_mliap_shared_model_exchanges_only_for_the_active_interface(interface_class):
+    energy = energy_node()
+    expected_energy, expected_forces = predict(energy)
+    first = interface_class(energy, ELEMENTS)
+    second = interface_class(energy, ELEMENTS)
+
+    for interface in (first, second, first):
+        data = ExchangingKokkosStandInData()
+        interface.compute_forces(data)
+        assert data.exchanges == ["forward", "reverse"]
+        assert data.energy == pytest.approx(expected_energy, abs=1e-5)
+        np.testing.assert_allclose(data.f, expected_forces, atol=1e-5)
+
+    # The original model must still work outside LAMMPS.
+    np.testing.assert_allclose(predict(energy)[1], expected_forces, atol=1e-5)
+
+
+@ignore_sensitivity_warning
+def test_mliap_failed_exchange_releases_shared_model(interface_class):
+    def fail(*args):
+        raise RuntimeError("exchange failed")
+
+    energy = energy_node()
+    first = interface_class(energy, ELEMENTS)
+    data = ExchangingKokkosStandInData()
+    data.forward_exchange = fail
+    with pytest.raises(RuntimeError, match="exchange failed"):
+        first.compute_forces(data)
+
+    other = ExchangingKokkosStandInData()
+    interface_class(energy, ELEMENTS).compute_forces(other)
+    assert other.exchanges == ["forward", "reverse"]
+
+
+@ignore_sensitivity_warning
+def test_mliap_exchanges_features_once_per_layer_after_saving_and_loading(interface_class, monkeypatch):
+    def exchanges(interface):
+        data = ExchangingKokkosStandInData()
+        interface.compute_forces(data)
+        return sorted(data.exchanges)
+
+    # Two interaction layers: the features entering the second one are exchanged, and their gradients.
+    once = ["forward", "reverse"]
+    unified = interface_class(energy_node(), ELEMENTS)
+    layer = second_interaction_layer(unified)
+    layer.register_forward_hook(keep_output)
+    assert exchanges(unified) == once
+    loaded = unpickled(unified)
+    assert exchanges(unified) == once
+    assert exchanges(loaded) == once
+    assert exchanges(unpickled(loaded)) == once
+    assert keep_output in second_interaction_layer(unpickled(loaded))._forward_hooks.values()
+
+    # Earlier versions saved the model with the interface's comm hooks on it, as a step left them.
+    buffer = io.BytesIO()
+    with monkeypatch.context() as patch:
+        patch.setattr(interface_class, "__getstate__", lambda self: self.__dict__.copy())
+        unified.install_lammps_comm_hooks()
+        torch.save(unified, buffer)
+    unified.uninstall_hooks()
+    buffer.seek(0)
+    assert exchanges(torch.load(buffer, weights_only=False)) == once
+
+
+@ignore_sensitivity_warning
+@pytest.mark.parametrize(
+    "data_class, expected_exchanges",
+    [(StandInData, []), (ExchangingKokkosStandInData, ["forward", "reverse"])],
+)
+@pytest.mark.parametrize("ntotal", [0, 3])
+def test_mliap_ranks_without_local_atoms_report_zero_energy_and_exchange_features(
+    interface_class, data_class, expected_exchanges, ntotal
+):
+    unified = interface_class(energy_node(), ELEMENTS)
+    data = data_class()
+    data.nlistatoms = data.npairs = 0
+    data.ntotal = ntotal
+    data.energy = 1.0  # LAMMPS keeps the energy of the previous step.
+    if ntotal == 0:
+        del data.elems  # LAMMPS cannot expose the array on a rank with no atoms at all.
+    unified.compute_forces(data)
+    assert getattr(data, "exchanges", []) == expected_exchanges
+    assert data.energy == 0
+    if data_class is StandInData:
+        assert data.eatoms is None
+        assert not data.f.any()
+    else:
+        assert not data.pair_forces
+
+
+@ignore_sensitivity_warning
+def test_mliap_uses_and_casts_the_parameters_of_the_model_it_is_given(interface_class):
+    energy = energy_node()
+    model = GraphModule([energy.find_unique_relative(inputs.SpeciesNode),
+                         energy.find_unique_relative(inputs.PositionsNode)], [energy])
+    model_parameters = {id(p) for p in model.parameters()}
+    unified = interface_class(energy, ELEMENTS, compute_dtype=torch.float64)
+    parameters = list(unified.graph.parameters())
+    assert {id(p) for p in parameters} == model_parameters
+    assert {p.dtype for p in parameters if p.is_floating_point()} == {torch.float64}
 
 
 @ignore_sensitivity_warning
 @requires_cuda
-def test_mliap_writes_kokkos_results_to_the_device_of_the_lammps_data(interface_class):
+@pytest.mark.parametrize("lammps_data", ["cpu", "kokkos-cpu", "kokkos-cuda"])
+def test_mliap_runs_on_its_model_device_when_built_directly_and_after_saving(interface_class, lammps_data):
     energy = energy_node()
-    unified = unpickled(interface_class(energy, ELEMENTS, model_device=torch.device("cuda")))
-    data = KokkosStandInData()
-    unified.compute_forces(data)
     expected_energy, expected_forces = predict(energy)
-    np.testing.assert_allclose(data.f.cpu().numpy(), expected_forces, atol=1e-4)
-    assert data.energy == pytest.approx(expected_energy, abs=1e-4)
-    assert float(data.eatoms.sum()) == pytest.approx(expected_energy, abs=1e-4)
-    assert data.pair_forces == [("cpu", "cpu")]
+    unified = interface_class(energy, ELEMENTS, model_device=torch.device("cuda"))
+
+    def check(interface):
+        if lammps_data == "cpu":
+            data = StandInData()
+        else:
+            data = KokkosStandInData(lammps_data.removeprefix("kokkos-"))
+        interface.compute_forces(data)
+        assert data.energy == pytest.approx(expected_energy, abs=1e-4)
+        forces = data.f if lammps_data == "cpu" else data.f.cpu().numpy()
+        np.testing.assert_allclose(forces, expected_forces, atol=1e-4)
+        if lammps_data != "cpu":
+            # Results stay on the device of the LAMMPS data.
+            assert float(data.eatoms.sum()) == pytest.approx(expected_energy, abs=1e-4)
+            expected_path = ("gpu", "cuda") if lammps_data == "kokkos-cuda" else ("cpu", "cpu")
+            assert data.pair_forces == [expected_path]
+
+    check(unified)
+    loaded = unpickled(unified)
+    assert {p.device.type for p in unified.graph.parameters()} == {"cuda"}  # Saving moved nothing.
+    check(unified)
+    check(loaded)
 
 
 @ignore_sensitivity_warning
@@ -280,7 +430,8 @@ def test_mliap_runs_in_lammps():
 
         energy = energy_node()
         mliap.activate_mliappy(lmp)
-        mliap.load_unified(MLIAPInterface(energy, ELEMENTS))
+        unified = MLIAPInterface(energy, ELEMENTS)
+        mliap.load_unified(unified)
         lmp.commands_list(
             [
                 "units metal",
@@ -301,5 +452,12 @@ def test_mliap_runs_in_lammps():
         assert lmp.get_thermo("pe") == pytest.approx(expected_energy, abs=1e-5)
         forces = np.array(lmp.gather_atoms("f", 1, 3)).reshape(-1, 3)
         np.testing.assert_allclose(forces, expected_forces, atol=1e-5)
+        live_interface = unified.interface
+        assert live_interface is not None
+        loaded = unpickled(unified)
+        assert loaded.interface is None
+        assert unified.interface is live_interface
+        lmp.command("run 0")
+        assert lmp.get_thermo("pe") == pytest.approx(expected_energy, abs=1e-5)
     finally:
         lmp.close()
