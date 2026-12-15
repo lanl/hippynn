@@ -113,6 +113,8 @@ New Features:
 - ``USE_CUSTOM_KERNELS="auto"`` now selects an implementation independently for each
   family of kernels. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
   and ``USE_POLYNOMIAL_KERNELS`` settings override this choice for the individual families.
+  If you previously used ``USE_CUSTOM_KERNELS="sparse"``, replace it with
+  ``USE_ENV_KERNELS="sparse"`` to keep using sparse pytorch for ``envsum``, ``sensesum`` and ``featsum``.
 
 
 
