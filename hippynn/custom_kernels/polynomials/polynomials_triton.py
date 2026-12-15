@@ -16,7 +16,7 @@ import torch.nn.functional as F
 import triton
 import triton.language as tl
 from ..registry import PolynomialKernels
-from ..triton_autotune import autotune
+from ..triton_autotune import register_autotuner
 from .autograd_wrapper import evaluate_invariants, wrap_polynomial_table
 
 # If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
@@ -57,7 +57,8 @@ def prod(x, y):
     return x * y
 
 
-@autotune(configs=get_autotune_config(), key=["n_monomials", "input_size", "degree", "point_bucket"])
+@register_autotuner
+@triton.autotune(configs=get_autotune_config(), key=["n_monomials", "input_size", "degree", "point_bucket"])
 @triton.jit
 def evaluate_polynomials_kernel(
     input_ptr,
@@ -120,7 +121,10 @@ def evaluate_polynomials_kernel(
         tl.store(output_ptr + output_offsets + poly, output, mask=point_mask)
 
 
-@autotune(configs=get_parallel_autotune_config(), key=["n_monomials", "n_polynomials", "input_size", "degree", "point_bucket"])
+@register_autotuner
+@triton.autotune(
+    configs=get_parallel_autotune_config(), key=["n_monomials", "n_polynomials", "input_size", "degree", "point_bucket"]
+)
 @triton.jit
 def evaluate_polynomials_parallel_kernel(
     input_ptr,
