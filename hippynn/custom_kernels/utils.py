@@ -181,7 +181,8 @@ def tuning_parameters(rows):
     # cache hit triton already knows which configuration to use.
     props = torch.cuda.get_device_properties(rows.device)
     level = autotune_handler(settings.TRITON_AUTOTUNE)
-    # With fewer than eight atoms or pairs per multiprocessor, try smaller
-    # tiles so more programs can run in parallel.
-    small_grid = len(rows) < 8 * props.multi_processor_count
+    # Try smaller tiles below 2048 atoms or pairs. Use the same count bucket
+    # as the tuning key so every batch in a bucket gets the same choices.
+    count_bucket = len(rows).bit_length() // 4
+    small_grid = count_bucket < 3
     return level, props.warp_size, small_grid
