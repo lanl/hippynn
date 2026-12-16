@@ -49,9 +49,7 @@ def sparse_indexmul(x, z, alpha, beta, gamma, output_size):
         values = x[columns if alpha is None else alpha[columns]]
     else:
         # Coalesce repeated (gamma, beta) entries before expanding the indices.
-        pairs = torch.sparse_coo_tensor(
-            torch.stack((gamma, beta)), x if alpha is None else x[alpha], (ny, nz, u, c, k)
-        ).coalesce()
+        pairs = torch.sparse_coo_tensor(torch.stack((gamma, beta)), x if alpha is None else x[alpha], (ny, nz, u, c, k)).coalesce()
         rows, columns = pairs.indices()
         _, starts = get_id_and_starts(rows.contiguous(), ny)
         values = pairs.values()

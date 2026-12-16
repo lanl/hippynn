@@ -123,9 +123,7 @@ def evaluate_polynomials_kernel(
 
 
 @register_autotuner
-@triton.autotune(
-    configs=get_parallel_autotune_config(), key=["n_monomials", "n_polynomials", "input_size", "degree", "point_bucket"]
-)
+@triton.autotune(configs=get_parallel_autotune_config(), key=["n_monomials", "n_polynomials", "input_size", "degree", "point_bucket"])
 @triton.jit
 def evaluate_polynomials_parallel_kernel(
     input_ptr,

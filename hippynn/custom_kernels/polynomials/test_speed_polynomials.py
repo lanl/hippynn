@@ -8,6 +8,7 @@ in the first backwards pass as in training to forces.
 Use ``--pytorch-l-max -1`` to time the custom kernels even for small values
 of l_max where we would ordinarily revert to pytorch (see ``PYTORCH_L_MAX``).
 """
+
 import importlib
 
 import torch
@@ -47,8 +48,9 @@ def check_speed(implementation, compare_against, l_max, n_max, n_points, n_repet
 
     for stage, t_comp, t_impl in zip(STAGES, results[compare_against], results[implementation], strict=True):
         speedup = t_comp["median"] / t_impl["median"]
-        print(f"  {stage:>15}: {compare_against} {t_comp['median']:.3e}s, "
-              f"{implementation} {t_impl['median']:.3e}s, speedup {speedup:.2f}")
+        print(
+            f"  {stage:>15}: {compare_against} {t_comp['median']:.3e}s, " f"{implementation} {t_impl['median']:.3e}s, speedup {speedup:.2f}"
+        )
     return results
 
 
@@ -88,8 +90,13 @@ def parse_args():
     parser.add_argument("--l-max", type=int, nargs="+", default=[0, 1, 2, 3], help="Tensor orders to test.")
     parser.add_argument("--pytorch-l-max", type=int, default=None, help="Override PYTORCH_L_MAX of the implementations.")
     parser.add_argument("--n-max", type=int, default=4, help="Maximum number of tensors in each invariant.")
-    parser.add_argument("--n-points", type=int, nargs="+", default=[10_000, 100_000, 1_000_000],
-                        help="Number of tensor features (atoms times features) to test.")
+    parser.add_argument(
+        "--n-points",
+        type=int,
+        nargs="+",
+        default=[10_000, 100_000, 1_000_000],
+        help="Number of tensor features (atoms times features) to test.",
+    )
     parser.add_argument("--repetitions", type=int, default=20, help="Repetitions for each test.")
     parser.add_argument("--dtype", type=str, default="float32", help="Floating point type.")
     parser.add_argument("--accelerator", type=str, default="cuda", help="Device to use.")

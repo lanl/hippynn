@@ -1,14 +1,16 @@
 """
 Cupy implementation of envsum custom kernels for GPU.
 """
+
 import warnings
 import torch
 import cupy
 
 if not cupy.cuda.is_available():
     if torch.cuda.is_available():
-        warnings.warn("Cupy is installed but cupy.cuda.is_available() returned False. "
-                      "Custom kernels will most likely fail on GPU tensors. ")
+        warnings.warn(
+            "Cupy is installed but cupy.cuda.is_available() returned False. " "Custom kernels will most likely fail on GPU tensors. "
+        )
 
 # Use numba on the CPU. Note that the pytorch fallback below doesn't let us
 # use cupy without numba, since we also import the wrappers from env_numba.

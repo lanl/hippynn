@@ -1,10 +1,10 @@
 """
 Pure pytorch implementation of envsum operations
 """
+
 import torch
 
 from ..registry import MessagePassingKernels
-
 
 # TODO: Does resort_pairs_cached give enough to allow direct construction of CSR?
 
@@ -39,7 +39,8 @@ def make_sparse_sense(sensitivities, pair_first, pair_second, n_atom: int):
         indices=indices,
         size=(n_atom * n_nu, n_atom),
         dtype=sensitivities.dtype,
-        device=sensitivities.device)
+        device=sensitivities.device,
+    )
 
     return sparse_sense
 
@@ -78,7 +79,8 @@ def sensesum(env, features, pair_first, pair_second):
         indices=indices,
         size=(n_atoms, n_atoms),
         dtype=env.dtype,
-        device=pair_first.device)
+        device=pair_first.device,
+    )
 
     sparse_pairs = sparse_pairs.to_sparse_csr()
 
@@ -92,14 +94,15 @@ def sensesum(env, features, pair_first, pair_second):
 
     # This will error if the same pair appears twice.
     try:
-        n_pair, = pair_first.shape
+        (n_pair,) = pair_first.shape
         sense_values = sense_values.reshape(n_nu, n_pair)
     except RuntimeError as ee:
         raise ValueError(
             f"Sensitivity values shape changed. Likely more than one pair entry "
             f"connecting the same atoms. The 'sparse' implementation custom kernels do not support "
             f"pair lists containing duplicate items. "
-            f"Input shape: {n_pair} Output shape: {sense_values.shape[0] // n_nu}") from ee
+            f"Input shape: {n_pair} Output shape: {sense_values.shape[0] // n_nu}"
+        ) from ee
 
     sense_values = sense_values.transpose(0, 1)
 
@@ -125,7 +128,9 @@ def featsum(env, sense, pair_first, pair_second):
 
 sparse_kernels = MessagePassingKernels(
     "sparse",
-    envsum, sensesum, featsum,
+    envsum,
+    sensesum,
+    featsum,
 )
 
 # Note: no sparse_jit because try/except not supported.

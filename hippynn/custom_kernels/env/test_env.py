@@ -1,6 +1,7 @@
 """
 Test module for verifying implementation correctness against pytorch.
 """
+
 import platform
 import warnings
 import time
@@ -36,8 +37,16 @@ except ImportError:
 
 
 def get_simulated_data(
-    n_systems, n_atoms, atom_prob, n_features, n_nu, printinfo=False, dtype=None, device=torch.device("cpu"), randomize_order=False,
-        use_duplicate=False,
+    n_systems,
+    n_atoms,
+    atom_prob,
+    n_features,
+    n_nu,
+    printinfo=False,
+    dtype=None,
+    device=torch.device("cpu"),
+    randomize_order=False,
+    use_duplicate=False,
 ):
     """
     Get semi-realistic test data for hipnn.
@@ -322,9 +331,8 @@ class EnvOpsTester:
         print("Checking forward methods on large data {} times...".format(n_large), flush=True)
         self.check_allclose(repeats=n_large, use_large=True, device=device)
         print("Passed large tensor forward checks!")
-        
-        return 
 
+        return
 
     def check_speed(self, n_repetitions=10, device=torch.device("cpu"), data_size=TEST_LARGE_PARAMS, compare_against="pytorch"):
 
@@ -497,7 +505,6 @@ def main(args=None):
         compare_impl = MessagePassingKernels.get_implementation(args.compare_against)
     correctness = not args.no_correctness
 
-
     # Standard test numbers.
     speed_tests = dict(mega=3, large=5, medium=100, small=100)
     # if compare_against == 'pytorch':
@@ -560,7 +567,7 @@ def main(args=None):
             print("Skipped speed tests.")
     else:
         print("Skipped CPU tests.")
-    
+
     return
 
 
@@ -613,7 +620,6 @@ def parse_args():
     stress-test a new implementation against corner-cases.
     """,
     )
-
 
     args = parser.parse_args()
     return args

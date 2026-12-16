@@ -1,6 +1,7 @@
 """
 Numba implementation of envsum operations.
 """
+
 # Dev note for the future: Do not attempt the `atexit` call:
 # >>> atexit.register(numba.cuda.close)
 # Causes segfault on program exit on some systems.
@@ -19,8 +20,9 @@ from ..registry import MessagePassingKernels
 
 if not numba.cuda.is_available():
     if torch.cuda.is_available():
-        warnings.warn("Numba is installed but numba.cuda.is_available() returned False. "
-                      "Custom kernels will most likely fail on GPU tensors. ")
+        warnings.warn(
+            "Numba is installed but numba.cuda.is_available() returned False. " "Custom kernels will most likely fail on GPU tensors. "
+        )
 
 # conventions:
 # pidx  : index of pair
@@ -28,6 +30,7 @@ if not numba.cuda.is_available():
 # psidx : index of second atom in pair (sender)
 # fidx  : index of feature
 # nidx  : index of sensitivity (nu)
+
 
 # Kernel which sums sensitivities and features to get environment.
 # Numpy core signature: (p,n),(a,f),(p),(p),(a,n,f)
