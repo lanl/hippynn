@@ -119,7 +119,8 @@ New Features:
   ``USE_POLYNOMIAL_KERNELS="triton_codegen"`` generates triton code for the invariants
   and their derivatives using Gluon.
 - ``USE_CUSTOM_KERNELS="auto"`` now selects an implementation independently for each
-  family of kernels. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
+  family of kernels. For the ordinary environment sums we now prefer cupy to numba
+  when triton is unavailable. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
   and ``USE_POLYNOMIAL_KERNELS`` settings override this choice for the individual families.
 
 

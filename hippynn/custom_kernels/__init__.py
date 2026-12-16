@@ -156,9 +156,9 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     pass it as the argument ``active``. See :doc:`/user_guide/settings`.
 
     :param active: package name or ``"auto"``. True (the default) requires at least one
-        recommended implementation from triton, numba or cupy. False is equivalent to ``"pytorch"``.
+        recommended implementation from triton, cupy or numba. False is equivalent to ``"pytorch"``.
     :return: the selected package. With automatic selection we report the first package
-        with a recommended implementation, in order of preference: triton, numba, cupy, pytorch.
+        with a recommended implementation, in order of preference: triton, cupy, numba, pytorch.
     :raises CustomKernelError: if a required package or implementation is unavailable
     """
     populate_custom_kernel_availability()
@@ -179,7 +179,7 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         recommended = {
             name.partition("_")[0] for family in families for name in family.get_available_implementations() if name in family.recommended
         }
-        backend = next(pkg for pkg in ("triton", "numba", "cupy", "pytorch") if pkg in recommended and pkg in CUSTOM_KERNELS_AVAILABLE)
+        backend = next(pkg for pkg in ("triton", "cupy", "numba", "pytorch") if pkg in recommended and pkg in CUSTOM_KERNELS_AVAILABLE)
         if backend == "pytorch":
             if active is True:
                 raise CustomKernelError("Custom kernels were required, but no recommended acceleration is available.")

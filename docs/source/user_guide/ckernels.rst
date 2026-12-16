@@ -100,7 +100,7 @@ Selecting Custom Kernels
 
 With the default setting of ``USE_CUSTOM_KERNELS = "auto"``, we choose an implementation
 separately for each family of kernels. For the ordinary environment sums we try triton,
-numba, cupy and pytorch, in that order. If we can use triton for envsum but not for the
+cupy, numba and pytorch, in that order. If we can use triton for envsum but not for the
 polynomials, we can still use numba for the polynomials. We don't need to time any
 calculations to make this choice.
 

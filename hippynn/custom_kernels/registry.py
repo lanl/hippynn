@@ -107,7 +107,7 @@ class KernelRegistry:
 class MessagePassingKernels(KernelRegistry):
     ops = ("envsum", "sensesum", "featsum")
     setting = "USE_ENV_KERNELS"
-    recommended = ("triton", "numba", "cupy", "pytorch")
+    recommended = ("triton", "cupy", "numba", "pytorch")
 
     def __init__(self, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True):
         """
