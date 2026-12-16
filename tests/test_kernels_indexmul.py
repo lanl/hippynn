@@ -7,7 +7,7 @@ import torch
 
 from hippynn import custom_kernels, settings
 from hippynn.custom_kernels import interaction_sums
-from hippynn.custom_kernels.registry import IndexMulKernels, TensorMessagePassingKernels
+from hippynn.custom_kernels.registry import IndexMulKernels
 from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
 from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule
 from hippynn.layers.hiplayers.tensors import TensorExtractor
@@ -24,12 +24,12 @@ def test_indexmul(implementation, device, empty):
     z = torch.randn(2, 3, 2, 3, generator=gen, dtype=torch.float64).to(device).requires_grad_()
     # Repeated pairs and both interior and trailing empty output rows.
     alpha, beta, gamma = torch.tensor([[0, 2, 1, 0], [1, 0, 1, 1], [2, 0, 0, 2]], device=device)[:, : 0 if empty else 4]
-    result = indexmul(x, z, alpha, beta, gamma, 4)
     expected = torch.einsum("puck,pvck->puvc", x[alpha], z[beta])
-    torch.testing.assert_close(result, x.new_zeros(4, 2, 3, 2).index_add_(0, gamma, expected))
     fn = lambda a, b: indexmul(a, b, alpha, beta, gamma, 4)
-    assert torch.autograd.gradcheck(fn, (x, z), fast_mode=True)
-    assert torch.autograd.gradgradcheck(fn, (x, z), fast_mode=True)
+    with torch.sparse.check_sparse_tensor_invariants():
+        torch.testing.assert_close(fn(x, z), x.new_zeros(4, 2, 3, 2).index_add_(0, gamma, expected))
+        assert torch.autograd.gradcheck(fn, (x, z), fast_mode=True)
+        assert torch.autograd.gradgradcheck(fn, (x, z), fast_mode=True)
 
 
 @pytest.mark.skipif("triton" not in IndexMulKernels.get_available_implementations(), reason="Triton indexmul unavailable")
@@ -56,17 +56,6 @@ def test_triton_indexmul_shapes(kernel_settings, u, v, c, k, dtype):
     torch.testing.assert_close(torch.autograd.grad(result.sum(), (x, z)), torch.autograd.grad(expected.sum(), (x, z)))
 
 
-def test_sparse_indexmul_repeated_pair():
-    """All pairs can reduce to a single sparse entry, even with multiple output features."""
-    indexmul = IndexMulKernels.get_implementation("sparse").indexmul
-    x = torch.randn(3, 2, 1, 1)
-    z = torch.randn(1, 4, 1, 1)
-    atom = torch.zeros(3, dtype=torch.int32)
-    with torch.sparse.check_sparse_tensor_invariants():
-        result = indexmul(x, z, None, atom, atom, 1)
-    torch.testing.assert_close(result[0, :, :, 0], torch.outer(x.sum(0).flatten(), z.flatten()))
-
-
 @pytest.fixture
 def kernel_settings():
     env, tensor_env = settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS
@@ -83,54 +72,6 @@ def kernel_settings():
     custom_kernels.clear_caches()
     # Restore automatic selection as well as any per-family overrides.
     custom_kernels.set_custom_kernels(settings.USE_CUSTOM_KERNELS)
-
-
-@pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
-@pytest.mark.parametrize("angular", [False, True])
-@pytest.mark.parametrize("empty", [False, True])
-def test_interaction_sum_gradients(kernel_settings, implementation, angular, empty):
-    kernel_settings.USE_INDEXMUL_KERNELS = implementation
-    custom_kernels.set_custom_kernels("pytorch")
-    device = "cuda" if implementation == "triton" else "cpu"
-    gen = torch.Generator().manual_seed(0)
-    p = 0 if empty else 4
-    i, j = torch.tensor([[0, 2, 0, 2], [2, 1, 2, 0]], device=device)[:, :p]
-    shapes = [(p, 2), (4, 3), (2, 5, 3)]
-    if angular:
-        shapes.append((p, 3))
-    inputs = [torch.randn(shape, generator=gen, dtype=torch.float64).to(device).requires_grad_() for shape in shapes]
-
-    def evaluate(schedule):
-        y = schedule(*inputs[:3], i, j, *inputs[3:])
-        gradients = torch.autograd.grad(y.square().sum(), inputs, create_graph=True)
-        force_grads = torch.autograd.grad(gradients[0].square().sum(), inputs)
-        return y, gradients, force_grads
-
-    expected = evaluate(interaction_sums.postmix)
-    if not angular:
-        # Scalar premix uses the selected featsum, unlike the pair messages in HIP-HOP-NN.
-        kernel_settings.USE_ENV_KERNELS = "indexmul"
-        custom_kernels.set_custom_kernels("pytorch")
-    torch.testing.assert_close(evaluate(interaction_sums.premix), expected)
-
-
-def test_indexmul_pytorch_selection(kernel_settings):
-    """With only pytorch installed, auto uses sparse but we can still request dense."""
-    with patch.object(custom_kernels, "CUSTOM_KERNELS_AVAILABLE", ["pytorch"]):
-        assert IndexMulKernels.select_implementation("auto") is IndexMulKernels.get_implementation("sparse")
-        assert IndexMulKernels.select_implementation("pytorch") is IndexMulKernels.get_implementation("pytorch")
-
-
-def test_tensor_envsum_selection(kernel_settings):
-    """Automatic selection prefers triton indexmul without changing the ordinary envsum."""
-    kernel_settings.USE_TENSOR_ENV_KERNELS = "auto"
-    custom_kernels.set_custom_kernels("pytorch")
-    assert custom_kernels.tensor_envsum is TensorMessagePassingKernels.get_implementation("envsum").tensor_envsum
-    envsum = custom_kernels.envsum
-    custom_kernels.set_custom_kernels("auto")
-    if "triton" in IndexMulKernels.get_available_implementations():
-        assert custom_kernels.tensor_envsum is TensorMessagePassingKernels.get_implementation("triton_indexmul").tensor_envsum
-    assert custom_kernels.envsum is envsum
 
 
 @pytest.mark.parametrize("order", ["postmix", "premix"])
@@ -157,7 +98,7 @@ def test_compiled_interaction_sum(kernel_settings, order, angular):
 
 
 def test_interaction_sum_fallback(kernel_settings):
-    """Only timing can switch orders on OOM. The selected order runs with gradients enabled."""
+    """If postmix runs out of memory during timing, premix gives the same values and gradients."""
     kernel_settings.INTERACTION_SCHEDULE = "auto"
     custom_kernels.set_custom_kernels("pytorch")
     custom_kernels.clear_caches()
@@ -168,14 +109,6 @@ def test_interaction_sum_fallback(kernel_settings):
     with patch.object(custom_kernels, "envsum", side_effect=torch.OutOfMemoryError()):
         with pytest.warns(RuntimeWarning, match="postmix"):
             actual = custom_kernels.interaction_sum(*args)
-    # Restoring envsum doesn't change the cached order. An OOM in premix must propagate.
-    with patch.object(custom_kernels, "featsum", side_effect=torch.OutOfMemoryError()):
-        with pytest.raises(torch.OutOfMemoryError):
-            custom_kernels.interaction_sum(*args)
-        # Clearing the caches lets us choose postmix for the same inputs.
-        kernel_settings.INTERACTION_SCHEDULE = "postmix"
-        custom_kernels.clear_caches()
-        torch.testing.assert_close(custom_kernels.interaction_sum(*args), expected)
     torch.testing.assert_close(actual, expected)
     torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))
 

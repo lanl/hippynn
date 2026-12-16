@@ -7,12 +7,12 @@ We evaluate the invariants as polynomials in the tensor features. See
 
 import numba
 import numpy as np
+from .. import polynomials
 from ..env.tensor_wrapper import via_numpy
 from ..registry import PolynomialKernels
 from .autograd_wrapper import evaluate_invariants, wrap_polynomial_table
 from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
 
-PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
 POINT_BLOCK_SIZE = 256
 
 
@@ -45,7 +45,7 @@ evaluate_polynomials = wrap_polynomial_table("numba", evaluate_polynomials_kerne
 
 
 def hop_invariants(l_max, n_max, tensor_features, C):
-    if tensor_features.device.type != "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
+    if tensor_features.device.type != "cpu" or tensor_features.shape[0] == 0 or l_max <= polynomials.PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
     return evaluate_invariants(evaluate_polynomials, l_max, n_max, tensor_features, C)
 

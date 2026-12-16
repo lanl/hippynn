@@ -15,6 +15,7 @@ import torch
 import torch.nn.functional as F
 import triton
 import triton.language as tl
+from .. import polynomials
 from ..registry import PolynomialKernels
 from ..utils import register_autotuner
 from .autograd_wrapper import evaluate_invariants, wrap_polynomial_table
@@ -28,8 +29,6 @@ except ImportError:
 if not hasattr(tl, "gather"):
     msg = f"`triton` version {triton.__version__} does not provide `tl.gather`, polynomial kernels require triton>=3.3"
     raise ImportError(msg)
-
-PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
 
 
 def get_autotune_config():
@@ -244,7 +243,7 @@ _parallel = wrap_polynomial_table("triton_parallel", partial(evaluate_polynomial
 
 
 def _hop_invariants(l_max, n_max, tensor_features, C, evaluate):
-    if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
+    if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= polynomials.PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
     return evaluate_invariants(evaluate, l_max, n_max, tensor_features, C)
 

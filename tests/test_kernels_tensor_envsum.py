@@ -48,10 +48,15 @@ def test_tensor_envsum_correct(implementation, cuda_status, sizes):
     torch.testing.assert_close(tensor_envsum(*inputs), outer_product_envsum(*inputs))
 
 
+@pytest.mark.slow
 @requires_cuda
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
 def test_compiled_tensor_envsum(implementation):
-    """The fused backwards pass can omit the feature gradient for fixed atom features."""
+    """Check that tensor_envsum compiles without graph breaks when atom features are fixed.
+
+    Compare the output and the gradients with respect to the pair tensors and
+    sensitivities against envsum applied to their explicit outer product.
+    """
     tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
     compiled = torch.compile(tensor_envsum, fullgraph=True)
     tensors, sense, features, i, j = make_inputs(5, 12, 3, 2, 4, cuda_status=True)

@@ -29,6 +29,7 @@ import triton
 from triton.experimental import gluon
 from triton.experimental.gluon import language as gl
 
+from .. import polynomials
 from ..registry import PolynomialKernels
 from .autograd_wrapper import PolynomialLevels, wrap_polynomial_evaluation
 from .fused_polynomials import fused_polynomials
@@ -37,9 +38,6 @@ try:
     from .polynomials_numba import hop_invariants as hop_invariants_alternative
 except ImportError:
     from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
-
-PYTORCH_L_MAX = 1  #: For l_max at or below this value there are so few invariants that pytorch is faster.
-
 
 _GENERATED_LEVELS = {}
 
@@ -198,7 +196,7 @@ _codegen = wrap_polynomial_evaluation(
 
 
 def hop_invariants(l_max, n_max, tensor_features, C):
-    if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= PYTORCH_L_MAX:
+    if tensor_features.device.type == "cpu" or tensor_features.shape[0] == 0 or l_max <= polynomials.PYTORCH_L_MAX:
         return hop_invariants_alternative(l_max, n_max, tensor_features, C)
 
     # These levels contain only Python expressions and JIT functions, not

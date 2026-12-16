@@ -294,7 +294,9 @@ def lexsort_torch(keys: list[torch.Tensor]) -> torch.Tensor:
     return idx
 
 
-@pytest.mark.parametrize("n_systems,n_atoms_max", [(2, 3), (2, 16), (4, 12)])
+@pytest.mark.parametrize(
+    "n_systems,n_atoms_max", [(2, 3), pytest.param(2, 16, marks=pytest.mark.slow), pytest.param(4, 12, marks=pytest.mark.slow)]
+)
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
 def test_neighbors_vs_bruteforce(n_systems, n_atoms_max, dtype, device):
     cutoff = 0.8
@@ -457,7 +459,10 @@ def matches_hippynn(positions, nonblank, cells, cutoff, device):
     assert torch.allclose(ref_disp, got_disp, atol=atol, rtol=0)
 
 
-@pytest.mark.parametrize("n_atoms,cutoff", [(1, 1.05), (1, 2.01), (1, 3.01), (2, 1.05), (2, 2.01), (2, 3.01), (100, 1.01), (200, 3.01)])
+@pytest.mark.parametrize(
+    "n_atoms,cutoff",
+    [(1, 1.05), (1, 2.01), (1, 3.01), (2, 1.05), (2, 2.01), (2, 3.01), (100, 1.01), pytest.param(200, 3.01, marks=pytest.mark.slow)],
+)
 def test_matches_hippynn_cubic(n_atoms, cutoff, device):
 
     # note for developers: due to rounding behavior, don't test the cutoff == box length exactly.

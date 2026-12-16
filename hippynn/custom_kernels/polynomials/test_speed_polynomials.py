@@ -9,10 +9,9 @@ Use ``--pytorch-l-max -1`` to time the custom kernels even for small values
 of l_max where we would ordinarily revert to pytorch (see ``PYTORCH_L_MAX``).
 """
 
-import importlib
-
 import torch
 
+from .. import polynomials
 from ..registry import PolynomialKernels
 from ..env.test_env import TimerHolder
 from ...layers.hiplayers.tensors import cmaps
@@ -62,9 +61,7 @@ def main(args=None):
         PolynomialKernels.get_implementation(impl)  # Error early if implementation does not exist.
 
     if args.pytorch_l_max is not None:
-        for impl in args.implementations:
-            module = PolynomialKernels.get_implementation(impl).hop_invariants.__module__
-            importlib.import_module(module).PYTORCH_L_MAX = args.pytorch_l_max
+        polynomials.PYTORCH_L_MAX = args.pytorch_l_max
 
     device = torch.device(args.accelerator)
     dtype = getattr(torch, args.dtype)
@@ -88,7 +85,7 @@ def parse_args():
     parser.add_argument("implementations", type=str, nargs="*", default=["triton"], help="Implementation(s) to test.")
     parser.add_argument("--compare-against", type=str, default="pytorch", help="Implementation to compare speed with.")
     parser.add_argument("--l-max", type=int, nargs="+", default=[0, 1, 2, 3], help="Tensor orders to test.")
-    parser.add_argument("--pytorch-l-max", type=int, default=None, help="Override PYTORCH_L_MAX of the implementations.")
+    parser.add_argument("--pytorch-l-max", type=int, default=None, help="Override the shared PYTORCH_L_MAX cutoff.")
     parser.add_argument("--n-max", type=int, default=4, help="Maximum number of tensors in each invariant.")
     parser.add_argument(
         "--n-points",

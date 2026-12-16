@@ -447,7 +447,8 @@ On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL
 The first two implementations use ``tl.gather``, which requires ``triton>=3.3``.
 All three revert to numba on the CPU if it is available, and otherwise to pytorch. For
 ``l_max <= 1`` there are so few invariants that it is faster to use pytorch directly.
-Both the numba and triton implementations do this (see ``PYTORCH_L_MAX`` in each module).
+The numba and triton implementations share this cutoff (see
+``hippynn.custom_kernels.polynomials.PYTORCH_L_MAX``).
 
 To compare the speed with pytorch for each value of ``l_max``, with ``n_max=4``, run::
 
