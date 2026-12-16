@@ -99,7 +99,7 @@ def evaluate_polynomials_kernel(
 
         for block in range(tl.cdiv(size, MONOMIAL_BLOCK_SIZE)):
             coef_ids = batch_start + tl.arange(0, MONOMIAL_BLOCK_SIZE)
-            coef = tl.load(coefs_ptr + coef_ids, mask=coef_ids < n_monomials)[None, :]
+            coef = tl.load(coefs_ptr + coef_ids, mask=coef_ids < n_monomials, other=0)[None, :]
 
             terms_ids = batch_start * degree + tl.arange(0, MONOMIAL_BLOCK_SIZE * degree)
             terms_index = tl.load(terms_ptr + terms_ids, mask=terms_ids < n_monomials * degree, other=-1)

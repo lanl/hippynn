@@ -192,6 +192,8 @@ def tensor_products_kernel(
     single_sens_block: tl.constexpr = SENS_BLOCK_SIZE >= sens_size
     single_feat_block: tl.constexpr = FEAT_BLOCK_SIZE >= feat_size
 
+    # Current callers always supply an environment for these three sums.
+    # note: if wanting to future-proof this, should support env=None.
     if compute_esz or compute_etz or compute_ets:
         env = tl.load(env_ptr + env_block_ids, mask=valid_env, other=0.0)
     if compute_tsz:

@@ -175,6 +175,7 @@ def hop_polynomial_stages(l_max, n_max, bases, *, factor=True):
         invariants, bases = _invariant_basis(l_max, n_max, bases)
         n_input = (l_max + 1) ** 2
 
+        # TODO: make better system for deciding on intermediates.
         # Writing and reading another tensor costs a kernel launch and memory.
         # Only introduce one when we can use it at least three times in a single
         # invariant. Prefer more uses, then fewer components to store. For Eq. (9)
