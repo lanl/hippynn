@@ -209,4 +209,6 @@ def test_force_training_across_mixing_orders(kernel_settings, hop):
         (forces,) = torch.autograd.grad(-energy, positions, create_graph=True)
         return output, forces, torch.autograd.grad(forces.square().sum(), parameters)
 
-    torch.testing.assert_close(evaluate("premix"), evaluate("postmix"))
+    expected = evaluate("postmix")
+    for order in ("premix", "heuristic", "auto"):
+        torch.testing.assert_close(evaluate(order), expected)
