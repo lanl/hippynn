@@ -267,7 +267,8 @@ def tensor_products(
     ref = features if env is None else env
     shapes = _product_shapes(env, tensors, sense, features, pair_second)
     n_atom, n_tensor, n_nu, n_feat = shapes[0]
-    (n_atom_with_pairs,) = atom_ids.shape
+    (n_atoms2,) = atom_ids.shape
+    assert n_atoms2 == n_atom, "unexpected atom count disagreement"
     # The kernel returns one ETs per pair, not per atom, until the index_add_ below.
     kernel_shapes = (*shapes[:3], (pair_second.shape[0], n_feat))
     outputs = [ref.new_zeros(shape if c else (0,)) for c, shape in zip(compute, kernel_shapes, strict=True)]
@@ -277,7 +278,7 @@ def tensor_products(
         dtype = tl.float64
 
     grid = lambda META: (
-        n_atom_with_pairs,
+        n_atom,
         triton.cdiv(n_tensor, META["TENSOR_BLOCK_SIZE"]) * triton.cdiv(n_nu, META["SENS_BLOCK_SIZE"]),
         triton.cdiv(n_feat, META["FEAT_BLOCK_SIZE"]),
     )
@@ -291,12 +292,12 @@ def tensor_products(
             pair_second,
             atom_ids,
             atom_starts,
-            n_atom_with_pairs,
+            n_atom,
             n_tensor,
             n_nu,
             n_feat,
             *compute,
-            ATOM_COUNT_BUCKET=n_atom_with_pairs.bit_length() // 4,
+            ATOM_COUNT_BUCKET=n_atom.bit_length() // 4,
             dtype=dtype,
         )
 
