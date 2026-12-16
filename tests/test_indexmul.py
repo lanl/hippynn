@@ -33,7 +33,7 @@ def test_indexmul(implementation, device, empty):
 
 
 @pytest.mark.skipif("triton" not in IndexMulKernels.get_available_implementations(), reason="Triton indexmul unavailable")
-@pytest.mark.parametrize("u,v,c,k", [(17, 5, 2, 33), (1, 33, 17, 1), (5, 1, 1, 129)])
+@pytest.mark.parametrize("u,v,c,k", [(17, 11, 13, 37), (11, 37, 17, 13), (13, 11, 17, 131)])
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64], ids=str)
 def test_triton_indexmul_shapes(kernel_settings, u, v, c, k, dtype):
     """Check partial tiles in the forward calculation and both input gradients."""
@@ -44,10 +44,13 @@ def test_triton_indexmul_shapes(kernel_settings, u, v, c, k, dtype):
     gen = torch.Generator().manual_seed(0)
     x = torch.randint(-1, 2, (3, u, c, k), generator=gen).to("cuda", dtype).requires_grad_()
     z = torch.randint(-1, 2, (2, v, c, k), generator=gen).to("cuda", dtype).requires_grad_()
-    alpha, beta, gamma = torch.tensor([[0, 2, 1, 0], [1, 0, 1, 1], [2, 0, 0, 2]], device="cuda", dtype=torch.int32)
-    result = indexmul(x, z, alpha, beta, gamma, 4)
+    # Use distinct primes for all independent axes so a misplaced axis can't broadcast.
+    alpha, beta, gamma = torch.tensor(
+        [[0, 2, 1, 0, 2, 1, 0], [1, 0, 1, 1, 1, 0, 0], [2, 0, 0, 2, 3, 2, 0]], device="cuda", dtype=torch.int32
+    )
+    result = indexmul(x, z, alpha, beta, gamma, 5)
     pairs = torch.einsum("puck,pvck->puvc", x[alpha], z[beta])
-    expected = x.new_zeros(4, u, v, c).index_add_(0, gamma, pairs)
+    expected = x.new_zeros(5, u, v, c).index_add_(0, gamma, pairs)
     torch.testing.assert_close(result, expected)
     # Summing supplies an expanded (zero-stride) gradient to indexmul.
     torch.testing.assert_close(torch.autograd.grad(result.sum(), (x, z)), torch.autograd.grad(expected.sum(), (x, z)))
