@@ -82,6 +82,8 @@ def kernel_handler(kernel_string):
     :param kernel_string:
     :return:
     """
+    if isinstance(kernel_string, bool):
+        return kernel_string
     kernel_string = kernel_string.lower()
 
     kernel = {
