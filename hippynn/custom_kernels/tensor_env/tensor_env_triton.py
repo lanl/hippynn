@@ -80,6 +80,10 @@ def _prune_tensor_configs(configs, named_args, **kwargs):
     budget = warp_size * (128 if fused else 256) // tensor
     if args["dtype"] == tl.float64:
         budget //= 2
+    # Larger Tsz accumulators can spill enough registers to make even the
+    # tuning runs expensive. The same tiles can be fast in the backwards pass.
+    if args["compute_tsz"] and level != "full":
+        budget = min(budget, warp_size * 128 // tensor)
     tiles = _fast_tiles(tensor, feat, reduce_feat, args["compute_ets"], fused)
     fast = env_short_list(tiles, sens, feat, budget, level)
     choices = []
