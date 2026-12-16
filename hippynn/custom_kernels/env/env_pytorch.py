@@ -158,44 +158,21 @@ def _featsum_legacy(env, sense, pair_first, pair_second):
     return feat
 
 
+# Keep unwrapped versions for comparison with pytorch's own autograd.
+old_kernels = MessagePassingKernels("_legacy", _envsum_legacy, _sensesum_legacy, _featsum_legacy, wrap=False)
+pytorch_kernels_unwrapped = MessagePassingKernels("_pytorch_raw", envsum, sensesum, featsum, wrap=False)
+
+pytorch_kernels_raw = MessagePassingKernels("pytorch_raw", envsum, sensesum, featsum)
+
 # Compile the individual sums, not their autograd rules. This way we can use
 # the compiled sums again in the backwards and double-backwards passes.
-
-old_kernels = MessagePassingKernels(
-    "_legacy",
-    _envsum_legacy,
-    _sensesum_legacy,
-    _featsum_legacy,
-    wrap=False,  # Important distinction!
-)
-
 try:
-    old_kernels_compile = MessagePassingKernels(
-        "_legacy_compile",
-        torch.compile(_envsum_legacy),
-        torch.compile(_sensesum_legacy),
-        torch.compile(_featsum_legacy),
-    )
+    if torch._dynamo.is_inductor_supported():
+        pytorch_kernels_compile = MessagePassingKernels(
+            "pytorch_compile", torch.compile(envsum), torch.compile(sensesum), torch.compile(featsum)
+        )
+        old_kernels_compile = MessagePassingKernels(
+            "_legacy_compile", torch.compile(_envsum_legacy), torch.compile(_sensesum_legacy), torch.compile(_featsum_legacy)
+        )
 except Exception as error:
-    warnings.warn(f"Could not set up the compiled legacy environment sums: {error}", RuntimeWarning)
-
-pytorch_kernels_raw = MessagePassingKernels(
-    "_pytorch_raw",
-    envsum,
-    sensesum,
-    featsum,
-    wrap=False,  # Important distinction!
-)
-
-pytorch_kernels_wrapped = MessagePassingKernels(
-    "_pytorch_raw_wrapped",
-    envsum,
-    sensesum,
-    featsum,
-)
-
-try:
-    pytorch_kernels_compile = MessagePassingKernels("pytorch", torch.compile(envsum), torch.compile(sensesum), torch.compile(featsum))
-except Exception as error:
-    warnings.warn(f"Could not set up the compiled environment sums. Using uncompiled pytorch instead: {error}", RuntimeWarning)
-    pytorch_kernels_wrapped.register("pytorch")
+    warnings.warn(f"Could not set up compiled environment sums: {error}", RuntimeWarning, stacklevel=2)

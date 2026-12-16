@@ -334,7 +334,7 @@ class EnvOpsTester:
 
         return
 
-    def check_speed(self, n_repetitions=10, device=torch.device("cpu"), data_size=TEST_LARGE_PARAMS, compare_against="pytorch"):
+    def check_speed(self, n_repetitions=10, device=torch.device("cpu"), data_size=TEST_LARGE_PARAMS, compare_against="pytorch_raw"):
 
         comparison_impl = MessagePassingKernels.get_implementation(compare_against)
         comp_envsum = comparison_impl.envsum
@@ -507,8 +507,6 @@ def main(args=None):
 
     # Standard test numbers.
     speed_tests = dict(mega=3, large=5, medium=100, small=100)
-    # if compare_against == 'pytorch':
-    #     del speed_tests['mega']  # This takes about 15s/iteration on CPU
 
     if test_gpu:
         print("Running GPU tests.")
@@ -537,7 +535,7 @@ def main(args=None):
             print("Numba indicates less than 30GB free GPU memory -- skipping mega system test")
 
         # Note: base pytorch implementation will error on ultra configurations.
-        use_ultra = (not correctness) and use_verylarge_gpu and (compare_against.lower() != "pytorch")
+        use_ultra = (not correctness) and use_verylarge_gpu and not compare_against.lower().startswith("pytorch_")
         if use_ultra:
             gpu_speed_tests = dict(giga=20, ultra=20, **gpu_speed_tests)
 
@@ -597,9 +595,9 @@ def parse_args():
     parser.add_argument(
         "--compare-against",
         type=str,
-        default="pytorch",
+        default="pytorch_raw",
         help="""
-    Implementation to compare speed with. Options are: pytorch, numba, cupy, triton
+    Implementation to compare speed with (default: pytorch_raw).
     Correctness is always compared against pytorch.
     """,
     )

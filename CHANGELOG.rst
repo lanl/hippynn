@@ -42,6 +42,9 @@ Breaking changes:
   now lists packages. ``set_custom_kernels()`` and ``CUSTOM_KERNELS_ACTIVE`` now report
   the selected package rather than an individual kernel implementation. For the available
   implementations of the environment sums, use ``MessagePassingKernels.get_available_implementations()``.
+- The pytorch environment sums are now registered as ``"pytorch_compile"`` and ``"pytorch_raw"``.
+  With ``USE_ENV_KERNELS="pytorch"`` we try them in that order. Set ``USE_ENV_KERNELS="pytorch_raw"``
+  to use the sums without ``torch.compile``.
 - For authors of custom kernels, ``MessagePassingKernels`` no longer takes a ``compiler``
   argument, and ``wrap_envops`` takes the implementation name as its first argument.
   ``get_id_and_starts``, ``resort_pairs`` and ``resort_pairs_cached`` now require the

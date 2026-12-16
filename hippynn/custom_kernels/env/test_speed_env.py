@@ -55,7 +55,8 @@ def main(args=None):
     if args.all_gpu:
         implementations = ["sparse", "numba", "cupy", "triton"]
     if args.all_cpu:
-        implementations = ["sparse", "pytorch", "numba"]
+        available = MessagePassingKernels.get_available_implementations()
+        implementations = [name for name in ("sparse", "pytorch_compile", "pytorch_raw", "numba") if name in available]
 
     if args.all_impl:
         implementations = MessagePassingKernels.get_available_implementations()

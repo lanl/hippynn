@@ -82,9 +82,9 @@ class KernelRegistry:
         from . import CUSTOM_KERNELS_AVAILABLE, CustomKernelError
 
         choice = getattr(settings, cls.setting)
-        if choice is False:
-            return cls.get_implementation("pytorch")
-        if choice is True:
+        if choice is False or choice == "pytorch":
+            active = "pytorch"
+        elif choice is True:
             active = "auto"  # Require an accelerated implementation, regardless of the global setting.
         elif choice != "auto":
             return cls.get_implementation(choice)
@@ -96,9 +96,9 @@ class KernelRegistry:
             package = name.partition("_")[0]
             if name != "sparse" and package not in CUSTOM_KERNELS_AVAILABLE:
                 continue
-            if name == "pytorch" and choice is True:
+            if package == "pytorch" and choice is True:
                 raise CustomKernelError(f"{cls.setting} requires accelerated {cls.__name__}, but none are available.")
-            if active == "auto" or package == active or name == "pytorch":
+            if active == "auto" or package == active or package == "pytorch":
                 return cls.get_implementation(name)
 
         raise CustomKernelError(f"No implementation of {cls.__name__} is available.")
@@ -107,7 +107,7 @@ class KernelRegistry:
 class MessagePassingKernels(KernelRegistry):
     ops = ("envsum", "sensesum", "featsum")
     setting = "USE_ENV_KERNELS"
-    recommended = ("triton", "cupy", "numba", "pytorch")
+    recommended = ("triton", "cupy", "numba", "pytorch_compile", "pytorch_raw")
 
     def __init__(self, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True):
         """

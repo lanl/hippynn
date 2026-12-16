@@ -99,7 +99,7 @@ def test_compiled_envsum():
 @pytest.fixture()
 def default_envtest_args():
     args = dict(
-        implementation="pytorch",
+        implementation="pytorch_raw",
         accelerator="cuda",
         compare_against="_pytorch_raw",
         no_correctness=False,

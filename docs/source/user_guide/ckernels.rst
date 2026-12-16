@@ -237,10 +237,15 @@ in the backwards pass for ``sensesum`` we need ``envsum`` and ``featsum``. We re
 three sums together as pytorch custom operators, so we can use the same kernels in the
 backwards pass and again in the double-backwards pass when training to forces.
 
-For the ``"pytorch"`` implementation we use ``torch.compile`` on the three sums individually,
-not on their differentiation rules. If we can't set up ``torch.compile`` when importing
-hippynn, we warn and use the uncompiled sums instead. PyTorch does the actual compilation
-when you call each sum, so compiler errors at that point still propagate.
+For pytorch we try ``"pytorch_compile"`` first, then ``"pytorch_raw"``. Both use the
+same differentiation rules. In ``"pytorch_compile"`` we use ``torch.compile`` on the
+three sums individually, not on their differentiation rules. We only register this
+implementation if pytorch reports that it supports Inductor and we can set up ``torch.compile``.
+
+This check doesn't test your C++ compiler. PyTorch does the actual compilation when you
+call each sum, so compiler errors at that point still propagate. For example, if your
+compiler doesn't support C++20, set ``USE_ENV_KERNELS = "pytorch_raw"`` to use the
+uncompiled sums.
 
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
