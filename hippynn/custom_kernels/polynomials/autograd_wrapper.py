@@ -27,6 +27,9 @@ class PolynomialLevels:
     of the compiled calculation. The IDs are local to this process.
     """
 
+    # For developers: The caching mechanism here may not be safe for graph capturing
+    # if a captured graph is loaded in another process where the same ID can refer to different polynomials.
+
     # The caller, the HIP-HOP cache or a pending backwards pass owns the
     # polynomials. Don't keep them alive just because we assigned them an ID.
     # Never reuse an ID: a compiled graph may still refer to it.
