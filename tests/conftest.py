@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 import torch
@@ -10,6 +12,7 @@ MODEL_DIR = Path(__file__).parents[2] / "collected_models"
 
 
 skip_if_no_models = pytest.mark.skipif(not MODEL_DIR.exists(), reason="test model resources not found")
+requires_cuda = pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA not available")
 
 
 ignore_relocation = pytest.mark.filterwarnings("ignore:.*HIPPYNN_DEPRECATION_WARNINGS=ignore*.")
@@ -151,6 +154,7 @@ def temporary_directory():
     
     temp_name = "TEST_TMP_DIRECTORY"
     with tempfile.TemporaryDirectory(prefix=temp_name) as tempdir:
-        with hippynn.active_directory(tempdir, create=False):
+        tempdir = os.path.realpath(tempdir)  # match os.getcwd() on macOS, where /var -> /private/var
+        with hippynn.active_directory(tempdir, create=False, chdir=True):
             yield tempdir   # test runs here.
 

@@ -12,7 +12,7 @@ import numba.cuda
 import numpy as np
 
 from .tensor_wrapper import NumbaCompatibleTensorFunction, via_numpy
-from .registry import MessagePassingKernels
+from ..registry import MessagePassingKernels
 
 
 # conventions:

@@ -1,0 +1,26 @@
+"""
+Pure pytorch implementation of tensor_envsum, composed from the active envsum implementation.
+"""
+from ... import custom_kernels
+from ..registry import TensorMessagePassingKernels
+
+
+def tensor_envsum(tensors, sense, features, pair_first, pair_second):
+    """
+    Computes envsum of the outer product of pair tensors and sensitivities.
+    Uses the active :func:`hippynn.custom_kernels.envsum`, storing the outer product.
+
+    See the :doc:`/user_guide/ckernels` section of the documentation for more information.
+
+    :param tensors: (n_pairs, n_tensor) floating point tensor
+    :param sense: (n_pairs, n_sensitivities) floating point tensor
+    :param features: (n_atoms, n_features) floating point tensor
+    :param pair_first: (n_pairs,) index tensor indicating first atom of pair
+    :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :return: env (n_atoms, n_tensor * n_sensitivities, n_features) floating tensor
+    """
+    pair_sense = (tensors.unsqueeze(2) * sense.unsqueeze(1)).flatten(1)
+    return custom_kernels.envsum(pair_sense, features, pair_first, pair_second)
+
+
+pytorch_tensor_kernels = TensorMessagePassingKernels("pytorch", tensor_envsum)

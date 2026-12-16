@@ -3,7 +3,7 @@ import pathlib
 
 import numpy as np
 import torch
-from .registry import MessagePassingKernels
+from ..registry import MessagePassingKernels
 
 from .test_env import TEST_PARAMS, EnvOpsTester
 

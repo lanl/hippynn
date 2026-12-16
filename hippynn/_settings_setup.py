@@ -143,7 +143,10 @@ DEFAULT_SETTINGS = {
     "TIMEPLOT_AUTOSCALING": (True, bool_or_strtobool),
     "PYTORCH_GPU_MEM_FRAC": (1.0, float),
     "COMM_FEATURES_LAMMPS": (True, bool_or_strtobool),
-    "DEPRECATION_WARNINGS": ("simple", deprecation_handler)
+    "DEPRECATION_WARNINGS": ("simple", deprecation_handler),
+    "USE_ENV_KERNELS": ("auto", kernel_handler),
+    "USE_TENSOR_ENV_KERNELS": ("auto", kernel_handler),
+    "USE_POLYNOMIAL_KERNELS": ("auto", kernel_handler),
 }
 
 INITIAL_SETTINGS = {k: handler(default) for k, (default, handler) in DEFAULT_SETTINGS.items()}

@@ -174,4 +174,44 @@ double-backwards passes associated with Force training or similar features.
 
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
+``USE_CUSTOM_KERNELS`` selects the implementation of all kernel families; each family also has its own setting
+(``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_POLYNOMIAL_KERNELS``) taking the same values, which overrides it.
+These default to ``auto``, which inherits the implementation selected by ``USE_CUSTOM_KERNELS``.
+The family settings are read when :func:`~hippynn.custom_kernels.set_custom_kernels` is called.
 
+
+Tensor message passing and polynomial invariants
+------------------------------------------------
+
+HIP-NN-TS and HIP-HOP-NN use two further families of kernels, which follow the active implementation:
+if the implementation set by :func:`~hippynn.custom_kernels.set_custom_kernels` provides them, they are used,
+and otherwise the pytorch versions are used, unless their settings override this. Currently ``"triton"`` provides both,
+and ``"numba"`` provides :func:`~hippynn.custom_kernels.hop_invariants`. On CPU tensors the triton versions fall back to
+the numba version of :func:`~hippynn.custom_kernels.hop_invariants` if it is available, and otherwise to the pytorch versions.
+
+:func:`~hippynn.custom_kernels.tensor_envsum` is the envsum of the outer product of
+pair tensors :math:`T` (such as the unit vectors :math:`\hat{r}_p`) and sensitivities:
+
+.. math::
+
+    e^{t,\nu}_{i,a} = \sum_p T^t_{p} s^\nu_{p} z_{p_j,a}
+
+The pytorch version forms the sensitivities :math:`T^t_{p} s^\nu_{p}` and calls the active envsum.
+The triton version fuses the product into the sum, so these are never stored.
+Each of its gradients is a product of all operands but one, which the same kernel computes,
+so it is differentiable to any order. Its setting is ``USE_TENSOR_ENV_KERNELS``.
+
+:func:`~hippynn.custom_kernels.hop_invariants` computes the HIP-HOP-NN invariants of the tensor features.
+The pytorch version is :func:`~hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`.
+The triton version represents each invariant as a polynomial in the components of the tensor features,
+and evaluates all of them in one kernel. The derivative of a polynomial is again a polynomial,
+so this is also differentiable to any order. It requires ``triton>=3.3``.
+``USE_POLYNOMIAL_KERNELS="triton_parallel"`` selects a variant whose kernel evaluates each polynomial in a separate program,
+which gives more parallelism when there are few tensor features.
+The numba version evaluates the same polynomials on CPU.
+Its setting is ``USE_POLYNOMIAL_KERNELS``.
+For ``l_max<=1`` there are few invariants and the pytorch version is faster, so both use it instead
+(see ``PYTORCH_L_MAX`` in :mod:`~hippynn.custom_kernels.polynomials.polynomials_triton`
+and :mod:`~hippynn.custom_kernels.polynomials.polynomials_numba`).
+The speed of these versions can be compared with the pytorch version, using the invariants of ``n_max=4`` at each ``l_max``,
+by running ``python -m hippynn.custom_kernels.polynomials.test_speed_polynomials``.

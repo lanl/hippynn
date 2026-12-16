@@ -28,7 +28,7 @@ from .controllers import Controller
 from .metric_tracker import MetricTracker
 from .step_functions import get_step_function, StandardStep
 from ..tools import print_lr
-from . import serialization
+from .checkpoints import DEFAULT_STRUCTURE_FNAME
 
 
 class HippynnLightningModule(pl.LightningModule):
@@ -43,7 +43,7 @@ class HippynnLightningModule(pl.LightningModule):
         eval_names: list[str],
         stopping_key: str,
         optimizer_list: list[torch.optim.Optimizer],
-        scheduler_list: list[torch.optim.lr_scheduler],
+        scheduler_list: list[torch.optim.lr_scheduler.LRScheduler],
         controller: Controller,
         metric_tracker: MetricTracker,
         inputs: list[str],
@@ -175,7 +175,7 @@ class HippynnLightningModule(pl.LightningModule):
 
         if not self.structure_file:
             # Perform change on all ranks.
-            sf = serialization.DEFAULT_STRUCTURE_FNAME
+            sf = DEFAULT_STRUCTURE_FNAME
             self.structure_file = sf
 
         if self.global_rank == 0 and not self.structure_file:
@@ -221,7 +221,7 @@ class HippynnLightningModule(pl.LightningModule):
             # and that experiment file is stored at <model_name>/version_<n>/experiment_structure.pt
             structure_file = Path(checkpoint_path)
             structure_file = structure_file.parent.parent
-            structure_file = structure_file.joinpath(serialization.DEFAULT_STRUCTURE_FNAME)
+            structure_file = structure_file.joinpath(DEFAULT_STRUCTURE_FNAME)
 
         structure_args = torch.load(structure_file, weights_only=weights_only)
 
@@ -335,7 +335,7 @@ class HippynnLightningModule(pl.LightningModule):
         all_losses = [x.item() for x in self.eval_loss(*all_predictions, *all_targets)]
         self.eval_step_outputs.clear()  # free memory
 
-        loss_dict = {name: value for name, value in zip(self.eval_names, all_losses)}
+        loss_dict = {name: value for name, value in zip(self.eval_names, all_losses, strict=True)}
 
         self.log_dict({prefix + k: v for k, v in loss_dict.items()}, sync_dist=True)
 

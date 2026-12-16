@@ -1,6 +1,9 @@
 Breaking changes:
 -----------------
 
+- The minimum python version has been increased to 3.14, and the minimum pytorch version to 2.15.
+- ``torch.jit.script`` is no longer used, as it is unsupported in python 3.14. The hidden
+  ``_legacy_jit`` and ``_pytorch_jit`` custom kernel implementations have been removed.
 - ``calculate_min_dists`` signature changed: ``dist_hard_max`` is now the second
   positional argument, and ``species_name``/``positions_name`` are now optional
   keyword arguments that are auto-detected if omitted. ``cell_name`` now also
@@ -29,9 +32,25 @@ Breaking changes:
   accepted but does not emit a deprecation warning.
 - ``ValueNode`` moved from ``nodes/base/base.py`` to its own
   ``nodes/base/value.py``. Import it from ``hippynn.graphs.nodes.base`` as before.
+- The envsum custom kernel modules (``env_pytorch``, ``env_triton``, ``test_env``, etc.)
+  moved to the ``hippynn.custom_kernels.env`` subpackage, along with ``autograd_wrapper``,
+  whose ``_lock_device`` moved to ``hippynn.custom_kernels.utils``. ``calc_invariants`` moved to
+  ``hippynn.custom_kernels.polynomials.polynomials_pytorch``. ``calc_invariants`` can
+  still be imported from ``hippynn.layers.hiplayers.tensors``.
+- ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
+  Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
+  Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
+- ``log_terminal`` only logs output from the current context, not from other threads.
+- ``load_model_from_cwd`` and ``load_checkpoint_from_cwd`` are renamed to ``load_model_from_active_directory``
+  and ``load_checkpoint_from_active_directory``. The old names still work with a deprecation warning.
 
 New Features:
 -------------
+
+- ``active_directory`` can be used as a path, e.g. ``active_directory / "file.pt"``.
+- ``setup_and_train``, ``load_checkpoint``, and ``load_saved_tensors`` take a ``directory`` argument.
+- ``ContextDirectory`` in ``hippynn.tools`` provides context-local directories like ``active_directory``.
+- ``open_if_needed`` and ``infer_filetype`` accept ``os.PathLike`` filenames.
 
 - Added ``hippynn.databases.utils`` with tools to load databases from multiple
   formats (``load_database``), auto-detect relevant keys (``auto_detect_key``:
@@ -56,6 +75,7 @@ New Features:
   AA data to use in training CG model, capability to use a species-pair-specific 
   repulsive potential, extended processing of data from CG MD, and a notebook 
   for visualizing the repulsive potentials. 
+- Added a coarse-graining example for mixtures.
 - Additional examples for pytorch lightning and simple inference
 - Efficient Hessian training using matrix probing techniques.
 - New profiling tool for easily capturing the CPU/GPU efficiency of your experiment.
@@ -68,6 +88,12 @@ New Features:
 - Added the ``SerializableNode`` mixin, which lets node classes declare the
   attributes stored in their serialized records. ``InputNode`` and ``AutoModule``
   use it.
+- Added triton kernels for HIP-NN-TS and HIP-HOP-NN: a fused tensor message passing
+  kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
+  invariants (``custom_kernels.hop_invariants``), which also has a numba implementation for CPU.
+  ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` evaluates each polynomial in a separate triton program.
+- Added the ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``
+  settings, which override ``USE_CUSTOM_KERNELS`` for each family of custom kernels.
 
 
 
@@ -80,11 +106,17 @@ Improvements:
 - New variant of ``AseDatabase`` named ``AseDatabaseIterable``. Accepts an 
   iterable of ``ase.Atoms`` objects (e.g., the result of ``ase.io.read`` 
   or ``ase.io.iread``).
+- Improve speed of `calculate_rdf` and `calculate_adf` functions.
+- ``environment.yml`` replaces ``conda_requirements.txt``, creating a conda environment with all dependencies
+  from conda-forge. ``requirements.txt`` is removed, as ``pyproject.toml`` lists the dependencies.
+  ``MDAnalysis`` is added to the ``full`` optional dependencies.
 
 
 
 Bug Fixes:
 ----------
+- ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
+- ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.
 - Fixed ``Database`` split-mask comparison (tensor cast, ``.any()`` instead of
   ``.all()``) and a ``torch.sum`` reduction bug when trimming outliers on
@@ -101,6 +133,8 @@ Bug Fixes:
 - Fix ``extract_trajectory_data`` modifying a shared default ``mda_universe_kwargs``
   between calls, raising an error for files without velocities or forces, and
   silently ignoring non-orthorhombic cell angles (now a ``ValueError``).
+- Fix pair-list reuse check in ``PairMemory`` to use per-atom displacement.
+- Fix loading of models with old  ``ValueNode`` location with deprecation.
 
 
 0.1.0

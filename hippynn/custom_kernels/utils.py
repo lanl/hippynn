@@ -5,12 +5,12 @@ Utilities for the custom kernels, including pre-sorting the indices.
 """
 import torch
 import threading
+from contextlib import contextmanager
 from functools import partial
 import collections
 from typing import List
 
 
-@torch.jit.script
 def get_id_and_starts(key):
     n_items = key.shape[0]
     key_diff = key[:-1] - key[1:]
@@ -22,7 +22,6 @@ def get_id_and_starts(key):
     return key_ids, key_start
 
 
-@torch.jit.script
 def resort_pairs(key, others: List[torch.Tensor]):
     keysort, argsort = torch.sort(key)
     others = [o[argsort] for o in others]
@@ -137,3 +136,28 @@ def resort_pairs_cached(key, others):
         return entry.retrieve(others)
     CACHE_LOCK_MISSES += 1
     return resort_pairs(key, others)
+
+
+_DEVICE_CONTEXT_LOCK = threading.Lock()
+_DEVICE_TIMEOUT = 30  # if custom kernels have locked for 30s, throw an error
+
+
+@contextmanager
+def _lock_device(tensor):
+    """
+    This function locks the torch.cuda.device, which affects how
+    triton and cupy try to launch their kernels.
+    :param tensor:
+    :return:
+    """
+
+    acquired = _DEVICE_CONTEXT_LOCK.acquire(timeout=_DEVICE_TIMEOUT)
+
+    if not acquired:
+        raise TimeoutError(f"Custom kernel device-lock appears deadlocked. (exceeded timeout {_DEVICE_TIMEOUT}s)")
+    try:
+        # Developer note: device_of is safe to CPU tensors, but torch.cuda.device is not!
+        with torch.cuda.device_of(tensor):
+            yield
+    finally:
+        _DEVICE_CONTEXT_LOCK.release()

@@ -80,3 +80,18 @@ The following settings are available:
      - bool
      - True
      - yes
+   * - USE_ENV_KERNELS
+     - Override USE_CUSTOM_KERNELS for the envsum, sensesum and featsum kernels. Auto uses the implementation of USE_CUSTOM_KERNELS. For more info see :doc:`/user_guide/ckernels`.
+     - auto, true, false, pytorch, numba, cupy, triton
+     - auto
+     - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
+   * - USE_TENSOR_ENV_KERNELS
+     - Override USE_CUSTOM_KERNELS for the tensor_envsum kernel of HIP-NN-TS and HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
+     - auto, true, false, pytorch, triton
+     - auto
+     - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
+   * - USE_POLYNOMIAL_KERNELS
+     - Override USE_CUSTOM_KERNELS for the hop_invariants kernel of HIP-HOP-NN. Auto uses the implementation of USE_CUSTOM_KERNELS if it provides one, else pytorch.
+     - auto, true, false, pytorch, numba, triton
+     - auto
+     - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
