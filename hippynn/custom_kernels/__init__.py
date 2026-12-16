@@ -58,12 +58,15 @@ class CustomKernelError(Exception):
 
 
 @contextmanager
-def _warn_on_import_error(implementation):
-    """Once the package is available, report failures to import individual implementations."""
+def _try_kernel_import(package, kernel):
+    """If one kernel fails to import, warn the user and try the other implementations."""
     try:
         yield
-    except ImportError as error:
-        warnings.warn(f"Could not import {implementation} kernels: {error}", stacklevel=3)
+    except Exception as error:
+        warnings.warn(
+            f"{package} is installed, but the kernel {kernel!r} could not be used due to {type(error).__name__}: {error}",
+            stacklevel=3,
+        )
 
 
 def populate_custom_kernel_availability():
@@ -73,9 +76,9 @@ def populate_custom_kernel_availability():
     :return: the available packages, not necessarily available for every family of kernels
     """
     available = ["pytorch"]
-    with _warn_on_import_error("pytorch sparse environment"):
+    with _try_kernel_import("PyTorch", "env_sparse"):
         from .env import env_sparse
-    with _warn_on_import_error("pytorch sparse indexmul"):
+    with _try_kernel_import("PyTorch", "indexmul_sparse"):
         from .indexed_bilinear import indexmul_sparse
 
     try:
@@ -84,13 +87,13 @@ def populate_custom_kernel_availability():
         pass
     else:
         available.append("numba")
-        with _warn_on_import_error("numba environment"):
+        with _try_kernel_import("Numba", "env_numba"):
             from .env import env_numba
-        with _warn_on_import_error("numba atomic environment"):
+        with _try_kernel_import("Numba", "env_atomic"):
             from .env import env_atomic
-        with _warn_on_import_error("numba indexmul"):
+        with _try_kernel_import("Numba", "indexmul_numba"):
             from .indexed_bilinear import indexmul_numba
-        with _warn_on_import_error("numba polynomial"):
+        with _try_kernel_import("Numba", "polynomials_numba"):
             from .polynomials import polynomials_numba
 
     # Neither cupy nor triton provides CPU kernels.
@@ -101,7 +104,7 @@ def populate_custom_kernel_availability():
             pass
         else:
             available.append("cupy")
-            with _warn_on_import_error("cupy environment"):
+            with _try_kernel_import("CuPy", "env_cupy"):
                 from .env import env_cupy
 
         try:
@@ -114,16 +117,16 @@ def populate_custom_kernel_availability():
                 warnings.warn(f"Triton does not support GPU compute capability {capability}.", stacklevel=2)
             else:
                 available.append("triton")
-                with _warn_on_import_error("triton environment"):
+                with _try_kernel_import("Triton", "env_triton"):
                     from .env import env_triton
-                with _warn_on_import_error("triton indexmul"):
+                with _try_kernel_import("Triton", "indexmul_triton"):
                     from .indexed_bilinear import indexmul_triton
-                with _warn_on_import_error("triton tensor environment"):
+                with _try_kernel_import("Triton", "tensor_env_triton"):
                     from .tensor_env import tensor_env_triton
-                with _warn_on_import_error("triton polynomial"):
+                with _try_kernel_import("Triton", "polynomials_triton"):
                     from .polynomials import polynomials_triton
                 if torch.version.hip is None:
-                    with _warn_on_import_error("triton_codegen polynomial"):
+                    with _try_kernel_import("Triton", "polynomials_codegen"):
                         from .polynomials import polynomials_codegen
 
     CUSTOM_KERNELS_AVAILABLE[:] = available
