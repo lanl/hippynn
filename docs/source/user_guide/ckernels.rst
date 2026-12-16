@@ -162,6 +162,12 @@ change ``TRITON_AUTOTUNE`` or switch to a different type of GPU, call
 sorted pairs, interaction schedules and cached polynomials, but leaves compiled
 kernels and timings on disk.
 
+.. note::
+   Before capturing a CUDA graph, run the calculation once with the same input shapes
+   and data types, including any derivatives you want to capture. Both autotuning and
+   preparing the polynomial tables can require synchronization, which CUDA does not
+   allow during graph capture. Repeat the warmup if you clear the caches.
+
 
 Detailed Explanation
 --------------------
