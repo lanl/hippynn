@@ -429,7 +429,7 @@ On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL
 * ``"triton_codegen"`` generates the code to evaluate the polynomials, rather than looking up
   the coefficients and indices during the calculation. We generate a new kernel the first time
   each order of derivative is needed, but not for different batch sizes or strides of the input.
-  Compilation can take a few seconds and, for higher-order invariants, up to a minute.
+  Compilation can take a few seconds for the orders used in HIP-HOP-NN.
   This option requires triton's experimental Gluon package and an NVIDIA GPU.
   With automatic selection we use this implementation whenever it is available.
 
