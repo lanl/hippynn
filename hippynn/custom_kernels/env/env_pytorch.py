@@ -7,7 +7,6 @@ as explained in the :doc:`/user_guide/ckernels` section of the documentation.
 """
 
 import warnings
-from functools import wraps
 
 import torch
 from torch import Tensor
@@ -159,41 +158,6 @@ def _featsum_legacy(env, sense, pair_first, pair_second):
     return feat
 
 
-def _compile_with_fallback(operation):
-    """Try torch.compile on first use, not when importing hippynn."""
-    compiled = None
-    # For example, a missing C++ compiler on the CPU needn't prevent compilation on the GPU.
-    failed_devices = set()
-
-    @wraps(operation)
-    def call(*args):
-        nonlocal compiled
-        device = args[0].device
-        if device in failed_devices:
-            return operation(*args)
-        try:
-            # Both setting up the compiler and compiling for a new input shape can fail.
-            if compiled is None:
-                compiled = torch.compile(operation)
-            return compiled(*args)
-        except MemoryError, torch.OutOfMemoryError:
-            raise
-        except Exception as error:
-            # These sums don't modify their inputs, so we can try the same calculation
-            # without compilation. If the inputs were bad, let that error propagate
-            # without disabling compilation for subsequent calls.
-            result = operation(*args)
-            failed_devices.add(device)
-            warnings.warn(
-                f"torch.compile failed for {operation.__name__} on {device}. Using uncompiled pytorch instead.\nerror message: {error}",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-            return result
-
-    return call
-
-
 # Compile the individual sums, not their autograd rules. This way we can use
 # the compiled sums again in the backwards and double-backwards passes.
 
@@ -205,12 +169,15 @@ old_kernels = MessagePassingKernels(
     wrap=False,  # Important distinction!
 )
 
-old_kernels_compile = MessagePassingKernels(
-    "_legacy_compile",
-    _compile_with_fallback(_envsum_legacy),
-    _compile_with_fallback(_sensesum_legacy),
-    _compile_with_fallback(_featsum_legacy),
-)
+try:
+    old_kernels_compile = MessagePassingKernels(
+        "_legacy_compile",
+        torch.compile(_envsum_legacy),
+        torch.compile(_sensesum_legacy),
+        torch.compile(_featsum_legacy),
+    )
+except Exception as error:
+    warnings.warn(f"Could not set up the compiled legacy environment sums: {error}", RuntimeWarning)
 
 pytorch_kernels_raw = MessagePassingKernels(
     "_pytorch_raw",
@@ -227,9 +194,8 @@ pytorch_kernels_wrapped = MessagePassingKernels(
     featsum,
 )
 
-pytorch_kernels_compile = MessagePassingKernels(
-    "pytorch",
-    _compile_with_fallback(envsum),
-    _compile_with_fallback(sensesum),
-    _compile_with_fallback(featsum),
-)
+try:
+    pytorch_kernels_compile = MessagePassingKernels("pytorch", torch.compile(envsum), torch.compile(sensesum), torch.compile(featsum))
+except Exception as error:
+    warnings.warn(f"Could not set up the compiled environment sums. Using uncompiled pytorch instead: {error}", RuntimeWarning)
+    pytorch_kernels_wrapped.register("pytorch")

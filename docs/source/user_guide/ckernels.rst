@@ -238,9 +238,9 @@ three sums together as pytorch custom operators, so we can use the same kernels 
 backwards pass and again in the double-backwards pass when training to forces.
 
 For the ``"pytorch"`` implementation we use ``torch.compile`` on the three sums individually,
-not on their differentiation rules. We do this the first time we need each sum. If compilation
-fails but the uncompiled calculation succeeds, we issue a warning and use the uncompiled
-version of that sum on that device for subsequent calls.
+not on their differentiation rules. If we can't set up ``torch.compile`` when importing
+hippynn, we warn and use the uncompiled sums instead. PyTorch does the actual compilation
+when you call each sum, so compiler errors at that point still propagate.
 
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
