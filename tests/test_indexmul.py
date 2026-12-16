@@ -32,6 +32,27 @@ def test_indexmul(implementation, device, empty):
     assert torch.autograd.gradgradcheck(fn, (x, z), fast_mode=True)
 
 
+@pytest.mark.skipif("triton" not in IndexMulKernels.get_available_implementations(), reason="Triton indexmul unavailable")
+@pytest.mark.parametrize("u,v,c,k", [(17, 5, 2, 33), (1, 33, 17, 1), (5, 1, 1, 129)])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64], ids=str)
+def test_triton_indexmul_shapes(kernel_settings, u, v, c, k, dtype):
+    """Check partial tiles in the forward calculation and both input gradients."""
+    kernel_settings.TRITON_AUTOTUNE = "off"
+    custom_kernels.clear_caches()
+    indexmul = IndexMulKernels.get_implementation("triton").indexmul
+    # Small integers keep the sums exact regardless of reduction order.
+    gen = torch.Generator().manual_seed(0)
+    x = torch.randint(-1, 2, (3, u, c, k), generator=gen).to("cuda", dtype).requires_grad_()
+    z = torch.randint(-1, 2, (2, v, c, k), generator=gen).to("cuda", dtype).requires_grad_()
+    alpha, beta, gamma = torch.tensor([[0, 2, 1, 0], [1, 0, 1, 1], [2, 0, 0, 2]], device="cuda", dtype=torch.int32)
+    result = indexmul(x, z, alpha, beta, gamma, 4)
+    pairs = torch.einsum("puck,pvck->puvc", x[alpha], z[beta])
+    expected = x.new_zeros(4, u, v, c).index_add_(0, gamma, pairs)
+    torch.testing.assert_close(result, expected)
+    # Summing supplies an expanded (zero-stride) gradient to indexmul.
+    torch.testing.assert_close(torch.autograd.grad(result.sum(), (x, z)), torch.autograd.grad(expected.sum(), (x, z)))
+
+
 def test_sparse_indexmul_repeated_pair():
     """All pairs can reduce to a single sparse entry, even with multiple output features."""
     indexmul = IndexMulKernels.get_implementation("sparse").indexmul
@@ -47,7 +68,7 @@ def test_sparse_indexmul_repeated_pair():
 def kernel_settings():
     env, tensor_env = settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS
     indexmul, polynomial = settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS
-    schedule = settings.INTERACTION_SCHEDULE
+    schedule, autotune = settings.INTERACTION_SCHEDULE, settings.TRITON_AUTOTUNE
     # Use the uncompiled PyTorch reference for postmix, including the envsum inside tensor_envsum.
     settings.USE_ENV_KERNELS = "_pytorch_raw"
     settings.USE_TENSOR_ENV_KERNELS = "envsum"
@@ -55,7 +76,7 @@ def kernel_settings():
     yield settings
     settings.USE_ENV_KERNELS, settings.USE_TENSOR_ENV_KERNELS = env, tensor_env
     settings.USE_INDEXMUL_KERNELS, settings.USE_POLYNOMIAL_KERNELS = indexmul, polynomial
-    settings.INTERACTION_SCHEDULE = schedule
+    settings.INTERACTION_SCHEDULE, settings.TRITON_AUTOTUNE = schedule, autotune
     custom_kernels.clear_caches()
     # Restore automatic selection as well as any per-family overrides.
     custom_kernels.set_custom_kernels(settings.USE_CUSTOM_KERNELS)
