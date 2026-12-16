@@ -39,8 +39,9 @@ Breaking changes:
   still be imported from ``hippynn.layers.hiplayers.tensors``.
 - ``USE_CUSTOM_KERNELS="sparse"`` and ``set_custom_kernels("sparse")`` are no longer
   accepted. Use ``USE_ENV_KERNELS="sparse"`` instead. ``CUSTOM_KERNELS_AVAILABLE``
-  now lists packages. For the available implementations of the environment sums,
-  use ``MessagePassingKernels.get_available_implementations()``.
+  now lists packages. ``set_custom_kernels()`` and ``CUSTOM_KERNELS_ACTIVE`` now report
+  the selected package rather than an individual kernel implementation. For the available
+  implementations of the environment sums, use ``MessagePassingKernels.get_available_implementations()``.
 - For authors of custom kernels, ``MessagePassingKernels`` no longer takes a ``compiler``
   argument, and ``wrap_envops`` takes the implementation name as its first argument.
   ``get_id_and_starts``, ``resort_pairs`` and ``resort_pairs_cached`` now require the
