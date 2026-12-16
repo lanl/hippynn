@@ -117,7 +117,7 @@ New Features:
   schedules, polynomial tables and evaluators, and triton tuning choices.
 - Added higher-order contractions to the HIP-HOP-NN polynomial kernels.
   ``USE_POLYNOMIAL_KERNELS="triton_codegen"`` generates triton code for the invariants
-  and their derivatives using Gluon.
+  and their derivatives using Gluon. This is now the default on NVIDIA GPUs when Gluon is available.
 - ``USE_CUSTOM_KERNELS="auto"`` now selects an implementation independently for each
   family of kernels. For the ordinary environment sums we now prefer cupy to numba
   when triton is unavailable. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
