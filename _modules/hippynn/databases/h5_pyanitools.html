@@ -180,8 +180,11 @@
 
                 <span class="c1"># Special logic for species</span>
                 <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="n">species_key</span><span class="p">:</span>
-                    <span class="c1"># Groups have the same species, broadcast out the batch axis</span>
-                    <span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">expand_dims</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+                    <span class="c1"># Species may be given once per group (1D, e.g. ANI-1x grouped by formula)</span>
+                    <span class="c1"># or once per conformer (2D, e.g. ANI-2x grouped by number of atoms).</span>
+                    <span class="c1"># In the 1D case, add a batch axis to be broadcast out later.</span>
+                    <span class="k">if</span> <span class="n">v</span><span class="o">.</span><span class="n">ndim</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+                        <span class="n">v</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">expand_dims</span><span class="p">(</span><span class="n">v</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
                     <span class="c1"># If given as strings, map to atomic elements</span>
                     <span class="k">if</span> <span class="p">(</span><span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="nb">type</span><span class="p">))</span> <span class="ow">and</span> <span class="nb">issubclass</span><span class="p">(</span><span class="n">v</span><span class="o">.</span><span class="n">dtype</span><span class="o">.</span><span class="n">type</span><span class="p">,</span> <span class="n">np</span><span class="o">.</span><span class="n">str_</span><span class="p">):</span>
                         <span class="n">v</span> <span class="o">=</span> <span class="n">numpy_map_elements</span><span class="p">(</span><span class="n">v</span><span class="p">)</span>
@@ -277,8 +280,8 @@
 
             <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">arr</span> <span class="ow">in</span> <span class="n">b</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
 
-                <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="n">species_key</span><span class="p">:</span>
-                    <span class="c1"># ANI datasets come with one set of conformations per batch, each has the same elements.</span>
+                <span class="k">if</span> <span class="n">k</span> <span class="o">==</span> <span class="n">species_key</span> <span class="ow">and</span> <span class="n">arr</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">n_sys</span><span class="p">:</span>
+                    <span class="c1"># Some ANI datasets come with one set of species per batch, shared by every conformation.</span>
                     <span class="c1"># here we repeat that information for each conformation.</span>
                     <span class="n">arr</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">repeat</span><span class="p">(</span><span class="n">arr</span><span class="p">,</span> <span class="n">n_sys</span><span class="p">,</span> <span class="n">axis</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
 
