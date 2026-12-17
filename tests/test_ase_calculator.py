@@ -13,7 +13,7 @@ from hippynn.interfaces.ase_interface import HippynnCalculator
 from conftest import ignore_sensitivity_warning
 
 
-def energy_node(length):
+def scaled_energy_node(length):
     """A HIPNN energy with a 3 angstrom cutoff, in a length unit of ``length`` angstroms."""
     torch.manual_seed(0)
     species = inputs.SpeciesNode(db_name="Z")
@@ -35,24 +35,29 @@ def energy_node(length):
     return targets.HEnergyNode("E", network)
 
 
-@ignore_sensitivity_warning
-@pytest.mark.parametrize("pbc", [False, True], ids=["open", "periodic"])
-@pytest.mark.parametrize("length", [ase.units.Bohr, ase.units.nm], ids=["Bohr", "nm"])
-def test_ase_calculator_converts_distances_with_dist_unit(length, pbc):
+def example_atoms(pbc):
+    """40 jittered H and O atoms in an 8.8 angstrom cubic cell."""
     rng = np.random.default_rng(0)
     axis = np.arange(1.1, 8.8, 2.2)
     sites = np.array([(x, y, z) for x in axis for y in axis for z in axis])[:40]
-    atoms = ase.Atoms(
+    return ase.Atoms(
         [8 if i % 3 == 0 else 1 for i in range(40)],
         positions=sites + rng.uniform(-0.3, 0.3, sites.shape),
         cell=[8.8] * 3,
         pbc=pbc,
     )
+
+
+@ignore_sensitivity_warning
+@pytest.mark.parametrize("pbc", [False, True], ids=["open", "periodic"])
+@pytest.mark.parametrize("length", [ase.units.Bohr, ase.units.nm], ids=["Bohr", "nm"])
+def test_ase_calculator_converts_distances_with_dist_unit(length, pbc):
+    atoms = example_atoms(pbc)
     # The same atoms in the model's own unit, for which no distance conversion is needed.
     model_atoms = atoms.copy()
     model_atoms.set_cell(atoms.cell / length, scale_atoms=True)
 
-    energy = energy_node(length)
+    energy = scaled_energy_node(length)
     atoms.calc = HippynnCalculator(energy, en_unit=1.0, dist_unit=length)
     model_atoms.calc = HippynnCalculator(energy, en_unit=1.0, dist_unit=1.0)
 
@@ -63,6 +68,10 @@ def test_ase_calculator_converts_distances_with_dist_unit(length, pbc):
 
 
 @pytest.mark.parametrize("dist_unit", [0.0, -1.0, float("nan"), float("inf"), float("-inf")])
-def test_ase_calculator_rejects_a_dist_unit_that_is_not_positive_and_finite(dist_unit):
+def test_ase_calculator_rejects_a_dist_unit_that_is_not_positive_and_finite(energy_node, dist_unit):
     with pytest.raises(ValueError, match="dist_unit must be a positive, finite number"):
-        HippynnCalculator(energy_node(1.0), dist_unit=dist_unit)
+        HippynnCalculator(energy_node, dist_unit=dist_unit)
+
+
+def test_build_ase_interface(energy_node):
+    HippynnCalculator(energy_node)
