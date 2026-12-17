@@ -1,4 +1,5 @@
 import functools
+import math
 
 import numpy as np
 import warnings
@@ -230,6 +231,12 @@ class HippynnCalculator(Calculator): # Calculator inheritance required for ASE M
             distance unit used in training. If not given, defaults to Angstrom
         """
 
+        if dist_unit is not None and not (math.isfinite(dist_unit) and dist_unit > 0):
+            raise ValueError(
+                f"dist_unit must be a positive, finite number, the model's distance unit in ASE distance units "
+                f"(e.g. ase.units.Bohr for a model in Bohr), not {dist_unit!r}."
+            )
+
         self.min_radius, self.species_set, self.implemented_properties, self.module, self.pbc = setup_ASE_graph(
             energy, charges=charges, extra_properties=extra_properties, species_set=species_set,indexer=indexer,
         )
@@ -239,18 +246,19 @@ class HippynnCalculator(Calculator): # Calculator inheritance required for ASE M
         self.atoms = None
         self._last_properties = None
 
+        self.en_unit = en_unit if en_unit is not None else ase.units.kcal / ase.units.mol
+        self.dist_unit = dist_unit if dist_unit is not None else ase.units.Angstrom
+
         # get species set to determine length of cutoffs
         if skin < 0:
             raise ValueError("Negative skin radius not allowed.")
-        self._cutoffs = self.min_radius  # The -1 is for 'blank atoms', not used in ase.
+        self._cutoffs = self.min_radius * self.dist_unit  # The model's cutoff, in ASE distance units.
         self._skin = skin
         self.nl = None
         self.rebuild_neighbors()
 
         self._needs_calculation = True
         self.results = {}
-        self.en_unit = en_unit if en_unit is not None else ase.units.kcal / ase.units.mol
-        self.dist_unit = dist_unit if dist_unit is not None else ase.units.Angstrom
         self.device = torch.device("cpu")
         self.dtype = torch.get_default_dtype()
         if not hasattr(self, "name"):  # Older versions of ase do not set the name
@@ -339,7 +347,7 @@ class HippynnCalculator(Calculator): # Calculator inheritance required for ASE M
         # Convert from ASE distance (angstrom) to whatever the network uses.
         positions = positions / self.dist_unit
         species = torch.as_tensor(self.atoms.numbers,dtype=torch.long).unsqueeze(0)
-        cell = torch.as_tensor(self.atoms.cell.array).unsqueeze(0)
+        cell = torch.as_tensor(self.atoms.cell.array).unsqueeze(0) / self.dist_unit
         # Get pair first and second from neighbors list
         pair_first = torch.as_tensor(self.nl.nl.pair_first,dtype=torch.long)
         pair_second = torch.as_tensor(self.nl.nl.pair_second,dtype=torch.long)
