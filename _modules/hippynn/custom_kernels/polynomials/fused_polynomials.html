@@ -1,0 +1,395 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hippynn.custom_kernels.polynomials.fused_polynomials &mdash; hippynn 0+unknown documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/custom.css?v=e3456cac" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c9d3d048"></script>
+      <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            hippynn
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../what_is_hippynn.html">What is hippynn?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../installation.html">How to install hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../bibliography.html">Research articles using hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../license.html">License</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/features.html">hippynn Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/concepts.html">hippynn Concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/databases.html">Databases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/units.html">Units in hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/performance.html">Performance Tips</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/ckernels.html">Custom Kernels</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/loss_graph.html">Model and Loss Graphs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/settings.html">Library Settings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/custom_nodes.html">Creating Custom Node Types</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/minimal_workflow.html">Minimal Workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/controller.html">Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/predictor.html">Predictor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ensembles.html">Ensembling Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/periodic.html">Periodic Boundary Conditions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/forces.html">Force Training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/restarting.html">Restarting training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ase_calculator.html">ASE Calculators</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/mliap_unified.html">LAMMPS interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/excited_states.html">Non-Adiabiatic Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/cheq.html">Charge Equilibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/weighted_loss.html">Weighted/Masked Loss Functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/lightning.html">Pytorch Lightning module</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/hyperopt.html">Hyperparameter optimization with Ax and Ray</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_documentation/hippynn.html">Full API Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_summary/hippynn.html">API Summary Pages</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">hippynn</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Module code</a></li>
+          <li class="breadcrumb-item"><a href="../../custom_kernels.html">hippynn.custom_kernels</a></li>
+      <li class="breadcrumb-item active">hippynn.custom_kernels.polynomials.fused_polynomials</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for hippynn.custom_kernels.polynomials.fused_polynomials</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""</span>
+<span class="sd">Write the HIP-HOP-NN invariants as polynomials with shared intermediate results.</span>
+
+<span class="sd">For example, consider the invariant ``"i,ij,jk,k"`` in :mod:`.hop_polynomials`.</span>
+<span class="sd">With a vector v and a symmetric second order tensor Q, this is::</span>
+
+<span class="sd">    y = sum_ijk v[i] * Q[i,j] * Q[j,k] * v[k]</span>
+
+<span class="sd">The first two factors give the same vector as the last two, since Q is</span>
+<span class="sd">symmetric. Instead of expanding the entire sum in the components of v and Q,</span>
+<span class="sd">we can write::</span>
+
+<span class="sd">    u[j] = sum_i v[i] * Q[i,j]</span>
+<span class="sd">    y    = sum_j u[j] * u[j]</span>
+
+<span class="sd">We now have three quadratic polynomials for the components of u and one</span>
+<span class="sd">polynomial for y in those components. We can also use u in other invariants.</span>
+
+<span class="sd">:func:`fused_polynomials` chooses which contractions to compute this way.</span>
+<span class="sd">It returns a :class:`FusedPolynomials` describing the calculation, not the</span>
+<span class="sd">values of the invariants. :mod:`.polynomials_codegen` writes the code to</span>
+<span class="sd">evaluate all the polynomials for one point (one feature of one atom) in a</span>
+<span class="sd">single thread. Each component of u is a local variable, so we don't need a</span>
+<span class="sd">separate kernel to compute u or an array to store it for all the points.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">.hop_polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">_invariant_basis</span><span class="p">,</span> <span class="n">_pair_polynomials</span><span class="p">,</span> <span class="n">_pair_size</span><span class="p">,</span> <span class="n">_repeated_pairs</span><span class="p">,</span> <span class="n">invariant_polynomial</span>
+
+<span class="c1"># A forward component can give rise to four local expressions by double</span>
+<span class="c1"># backward, so 32 components can mean 128 local values per thread. This is</span>
+<span class="c1"># a compromise between saving arithmetic and limiting register pressure in</span>
+<span class="c1"># both precisions, not a guarantee that the compiler won't spill registers.</span>
+<span class="n">MAX_INTERMEDIATE_COMPONENTS</span> <span class="o">=</span> <span class="mi">32</span>
+
+<span class="c1"># Each key lists the factors in one monomial, in order of increasing variable</span>
+<span class="c1"># number. For example, {(0, 0, 3): 2.0, (): -1.0} means 2*x0*x0*x3 - 1.</span>
+<span class="c1"># An empty dictionary is the zero polynomial. There is no padding.</span>
+<span class="n">Polynomial</span> <span class="o">=</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="o">...</span><span class="p">],</span> <span class="nb">float</span><span class="p">]</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_polynomial</span><span class="p">(</span><span class="n">coefs</span><span class="p">,</span> <span class="n">terms</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Convert one polynomial from the tensors returned by invariant_polynomial."""</span>
+    <span class="c1"># Like terms have already been collected, so no two keys are the same.</span>
+    <span class="k">return</span> <span class="nb">dict</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">tuple</span><span class="p">,</span> <span class="n">terms</span><span class="o">.</span><span class="n">tolist</span><span class="p">()),</span> <span class="n">coefs</span><span class="o">.</span><span class="n">tolist</span><span class="p">(),</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_shift_intermediates</span><span class="p">(</span><span class="n">polynomial</span><span class="p">,</span> <span class="n">n_input</span><span class="p">,</span> <span class="n">offset</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Renumber references to intermediates after inserting ``offset`` variables.</span>
+
+<span class="sd">    For example, with two inputs, inserting two more inputs changes the term</span>
+<span class="sd">    ``(0, 2, 2)`` to ``(0, 4, 4)``. Both terms mean x0 times the square of the</span>
+<span class="sd">    first intermediate. The cutoff ``n_input`` is the *old* number of inputs.</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="p">{</span><span class="nb">tuple</span><span class="p">(</span><span class="n">i</span> <span class="k">if</span> <span class="n">i</span> <span class="o">&lt;</span> <span class="n">n_input</span> <span class="k">else</span> <span class="n">i</span> <span class="o">+</span> <span class="n">offset</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">term</span><span class="p">):</span> <span class="n">c</span> <span class="k">for</span> <span class="n">term</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">polynomial</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+
+
+<div class="viewcode-block" id="FusedPolynomials">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials">[docs]</a>
+<span class="nd">@dataclass</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">FusedPolynomials</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    A sequence of assignments followed by a list of results.</span>
+
+<span class="sd">    The inputs and intermediates share one numbering scheme. Variable i is</span>
+<span class="sd">    input column i for ``i &lt; n_input``. Variable ``n_input + i`` is the value</span>
+<span class="sd">    of ``intermediates[i]``. An intermediate can use the inputs and any</span>
+<span class="sd">    *earlier* intermediate. Outputs can use all of these variables, but not</span>
+<span class="sd">    other outputs. Their position in ``outputs`` gives the output column.</span>
+
+<span class="sd">    For example, to compute ``u = a*b`` and return ``(u*u, a*u)``, we write::</span>
+
+<span class="sd">        FusedPolynomials(</span>
+<span class="sd">            n_input=2,                  # 0: a, 1: b</span>
+<span class="sd">            intermediates=[{(0, 1): 1.0}],  # 2: u = a*b</span>
+<span class="sd">            outputs=[{(2, 2): 1.0}, {(0, 2): 1.0}],</span>
+<span class="sd">        )</span>
+
+<span class="sd">    The two output polynomials use the same variable 2. Neither needs to</span>
+<span class="sd">    repeat the multiplication of a by b.</span>
+<span class="sd">    """</span>
+
+    <span class="n">n_input</span><span class="p">:</span> <span class="nb">int</span>
+    <span class="n">intermediates</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Polynomial</span><span class="p">]</span>
+    <span class="n">outputs</span><span class="p">:</span> <span class="nb">list</span><span class="p">[</span><span class="n">Polynomial</span><span class="p">]</span>
+
+<div class="viewcode-block" id="FusedPolynomials.derivative">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials.derivative">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">derivative</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Construct the polynomials for the backwards pass, keeping shared results.</span>
+
+<span class="sd">        If the forward calculation gives y as a function of x, the new inputs</span>
+<span class="sd">        are x followed by the incoming gradients ``g[j] = dL/dy[j]``. The new</span>
+<span class="sd">        output i is ``dL/dx[i] = sum_j g[j] * dy[j]/dx[i]``. We need one such</span>
+<span class="sd">        polynomial per input, not a separate polynomial for each entry of the</span>
+<span class="sd">        Jacobian.</span>
+
+<span class="sd">        For the example in :class:`FusedPolynomials`, y is ``(u*u, a*u)``.</span>
+<span class="sd">        The backwards calculation has four inputs and two intermediates::</span>
+
+<span class="sd">            variable    value</span>
+<span class="sd">                0       a</span>
+<span class="sd">                1       b</span>
+<span class="sd">                2       g[0]</span>
+<span class="sd">                3       g[1]</span>
+<span class="sd">                4       u     = a*b</span>
+<span class="sd">                5       dL/du = 2*u*g[0] + a*g[1]</span>
+
+<span class="sd">        The outputs are::</span>
+
+<span class="sd">            dL/da = u*g[1] + b*(dL/du)</span>
+<span class="sd">            dL/db =          a*(dL/du)</span>
+
+<span class="sd">        Notice that a occurs both directly in the second output of the</span>
+<span class="sd">        forward calculation and indirectly through u. We add both contributions</span>
+<span class="sd">        to its gradient. We compute dL/du just once, even though we use it twice.</span>
+
+<span class="sd">        The result is another :class:`FusedPolynomials`. Calling ``derivative``</span>
+<span class="sd">        on it gives the double backwards calculation, with gradients for both</span>
+<span class="sd">        x and g.</span>
+<span class="sd">        """</span>
+        <span class="c1"># Make room for the incoming gradients g between x and the intermediates.</span>
+        <span class="n">n_input</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_input</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">)</span>
+        <span class="n">intermediates</span> <span class="o">=</span> <span class="p">[</span><span class="n">_shift_intermediates</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_input</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">))</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">intermediates</span><span class="p">]</span>
+
+        <span class="c1"># gradients[v][term] is the coefficient of this monomial in dL/dv.</span>
+        <span class="c1"># We add to it each time we find another use of variable v.</span>
+        <span class="n">gradients</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="k">lambda</span><span class="p">:</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">float</span><span class="p">))</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">propagate</span><span class="p">(</span><span class="n">polynomial</span><span class="p">,</span> <span class="n">grad</span><span class="p">):</span>
+            <span class="c1"># grad is the variable NUMBER of the incoming gradient, not its value.</span>
+            <span class="c1"># Replace each factor in turn by grad. For u*u, the term (4, 4)</span>
+            <span class="c1"># gives (2, 4) twice in dL/du, hence the coefficient 2 above.</span>
+            <span class="k">for</span> <span class="n">term</span><span class="p">,</span> <span class="n">coef</span> <span class="ow">in</span> <span class="n">polynomial</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">variable</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">term</span><span class="p">):</span>
+                    <span class="n">product</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span><span class="nb">sorted</span><span class="p">((</span><span class="o">*</span><span class="n">term</span><span class="p">[:</span><span class="n">i</span><span class="p">],</span> <span class="o">*</span><span class="n">term</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span> <span class="p">:],</span> <span class="n">grad</span><span class="p">)))</span>
+                    <span class="n">gradients</span><span class="p">[</span><span class="n">variable</span><span class="p">][</span><span class="n">product</span><span class="p">]</span> <span class="o">+=</span> <span class="n">coef</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">gradient</span><span class="p">(</span><span class="n">variable</span><span class="p">):</span>
+            <span class="k">return</span> <span class="p">{</span><span class="n">term</span><span class="p">:</span> <span class="n">c</span> <span class="k">for</span> <span class="n">term</span><span class="p">,</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">gradients</span><span class="p">[</span><span class="n">variable</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">c</span><span class="p">}</span>
+
+        <span class="c1"># Start at the outputs. The gradient of output j is input self.n_input + j.</span>
+        <span class="k">for</span> <span class="n">j</span><span class="p">,</span> <span class="n">polynomial</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">):</span>
+            <span class="n">propagate</span><span class="p">(</span><span class="n">_shift_intermediates</span><span class="p">(</span><span class="n">polynomial</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_input</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">outputs</span><span class="p">)),</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_input</span> <span class="o">+</span> <span class="n">j</span><span class="p">)</span>
+
+        <span class="c1"># Visit just the original intermediates, in reverse order. By the time</span>
+        <span class="c1"># we reach u, we have seen every use of it, so dL/du is complete.</span>
+        <span class="c1"># Append its polynomial and pass its new variable number to propagate,</span>
+        <span class="c1"># just as we passed the number of g[j] for output j.</span>
+        <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">reversed</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">intermediates</span><span class="p">))):</span>
+            <span class="n">grad</span> <span class="o">=</span> <span class="n">gradient</span><span class="p">(</span><span class="n">n_input</span> <span class="o">+</span> <span class="n">i</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">grad</span><span class="p">:</span>
+                <span class="n">intermediates</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">grad</span><span class="p">)</span>
+                <span class="n">propagate</span><span class="p">(</span><span class="n">intermediates</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">n_input</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">intermediates</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">FusedPolynomials</span><span class="p">(</span><span class="n">n_input</span><span class="p">,</span> <span class="n">intermediates</span><span class="p">,</span> <span class="p">[</span><span class="n">gradient</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_input</span><span class="p">)])</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="fused_polynomials">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">fused_polynomials</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Construct the HIP-HOP-NN invariants, factoring out repeated contractions.</span>
+
+<span class="sd">    We start with each invariant expanded in the original inputs. To find a</span>
+<span class="sd">    shorter expression, we look at pairs of tensors in the *einsum indices*,</span>
+<span class="sd">    not pairs of variables in the expanded polynomial. We replace repeated</span>
+<span class="sd">    contractions by a new tensor and expand the invariant again, this time</span>
+<span class="sd">    treating the components of the new tensor as additional inputs.</span>
+
+<span class="sd">    For example, with ``l_max=2`` and ``n_max=4``, the invariant ``"i,ij,jk,k"``</span>
+<span class="sd">    has 18 monomials. The three components of u in the example at the top of</span>
+<span class="sd">    this module have 3, 3 and 4 monomials, respectively. The invariant itself</span>
+<span class="sd">    now needs just 3 more, one square per component. We save 18 - 10 - 3 = 5</span>
+<span class="sd">    monomials. The nine original inputs are numbered 0 through 8, so the new</span>
+<span class="sd">    output polynomial is ``{(9, 9): 1.0, (10, 10): 1.0, (11, 11): 1.0}``.</span>
+
+<span class="sd">    At each step we choose the contraction that saves the most monomials</span>
+<span class="sd">    and fits in the remaining space for intermediate components. This is an</span>
+<span class="sd">    estimate of the work saved, not a count of instructions in the generated</span>
+<span class="sd">    kernel. For example, the code generator can still factor each polynomial</span>
+<span class="sd">    separately using Horner's rule.</span>
+
+<span class="sd">    :param l_max: maximum tensor order</span>
+<span class="sd">    :param n_max: maximum number of tensors multiplied together in an invariant</span>
+<span class="sd">    :param bases: dictionary giving the Cartesian basis for each order through l_max</span>
+<span class="sd">    :return: a :class:`FusedPolynomials` with the same output order as :func:`.hop_polynomials.hop_polynomials`</span>
+<span class="sd">    """</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">):</span>
+        <span class="n">invariants</span><span class="p">,</span> <span class="n">bases</span> <span class="o">=</span> <span class="n">_invariant_basis</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">)</span>
+        <span class="n">n_input</span> <span class="o">=</span> <span class="p">(</span><span class="n">l_max</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+        <span class="n">outputs</span> <span class="o">=</span> <span class="p">[</span><span class="n">_polynomial</span><span class="p">(</span><span class="o">*</span><span class="n">invariant_polynomial</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">bases</span><span class="p">))</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">invariants</span><span class="p">]</span>
+
+        <span class="c1"># A pair (p, q, k) contracts k indices of tensors of orders p and q.</span>
+        <span class="c1"># In the example above, "i,ij,jk,k" is output 5, so we have</span>
+        <span class="c1"># users[(1, 2, 1)][5] = [(0, 1), (3, 2)]. These are factor positions:</span>
+        <span class="c1"># contract v[i] with Q[i,j] and v[k] with Q[j,k]. We need at least</span>
+        <span class="c1"># two such uses in one invariant, with no factor used twice.</span>
+        <span class="n">users</span> <span class="o">=</span> <span class="n">defaultdict</span><span class="p">(</span><span class="nb">dict</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">invariant</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">invariants</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">pair</span><span class="p">,</span> <span class="n">uses</span> <span class="ow">in</span> <span class="n">_repeated_pairs</span><span class="p">(</span><span class="n">invariant</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">))</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="n">_pair_size</span><span class="p">(</span><span class="n">pair</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">MAX_INTERMEDIATE_COMPONENTS</span><span class="p">:</span>
+                    <span class="n">users</span><span class="p">[</span><span class="n">pair</span><span class="p">][</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">uses</span>
+
+        <span class="c1"># For each candidate we need both sides of the substitution:</span>
+        <span class="c1">#  * components: how to compute the new tensor from the original inputs.</span>
+        <span class="c1">#  * replacements[i]: how to compute output i using the new tensor.</span>
+        <span class="c1"># The basis expresses Cartesian entries of the tensor in terms of its</span>
+        <span class="c1"># independent components. Temporarily number them starting at n_input,</span>
+        <span class="c1"># as if this were the only candidate we were going to use.</span>
+        <span class="n">candidates</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">pair</span><span class="p">,</span> <span class="n">uses_by_output</span> <span class="ow">in</span> <span class="n">users</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+            <span class="n">components</span><span class="p">,</span> <span class="n">basis</span> <span class="o">=</span> <span class="n">_pair_polynomials</span><span class="p">(</span><span class="n">pair</span><span class="p">,</span> <span class="n">bases</span><span class="p">)</span>
+            <span class="n">replacements</span> <span class="o">=</span> <span class="p">{}</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">uses</span> <span class="ow">in</span> <span class="n">uses_by_output</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="n">replacements</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">_polynomial</span><span class="p">(</span><span class="o">*</span><span class="n">invariant_polynomial</span><span class="p">(</span><span class="n">invariants</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">bases</span><span class="p">,</span> <span class="n">uses</span><span class="p">,</span> <span class="p">(</span><span class="n">basis</span><span class="p">,</span> <span class="n">n_input</span><span class="p">)))</span>
+            <span class="n">candidates</span><span class="p">[</span><span class="n">pair</span><span class="p">]</span> <span class="o">=</span> <span class="p">[</span><span class="n">_polynomial</span><span class="p">(</span><span class="o">*</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">components</span><span class="p">],</span> <span class="n">replacements</span>
+
+        <span class="n">intermediates</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="n">claimed</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="k">while</span> <span class="n">candidates</span><span class="p">:</span>
+            <span class="c1"># Each replacement was built from the original invariant, not from</span>
+            <span class="c1"># a previous replacement. Once we choose one, mark that output as</span>
+            <span class="c1"># claimed. Recompute the savings for the remaining outputs, charging</span>
+            <span class="c1"># only once for the components shared by all of them.</span>
+            <span class="n">best_score</span> <span class="o">=</span> <span class="mi">0</span>
+            <span class="k">for</span> <span class="n">pair</span><span class="p">,</span> <span class="p">(</span><span class="n">components</span><span class="p">,</span> <span class="n">replacements</span><span class="p">)</span> <span class="ow">in</span> <span class="n">candidates</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">intermediates</span><span class="p">)</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">components</span><span class="p">)</span> <span class="o">&gt;</span> <span class="n">MAX_INTERMEDIATE_COMPONENTS</span><span class="p">:</span>
+                    <span class="k">continue</span>
+                <span class="n">savings</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">outputs</span><span class="p">[</span><span class="n">i</span><span class="p">])</span> <span class="o">-</span> <span class="nb">len</span><span class="p">(</span><span class="n">p</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">replacements</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">claimed</span><span class="p">)</span>
+                <span class="n">score</span> <span class="o">=</span> <span class="n">savings</span> <span class="o">-</span> <span class="nb">sum</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span> <span class="n">components</span><span class="p">))</span>
+                <span class="k">if</span> <span class="n">score</span> <span class="o">&gt;</span> <span class="n">best_score</span><span class="p">:</span>
+                    <span class="n">best_pair</span><span class="p">,</span> <span class="n">best_score</span> <span class="o">=</span> <span class="n">pair</span><span class="p">,</span> <span class="n">score</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">best_score</span><span class="p">:</span>
+                <span class="k">break</span>
+
+            <span class="c1"># The new components follow the ones we have already chosen. Only</span>
+            <span class="c1"># the replacements refer to them, so only those need renumbering.</span>
+            <span class="n">components</span><span class="p">,</span> <span class="n">replacements</span> <span class="o">=</span> <span class="n">candidates</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">best_pair</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">polynomial</span> <span class="ow">in</span> <span class="n">replacements</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">claimed</span><span class="p">:</span>
+                    <span class="n">outputs</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="o">=</span> <span class="n">_shift_intermediates</span><span class="p">(</span><span class="n">polynomial</span><span class="p">,</span> <span class="n">n_input</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="n">intermediates</span><span class="p">))</span>
+                    <span class="n">claimed</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">i</span><span class="p">)</span>
+            <span class="n">intermediates</span><span class="o">.</span><span class="n">extend</span><span class="p">(</span><span class="n">components</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">FusedPolynomials</span><span class="p">(</span><span class="n">n_input</span><span class="p">,</span> <span class="n">intermediates</span><span class="p">,</span> <span class="n">outputs</span><span class="p">)</span></div>
+
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2019, Los Alamos National Laboratory.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script> 
+
+</body>
+</html>

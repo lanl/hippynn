@@ -108,22 +108,27 @@
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.train_model"><code class="docutils literal notranslate"><span class="pre">train_model()</span></code></a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="hippynn.custom_kernels.html">custom_kernels</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CustomKernelError"><code class="docutils literal notranslate"><span class="pre">CustomKernelError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum"><code class="docutils literal notranslate"><span class="pre">envsum()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.featsum"><code class="docutils literal notranslate"><span class="pre">featsum()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.clear_caches"><code class="docutils literal notranslate"><span class="pre">clear_caches()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants"><code class="docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.indexmul"><code class="docutils literal notranslate"><span class="pre">indexmul()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.populate_custom_kernel_availability"><code class="docutils literal notranslate"><span class="pre">populate_custom_kernel_availability()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.sensesum"><code class="docutils literal notranslate"><span class="pre">sensesum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels"><code class="docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum"><code class="docutils literal notranslate"><span class="pre">tensor_envsum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_ACTIVE</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_AVAILABLE</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum"><code class="docutils literal notranslate"><span class="pre">envsum</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.featsum"><code class="docutils literal notranslate"><span class="pre">featsum</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.sensesum"><code class="docutils literal notranslate"><span class="pre">sensesum</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">tensor_env</a><ul>
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html">tensor_env_pytorch module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html">tensor_env_triton module</a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums module</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry module</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.utils.html">utils module</a></li>
 </ul>
@@ -178,7 +183,7 @@
 <h1>tensor_env<a class="headerlink" href="#tensor-env" title="Link to this heading"></a></h1>
 <p>Full Documentation for <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.tensor_env</span></code> package.
 <a class="reference internal" href="../api_summary/hippynn.custom_kernels.tensor_env.html"><span class="doc">Click here for a summary page.</span></a></p>
-<p id="module-hippynn.custom_kernels.tensor_env">Implementations of tensor_envsum, the envsum of pair tensors times sensitivities used by HIP-NN-TS and HIP-HOP-NN.</p>
+<p id="module-hippynn.custom_kernels.tensor_env">Implementations of the tensor_envsum message passing kernel for HIP-NN-TS and HIP-HOP-NN.</p>
 <p>See <a class="reference internal" href="hippynn.custom_kernels.html#module-hippynn.custom_kernels" title="hippynn.custom_kernels"><code class="xref py py-mod docutils literal notranslate"><span class="pre">hippynn.custom_kernels</span></code></a> and the <a class="reference internal" href="../user_guide/ckernels.html"><span class="doc">Custom Kernels</span></a> section of the documentation.</p>
 <p>Submodules</p>
 <div class="toctree-wrapper compound">

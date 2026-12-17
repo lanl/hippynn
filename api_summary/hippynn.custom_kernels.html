@@ -86,11 +86,17 @@
 <li class="toctree-l1 current"><a class="reference internal" href="hippynn.html">API Summary Pages</a><ul class="current">
 <li class="toctree-l2 current"><a class="current reference internal" href="#">custom_kernels</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.utils.html">utils</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
@@ -111,11 +117,17 @@
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.settings"><code class="docutils literal notranslate"><span class="pre">settings</span></code></a></li>
 <li class="toctree-l2 current"><a class="current reference internal" href="#">custom_kernels</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.utils.html">utils</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
@@ -173,6 +185,9 @@
 <p class="caption" role="heading"><span class="caption-text">API Summary for sub-modules:</span></p>
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l1"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
@@ -180,40 +195,32 @@
 </ul>
 </div>
 <h1 class="rubric">Links to Full Documentation:</h1>
-<p>Custom Kernels for hip-nn interaction sum.</p>
+<p>Custom kernels for the HIP-NN interaction sum and HIP-HOP-NN invariants.</p>
 <p>This module provides implementations in pytorch, numba, cupy, and triton.</p>
 <p>Pytorch implementations take extra memory, but launch faster than numba kernels.
 Numba kernels use far less memory, but do come with some launching overhead on GPUs.
-Cupy kernels only work on the GPU, but are faster than numba.
-Cupy kernels require numba for CPU operations.
-Triton custom kernels only work on the GPU, and are generaly faster than CUPY.
-Triton kernels revert to numba or pytorch as available on module import.</p>
+For the ordinary environment sums, we recommend triton on the GPU and numba on
+the CPU. The triton implementation uses numba on the CPU if it is available,
+and pytorch otherwise. We need numba to import the cupy implementation.</p>
 <p>On import, this module attempts to set the custom kernels as specified by the
 user in hippynn.settings.</p>
-<p>See the <a class="reference internal" href="../user_guide/ckernels.html"><span class="doc">Custom Kernels</span></a> section of the documentation for more information.</p>
-<p>Depending on your available packages, you may have the following options:</p>
-<ul class="simple">
-<li><p>“pytorch”: dense pytorch operations.</p></li>
-<li><p>“sparse”: sparse pytorch operations. Can be faster than pure pytorch for large
-enough systems, and will not require as much memory.
-May require latest pytorch version. Cannot cover all circumstances; should error
-if encountering a result that this implementation cannot cover..</p></li>
-<li><p>“numba”: numba implementation of custom kernels, beats pytorch-based kernels.</p></li>
-<li><p>“cupy”: cupy implementation of custom kernels, better than numba</p></li>
-<li><p>“triton”: triton-based custom kernels, uses auto-tuning and the triton compiler.
-This is usually the best option.</p></li>
-</ul>
-<p>The available items are stored in the variable <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE" title="hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="xref py py-data docutils literal notranslate"><span class="pre">hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE</span></code></a>.
-The active implementation is stored in <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE" title="hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE"><code class="xref py py-data docutils literal notranslate"><span class="pre">hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE</span></code></a>.</p>
+<p>The available backends are listed in <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE" title="hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="xref py py-data docutils literal notranslate"><span class="pre">hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE</span></code></a>.
+With automatic selection, <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE" title="hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE"><code class="xref py py-data docutils literal notranslate"><span class="pre">hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE</span></code></a> gives the
+preferred backend, but we may use other backends for individual families of kernels.</p>
+<p>For individual implementations, see e.g. <code class="xref py py-meth docutils literal notranslate"><span class="pre">MessagePassingKernels.get_available_implementations()</span></code>.
+Use <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span></code> rather than <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span></code> to select <code class="docutils literal notranslate"><span class="pre">&quot;sparse&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;indexmul&quot;</span></code>
+for envsum, sensesum and featsum. Set <code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;sparse&quot;</span></code> to use
+sparse pytorch matrix multiplication for indexmul. For tensor_envsum we prefer <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code>
+when available. Set <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;envsum&quot;</span></code> to use the ordinary envsum.</p>
 <p>For more information, see <a class="reference internal" href="../user_guide/ckernels.html"><span class="doc">Custom Kernels</span></a></p>
 <p class="rubric">Module Attributes</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE" title="hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_AVAILABLE</span></code></a></p></td>
-<td><p>List of available kernel implementations based on currently installed packages..</p></td>
+<td><p>Packages available for custom kernels on this system.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE" title="hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_ACTIVE</span></code></a></p></td>
-<td><p>Which custom kernel implementation is currently active.</p></td>
+<td><p>Global selection, before applying the individual kernel settings.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.envsum" title="hippynn.custom_kernels.envsum"><code class="xref py py-obj docutils literal notranslate"><span class="pre">envsum</span></code></a></p></td>
 <td><p>See <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.env.env_pytorch.html#hippynn.custom_kernels.env.env_pytorch.envsum" title="hippynn.custom_kernels.env.env_pytorch.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env.env_pytorch.envsum()</span></code></a> for more information.</p></td>
@@ -225,21 +232,27 @@ The active implementation is stored in <a class="reference internal" href="../ap
 <td><p>See <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.env.env_pytorch.html#hippynn.custom_kernels.env.env_pytorch.featsum" title="hippynn.custom_kernels.env.env_pytorch.featsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env.env_pytorch.featsum()</span></code></a> for more information.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum" title="hippynn.custom_kernels.tensor_envsum"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tensor_envsum</span></code></a>(tensors, sense, features, ...)</p></td>
-<td><p>Computes envsum of the outer product of pair tensors and sensitivities.</p></td>
+<td><p>Computes the outer product of the tensor components and sensitivities of each pair and uses the result in place of the sensitivities in envsum.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hop_invariants</span></code></a>(l_max, n_max, tensor_features, C)</p></td>
-<td><p></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.indexmul" title="hippynn.custom_kernels.indexmul"><code class="xref py py-obj docutils literal notranslate"><span class="pre">indexmul</span></code></a>(x, z, alpha, beta[, gamma, output_size])</p></td>
+<td><p>Computes the inner product over k of <code class="docutils literal notranslate"><span class="pre">x[alpha[p],</span> <span class="pre">u,</span> <span class="pre">c,</span> <span class="pre">k]</span></code> and <code class="docutils literal notranslate"><span class="pre">z[beta[p],</span> <span class="pre">v,</span> <span class="pre">c,</span> <span class="pre">k]</span></code> for each pair p, accumulating the result onto <code class="docutils literal notranslate"><span class="pre">y[gamma[p],</span> <span class="pre">u,</span> <span class="pre">v,</span> <span class="pre">c]</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-obj docutils literal notranslate"><span class="pre">hop_invariants</span></code></a>(l_max, n_max, tensor_features, C)</p></td>
+<td><p>Computes the rotational invariants of the tensor features in HIP-HOP-NN.</p></td>
 </tr>
 </tbody>
 </table>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
-<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.populate_custom_kernel_availability" title="hippynn.custom_kernels.populate_custom_kernel_availability"><code class="xref py py-obj docutils literal notranslate"><span class="pre">populate_custom_kernel_availability</span></code></a>()</p></td>
-<td><p>Check available imports and populate the list of available custom kernels.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.clear_caches" title="hippynn.custom_kernels.clear_caches"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clear_caches</span></code></a>()</p></td>
+<td><p>Clear sorted pairs, interaction schedules, polynomial tables and evaluators, and triton tuning choices.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_custom_kernels</span></code></a>([active])</p></td>
-<td><p>Activate or deactivate custom kernels for interaction.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.populate_custom_kernel_availability" title="hippynn.custom_kernels.populate_custom_kernel_availability"><code class="xref py py-obj docutils literal notranslate"><span class="pre">populate_custom_kernel_availability</span></code></a>()</p></td>
+<td><p>Import the kernel implementations and update <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE" title="hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="xref py py-data docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_AVAILABLE</span></code></a>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-obj docutils literal notranslate"><span class="pre">set_custom_kernels</span></code></a>([active])</p></td>
+<td><p>Select the custom kernels for the interaction sum and HIP-HOP-NN invariants.</p></td>
 </tr>
 </tbody>
 </table>
@@ -257,16 +270,25 @@ The active implementation is stored in <a class="reference internal" href="../ap
 <tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.env.html#module-hippynn.custom_kernels.env" title="hippynn.custom_kernels.env"><code class="xref py py-obj docutils literal notranslate"><span class="pre">env</span></code></a></p></td>
 <td><p>Implementations of the envsum, sensesum and featsum message passing kernels.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.html#module-hippynn.custom_kernels.polynomials" title="hippynn.custom_kernels.polynomials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">polynomials</span></code></a></p></td>
-<td><p>Implementations of hop_invariants, the invariants of the tensor features used by HIP-HOP-NN.</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.indexed_bilinear.html#module-hippynn.custom_kernels.indexed_bilinear" title="hippynn.custom_kernels.indexed_bilinear"><code class="xref py py-obj docutils literal notranslate"><span class="pre">indexed_bilinear</span></code></a></p></td>
+<td><p>Implementations of the indexmul kernel for computing inner and outer products over pairs.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.registry.html#module-hippynn.custom_kernels.registry" title="hippynn.custom_kernels.registry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">registry</span></code></a></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.indexmul_operations.html#module-hippynn.custom_kernels.indexmul_operations" title="hippynn.custom_kernels.indexmul_operations"><code class="xref py py-obj docutils literal notranslate"><span class="pre">indexmul_operations</span></code></a></p></td>
+<td><p>Implementations of envsum, sensesum, featsum, mixmsg and angsum using indexmul.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.interaction_sums.html#module-hippynn.custom_kernels.interaction_sums" title="hippynn.custom_kernels.interaction_sums"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interaction_sums</span></code></a></p></td>
+<td><p>Order of summation in the interaction layers of scalar HIP-NN and HIP-HOP-NN.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.html#module-hippynn.custom_kernels.polynomials" title="hippynn.custom_kernels.polynomials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">polynomials</span></code></a></p></td>
+<td><p>Implementations of hop_invariants for computing rotational invariants in HIP-HOP-NN.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.registry.html#module-hippynn.custom_kernels.registry" title="hippynn.custom_kernels.registry"><code class="xref py py-obj docutils literal notranslate"><span class="pre">registry</span></code></a></p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.tensor_env.html#module-hippynn.custom_kernels.tensor_env" title="hippynn.custom_kernels.tensor_env"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tensor_env</span></code></a></p></td>
-<td><p>Implementations of tensor_envsum, the envsum of pair tensors times sensitivities used by HIP-NN-TS and HIP-HOP-NN.</p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.tensor_env.html#module-hippynn.custom_kernels.tensor_env" title="hippynn.custom_kernels.tensor_env"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tensor_env</span></code></a></p></td>
+<td><p>Implementations of the tensor_envsum message passing kernel for HIP-NN-TS and HIP-HOP-NN.</p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#module-hippynn.custom_kernels.utils" title="hippynn.custom_kernels.utils"><code class="xref py py-obj docutils literal notranslate"><span class="pre">utils</span></code></a></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#module-hippynn.custom_kernels.utils" title="hippynn.custom_kernels.utils"><code class="xref py py-obj docutils literal notranslate"><span class="pre">utils</span></code></a></p></td>
 <td><p>Utilities for the custom kernels, including pre-sorting the indices.</p></td>
 </tr>
 </tbody>

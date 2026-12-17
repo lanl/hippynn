@@ -313,13 +313,11 @@
 
     <span class="k">if</span> <span class="n">pair_first</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>  <span class="c1"># empty neighbors list</span>
         <span class="n">dev</span> <span class="o">=</span> <span class="n">pair_coord</span><span class="o">.</span><span class="n">device</span>
-        <span class="n">rijlist_pad</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">empty</span><span class="p">((</span><span class="n">n_atoms</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">dev</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">pair_coord</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+        <span class="n">rijlist_pad</span> <span class="o">=</span> <span class="n">pair_coord</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">n_atoms</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
         <span class="n">jlist_pad</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">empty</span><span class="p">((</span><span class="n">n_atoms</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">dev</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
         <span class="k">return</span> <span class="n">jlist_pad</span><span class="p">,</span> <span class="n">rijlist_pad</span>
 
     <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">no_grad</span><span class="p">():</span>
-        <span class="n">nneigh_max</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">pair_first</span><span class="p">,</span> <span class="n">return_counts</span><span class="o">=</span><span class="kc">True</span><span class="p">)[</span><span class="mi">1</span><span class="p">]</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
-
         <span class="c1"># Sorting pair list</span>
         <span class="c1"># Note, this isn't quite what resort_pairs does,</span>
         <span class="c1"># because resort_pairs only sorts on the first index</span>
@@ -328,31 +326,24 @@
         <span class="c1"># todo: possibly, just ensure a good sorting order for all pair finders.</span>
         <span class="c1"># todo: possibly, include cell offset information.</span>
         <span class="c1"># then this could be used to cache pairs without sparse tensors.</span>
-        <span class="n">ind</span> <span class="o">=</span> <span class="n">n_atoms</span> <span class="o">*</span> <span class="n">pair_first</span> <span class="o">+</span> <span class="n">pair_second</span>
+        <span class="c1"># For more than about 45,000 atoms the sort key can overflow int32.</span>
+        <span class="n">ind</span> <span class="o">=</span> <span class="n">n_atoms</span> <span class="o">*</span> <span class="n">pair_first</span><span class="o">.</span><span class="n">long</span><span class="p">()</span> <span class="o">+</span> <span class="n">pair_second</span>
         <span class="n">sort</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">argsort</span><span class="p">(</span><span class="n">ind</span><span class="p">)</span>
         <span class="n">ilist</span> <span class="o">=</span> <span class="n">pair_first</span><span class="p">[</span><span class="n">sort</span><span class="p">]</span>
         <span class="n">jlist</span> <span class="o">=</span> <span class="n">pair_second</span><span class="p">[</span><span class="n">sort</span><span class="p">]</span>
-        <span class="n">pair_coord</span> <span class="o">=</span> <span class="n">pair_coord</span><span class="p">[</span><span class="n">sort</span><span class="p">]</span>
 
-        <span class="c1">#  List of where new i's start</span>
-        <span class="n">i_vals</span><span class="p">,</span> <span class="n">istart</span> <span class="o">=</span> <span class="n">get_id_and_starts</span><span class="p">(</span><span class="n">ilist</span><span class="p">)</span>
-        <span class="n">istart</span> <span class="o">=</span> <span class="n">istart</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span>
-
-        <span class="c1"># Relative index for j values</span>
-        <span class="c1"># When boundaries of i-atoms are not crossed, we increment by 1</span>
-        <span class="n">diffrelj</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">jlist</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">jlist</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">jlist</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-        <span class="c1"># When boundaries of i-atoms are crossed, we decrement by the difference</span>
-        <span class="c1"># in the i-atom position.</span>
-        <span class="n">diffrelj</span><span class="p">[</span><span class="n">istart</span><span class="p">[</span><span class="mi">1</span><span class="p">:]]</span> <span class="o">-=</span> <span class="n">torch</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">istart</span><span class="p">)</span>
-        <span class="c1"># By summing the increments we get the index of j in the padded neighbors list</span>
-        <span class="n">jrellist</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cumsum</span><span class="p">(</span><span class="n">diffrelj</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span> <span class="o">-</span> <span class="mi">1</span>
+        <span class="c1"># Dense row pointers include isolated atoms. Subtract each atom's first</span>
+        <span class="c1"># pair position to get the column of each neighbor in the padded list.</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">istart</span> <span class="o">=</span> <span class="n">get_id_and_starts</span><span class="p">(</span><span class="n">ilist</span><span class="p">,</span> <span class="n">n_atoms</span><span class="p">)</span>
+        <span class="n">jrellist</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">jlist</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">jlist</span><span class="o">.</span><span class="n">device</span><span class="p">)</span> <span class="o">-</span> <span class="n">istart</span><span class="p">[</span><span class="n">ilist</span><span class="p">]</span>
+        <span class="n">nneigh_max</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">diff</span><span class="p">(</span><span class="n">istart</span><span class="p">)</span><span class="o">.</span><span class="n">max</span><span class="p">()</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
 
         <span class="c1"># Build Padded neighbor list and padded rij</span>
         <span class="n">jlist_pad</span> <span class="o">=</span> <span class="o">-</span><span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">(</span><span class="n">n_atoms</span><span class="p">,</span> <span class="n">nneigh_max</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">ilist</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">ilist</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
         <span class="n">jlist_pad</span><span class="p">[</span><span class="n">ilist</span><span class="p">,</span> <span class="n">jrellist</span><span class="p">]</span> <span class="o">=</span> <span class="n">jlist</span>
 
     <span class="n">rijlist_pad</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="n">n_atoms</span><span class="p">,</span> <span class="n">nneigh_max</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">pair_coord</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">pair_coord</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-    <span class="n">rijlist_pad</span><span class="p">[</span><span class="n">ilist</span><span class="p">,</span> <span class="n">jrellist</span><span class="p">]</span> <span class="o">=</span> <span class="n">pair_coord</span>
+    <span class="n">rijlist_pad</span><span class="p">[</span><span class="n">ilist</span><span class="p">,</span> <span class="n">jrellist</span><span class="p">]</span> <span class="o">=</span> <span class="n">pair_coord</span><span class="p">[</span><span class="n">sort</span><span class="p">]</span>
 
     <span class="k">return</span> <span class="n">jlist_pad</span><span class="p">,</span> <span class="n">rijlist_pad</span></div>
 

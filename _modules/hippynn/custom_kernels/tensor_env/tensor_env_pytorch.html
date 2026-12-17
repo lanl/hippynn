@@ -110,18 +110,22 @@
              
   <h1>Source code for hippynn.custom_kernels.tensor_env.tensor_env_pytorch</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""</span>
-<span class="sd">Pure pytorch implementation of tensor_envsum, composed from the active envsum implementation.</span>
+<span class="sd">Pure pytorch implementation of tensor_envsum.</span>
 <span class="sd">"""</span>
+
 <span class="kn">from</span><span class="w"> </span><span class="nn">...</span><span class="w"> </span><span class="kn">import</span> <span class="n">custom_kernels</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">TensorMessagePassingKernels</span>
 
 
 <div class="viewcode-block" id="tensor_envsum">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html#hippynn.custom_kernels.tensor_envsum">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">tensor_envsum</span><span class="p">(</span><span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">tensor_envsum</span><span class="p">(</span><span class="n">tensors</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">envsum</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Computes envsum of the outer product of pair tensors and sensitivities.</span>
-<span class="sd">    Uses the active :func:`hippynn.custom_kernels.envsum`, storing the outer product.</span>
+<span class="sd">    Computes the outer product of the tensor components and sensitivities of</span>
+<span class="sd">    each pair and uses the result in place of the sensitivities in envsum.</span>
+
+<span class="sd">    Note that we store this product for all pairs, but can still use a custom</span>
+<span class="sd">    kernel for :func:`hippynn.custom_kernels.envsum`.</span>
 
 <span class="sd">    See the :doc:`/user_guide/ckernels` section of the documentation for more information.</span>
 
@@ -130,14 +134,18 @@
 <span class="sd">    :param features: (n_atoms, n_features) floating point tensor</span>
 <span class="sd">    :param pair_first: (n_pairs,) index tensor indicating first atom of pair</span>
 <span class="sd">    :param pair_second: (n_pairs,) index tensor indicating second atom of pair</span>
-<span class="sd">    :return: env (n_atoms, n_tensor * n_sensitivities, n_features) floating tensor</span>
+<span class="sd">    :param envsum: sum over neighbors, by default the active envsum implementation</span>
+<span class="sd">    :return: env ``(n_atoms, n_tensor * n_sensitivities, n_features)`` floating point tensor</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">envsum</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">envsum</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">envsum</span>
     <span class="n">pair_sense</span> <span class="o">=</span> <span class="p">(</span><span class="n">tensors</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span> <span class="o">*</span> <span class="n">sense</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">flatten</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">envsum</span><span class="p">(</span><span class="n">pair_sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">)</span></div>
+    <span class="k">return</span> <span class="n">envsum</span><span class="p">(</span><span class="n">pair_sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">)</span></div>
 
 
 
 <span class="n">pytorch_tensor_kernels</span> <span class="o">=</span> <span class="n">TensorMessagePassingKernels</span><span class="p">(</span><span class="s2">"pytorch"</span><span class="p">,</span> <span class="n">tensor_envsum</span><span class="p">)</span>
+<span class="n">envsum_tensor_kernels</span> <span class="o">=</span> <span class="n">TensorMessagePassingKernels</span><span class="p">(</span><span class="s2">"envsum"</span><span class="p">,</span> <span class="n">tensor_envsum</span><span class="p">)</span>
 </pre></div>
 
            </div>

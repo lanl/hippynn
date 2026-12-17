@@ -109,60 +109,58 @@
              
   <h1>Source code for hippynn.custom_kernels</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""</span>
-<span class="sd">Custom Kernels for hip-nn interaction sum.</span>
+<span class="sd">Custom kernels for the HIP-NN interaction sum and HIP-HOP-NN invariants.</span>
 
 <span class="sd">This module provides implementations in pytorch, numba, cupy, and triton.</span>
 
 <span class="sd">Pytorch implementations take extra memory, but launch faster than numba kernels.</span>
 <span class="sd">Numba kernels use far less memory, but do come with some launching overhead on GPUs.</span>
-<span class="sd">Cupy kernels only work on the GPU, but are faster than numba.</span>
-<span class="sd">Cupy kernels require numba for CPU operations.</span>
-<span class="sd">Triton custom kernels only work on the GPU, and are generaly faster than CUPY.</span>
-<span class="sd">Triton kernels revert to numba or pytorch as available on module import.</span>
+<span class="sd">For the ordinary environment sums, we recommend triton on the GPU and numba on</span>
+<span class="sd">the CPU. The triton implementation uses numba on the CPU if it is available,</span>
+<span class="sd">and pytorch otherwise. We need numba to import the cupy implementation.</span>
 
 <span class="sd">On import, this module attempts to set the custom kernels as specified by the</span>
 <span class="sd">user in hippynn.settings.</span>
 
-<span class="sd">See the :doc:`/user_guide/ckernels` section of the documentation for more information.</span>
+<span class="sd">The available backends are listed in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE`.</span>
+<span class="sd">With automatic selection, :data:`hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE` gives the</span>
+<span class="sd">preferred backend, but we may use other backends for individual families of kernels.</span>
 
-<span class="sd">Depending on your available packages, you may have the following options:</span>
-
-<span class="sd">* "pytorch": dense pytorch operations.</span>
-<span class="sd">* "sparse": sparse pytorch operations. Can be faster than pure pytorch for large</span>
-<span class="sd">  enough systems, and will not require as much memory.</span>
-<span class="sd">  May require latest pytorch version. Cannot cover all circumstances; should error</span>
-<span class="sd">  if encountering a result that this implementation cannot cover..</span>
-<span class="sd">* "numba": numba implementation of custom kernels, beats pytorch-based kernels.</span>
-<span class="sd">* "cupy": cupy implementation of custom kernels, better than numba</span>
-<span class="sd">* "triton": triton-based custom kernels, uses auto-tuning and the triton compiler.</span>
-<span class="sd">  This is usually the best option.</span>
-
-<span class="sd">The available items are stored in the variable :data:`hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE`.</span>
-<span class="sd">The active implementation is stored in :data:`hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE`.</span>
+<span class="sd">For individual implementations, see e.g. :meth:`MessagePassingKernels.get_available_implementations`.</span>
+<span class="sd">Use ``USE_ENV_KERNELS`` rather than ``USE_CUSTOM_KERNELS`` to select ``"sparse"`` or ``"indexmul"``</span>
+<span class="sd">for envsum, sensesum and featsum. Set ``USE_INDEXMUL_KERNELS`` to ``"sparse"`` to use</span>
+<span class="sd">sparse pytorch matrix multiplication for indexmul. For tensor_envsum we prefer ``"triton_indexmul"``</span>
+<span class="sd">when available. Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` to use the ordinary envsum.</span>
 
 <span class="sd">For more information, see :doc:`/user_guide/ckernels`</span>
 
 <span class="sd">"""</span>
+
 <span class="c1"># Dev notes:</span>
-<span class="c1"># For a new implmentation, make a new MessagePassingKernels object in your implementation file.</span>
-<span class="c1"># This will register your implementation with the system.</span>
-<span class="c1"># Then do the following:</span>
-<span class="c1">#   - Add your implementation name to _POSSIBLE_CUSTOM_KERNELS</span>
-<span class="c1">#   - Add an import block for the file to the populate_custom_kernels() function.</span>
-<span class="c1"># If your custom kernel has constraints on what devices or hardware configurations are possible,</span>
-<span class="c1"># the have your module raise an ImportError. You may also want to use</span>
-<span class="c1"># warnings.warn to warn the user of why the implementation is not available.</span>
-<span class="c1"># Implementations of other kernel families (TensorMessagePassingKernels, PolynomialKernels)</span>
-<span class="c1"># are registered under the same name, and are used when that name is active; otherwise</span>
-<span class="c1"># set_custom_kernels uses the pytorch implementation of that family.</span>
+<span class="c1"># To register your kernels, import the appropriate class from registry.py and</span>
+<span class="c1"># make an instance of it in your implementation file. For example, for envsum,</span>
+<span class="c1"># sensesum and featsum, make a MessagePassingKernels object.</span>
+<span class="c1"># Add an import for your module in populate_custom_kernel_availability().</span>
+<span class="c1"># If the implementation has additional requirements, raise ImportError with</span>
+<span class="c1"># an explanation. We warn the user and continue with the other implementations.</span>
+<span class="c1">#</span>
+<span class="c1"># For automatic selection, add your implementation to the family's recommended</span>
+<span class="c1"># list in registry.py. Start the name with the package name, e.g. triton_codegen,</span>
+<span class="c1"># except for sparse, which is part of pytorch but selected only on auto or by name.</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Union</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">MessagePassingKernels</span><span class="p">,</span> <span class="n">TensorMessagePassingKernels</span><span class="p">,</span> <span class="n">PolynomialKernels</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">MessagePassingKernels</span><span class="p">,</span> <span class="n">TensorMessagePassingKernels</span><span class="p">,</span> <span class="n">IndexMulKernels</span><span class="p">,</span> <span class="n">PolynomialKernels</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_pytorch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.indexed_bilinear</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexmul_pytorch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexmul_operations</span>  <span class="c1"># Registers envsum, sensesum and featsum using indexmul.</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.tensor_env</span><span class="w"> </span><span class="kn">import</span> <span class="n">tensor_env_pytorch</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_pytorch</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials.autograd_wrapper</span><span class="w"> </span><span class="kn">import</span> <span class="n">clear_polynomial_cache</span> <span class="k">as</span> <span class="n">_clear_polynomial_cache</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.interaction_sums</span><span class="w"> </span><span class="kn">import</span> <span class="n">interaction_sum</span><span class="p">,</span> <span class="n">_schedule_cache</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.</span><span class="w"> </span><span class="kn">import</span> <span class="n">utils</span>
 
 
 <div class="viewcode-block" id="CustomKernelError">
@@ -172,52 +170,81 @@
 
 
 
+<span class="nd">@contextmanager</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_try_kernel_import</span><span class="p">(</span><span class="n">package</span><span class="p">,</span> <span class="n">kernel</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""If one kernel fails to import, warn the user and try the other implementations."""</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="k">yield</span>
+    <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">package</span><span class="si">}</span><span class="s2"> is installed, but the kernel </span><span class="si">{</span><span class="n">kernel</span><span class="si">!r}</span><span class="s2"> could not be used due to </span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="n">error</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">3</span><span class="p">,</span>
+        <span class="p">)</span>
+
+
 <div class="viewcode-block" id="populate_custom_kernel_availability">
 <a class="viewcode-back" href="../../api_documentation/hippynn.custom_kernels.html#hippynn.populate_custom_kernel_availability">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">populate_custom_kernel_availability</span><span class="p">():</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Check available imports and populate the list of available custom kernels.</span>
+<span class="sd">    Import the kernel implementations and update :data:`CUSTOM_KERNELS_AVAILABLE`.</span>
 
-<span class="sd">    This function changes the global variable custom_kernels.CUSTOM_KERNELS_AVAILABLE</span>
-
-<span class="sd">    :return:</span>
+<span class="sd">    :return: the available packages, not necessarily available for every family of kernels</span>
 <span class="sd">    """</span>
+    <span class="n">available</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"pytorch"</span><span class="p">]</span>
+    <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"PyTorch"</span><span class="p">,</span> <span class="s2">"env_sparse"</span><span class="p">):</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_sparse</span>
+    <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"PyTorch"</span><span class="p">,</span> <span class="s2">"indexmul_sparse"</span><span class="p">):</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.indexed_bilinear</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexmul_sparse</span>
 
-    <span class="c1"># check order for kernels is numba, cupy, triton.</span>
-    <span class="k">global</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span>
-
-    <span class="c1"># Look for CPU-capable kernels.</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">numba</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_numba</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_atomic</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_numba</span>
     <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
         <span class="k">pass</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">available</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"numba"</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Numba"</span><span class="p">,</span> <span class="s2">"env_numba"</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_numba</span>
+        <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Numba"</span><span class="p">,</span> <span class="s2">"env_atomic"</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_atomic</span>
+        <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Numba"</span><span class="p">,</span> <span class="s2">"indexmul_numba"</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">.indexed_bilinear</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexmul_numba</span>
+        <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Numba"</span><span class="p">,</span> <span class="s2">"polynomials_numba"</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_numba</span>
 
-    <span class="k">try</span><span class="p">:</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_sparse</span>
-    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
-        <span class="k">pass</span>
-
-    <span class="c1"># these kernels only work if torch can get to the GPU.</span>
+    <span class="c1"># Neither cupy nor triton provides CPU kernels.</span>
     <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">is_available</span><span class="p">():</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="kn">import</span><span class="w"> </span><span class="nn">cupy</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_cupy</span>
         <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
             <span class="k">pass</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">available</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"cupy"</span><span class="p">)</span>
+            <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"CuPy"</span><span class="p">,</span> <span class="s2">"env_cupy"</span><span class="p">):</span>
+                <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_cupy</span>
 
         <span class="k">try</span><span class="p">:</span>
             <span class="kn">import</span><span class="w"> </span><span class="nn">triton</span>
-            <span class="c1"># Note: Device capability check is located in env_triton now.</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_triton</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">.tensor_env</span><span class="w"> </span><span class="kn">import</span> <span class="n">tensor_env_triton</span>
-            <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_triton</span>
         <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
             <span class="k">pass</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">capability</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">get_device_capability</span><span class="p">()</span>
+            <span class="k">if</span> <span class="n">capability</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="mi">6</span><span class="p">:</span>
+                <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Triton does not support GPU compute capability </span><span class="si">{</span><span class="n">capability</span><span class="si">}</span><span class="s2">."</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">available</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"triton"</span><span class="p">)</span>
+                <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Triton"</span><span class="p">,</span> <span class="s2">"env_triton"</span><span class="p">):</span>
+                    <span class="kn">from</span><span class="w"> </span><span class="nn">.env</span><span class="w"> </span><span class="kn">import</span> <span class="n">env_triton</span>
+                <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Triton"</span><span class="p">,</span> <span class="s2">"indexmul_triton"</span><span class="p">):</span>
+                    <span class="kn">from</span><span class="w"> </span><span class="nn">.indexed_bilinear</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexmul_triton</span>
+                <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Triton"</span><span class="p">,</span> <span class="s2">"tensor_env_triton"</span><span class="p">):</span>
+                    <span class="kn">from</span><span class="w"> </span><span class="nn">.tensor_env</span><span class="w"> </span><span class="kn">import</span> <span class="n">tensor_env_triton</span>
+                <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Triton"</span><span class="p">,</span> <span class="s2">"polynomials_triton"</span><span class="p">):</span>
+                    <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_triton</span>
+                <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">version</span><span class="o">.</span><span class="n">hip</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Triton"</span><span class="p">,</span> <span class="s2">"polynomials_codegen"</span><span class="p">):</span>
+                        <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_codegen</span>
 
-    <span class="n">CUSTOM_KERNELS_AVAILABLE</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">MessagePassingKernels</span><span class="o">.</span><span class="n">get_available_implementations</span><span class="p">())</span>
+    <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">available</span>
     <span class="k">return</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span></div>
 
 
@@ -226,30 +253,35 @@
 <a class="viewcode-back" href="../../api_documentation/hippynn.custom_kernels.html#hippynn.set_custom_kernels">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">set_custom_kernels</span><span class="p">(</span><span class="n">active</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Activate or deactivate custom kernels for interaction.</span>
+<span class="sd">    Select the custom kernels for the interaction sum and HIP-HOP-NN invariants.</span>
 
 <span class="sd">    This function changes the global variables:</span>
 <span class="sd">        - :func:`hippynn.custom_kernels.envsum`</span>
 <span class="sd">        - :func:`hippynn.custom_kernels.sensesum`</span>
 <span class="sd">        - :func:`hippynn.custom_kernels.featsum`</span>
 <span class="sd">        - :func:`hippynn.custom_kernels.tensor_envsum`</span>
+<span class="sd">        - :func:`hippynn.custom_kernels.indexmul`</span>
 <span class="sd">        - :func:`hippynn.custom_kernels.hop_invariants`</span>
 
-<span class="sd">    `active` selects the implementation of all kernel families, unless overridden by the setting of a family</span>
-<span class="sd">    (``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_POLYNOMIAL_KERNELS``), which take the same values.</span>
-<span class="sd">    These default to "auto", which uses `active` if the family implements it, and otherwise pytorch.</span>
+<span class="sd">    With ``"auto"`` we use the first available recommendation for each family.</span>
+<span class="sd">    If you specify a package, e.g. ``"triton"``, we consider only implementations</span>
+<span class="sd">    using that package, reverting to pytorch if necessary. For example, for the</span>
+<span class="sd">    polynomials we try ``"triton_codegen"`` before ``"triton"``.</span>
 
-<span class="sd">    Special non-implementation-name values are:</span>
-<span class="sd">        - True: - Use the best GPU kernel from recommended implementations, error if none are available.</span>
-<span class="sd">        - False: - equivalent to "pytorch"</span>
-<span class="sd">        - "auto": - Equivalently to True if recommended is available, else equivalent to "pytorch"</span>
+<span class="sd">    You can select particular implementations by changing ``USE_ENV_KERNELS``,</span>
+<span class="sd">    ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS`` or ``USE_POLYNOMIAL_KERNELS``</span>
+<span class="sd">    before calling this function. To use the current value of ``USE_CUSTOM_KERNELS``,</span>
+<span class="sd">    pass it as the argument ``active``. See :doc:`/user_guide/settings`.</span>
 
-<span class="sd">    :param active: implementation name to activate</span>
-<span class="sd">    :return: active, actual implementation selected.</span>
+<span class="sd">    :param active: package name or ``"auto"``. True (the default) requires at least one</span>
+<span class="sd">        recommended implementation from triton, cupy or numba. False is equivalent to ``"pytorch"``.</span>
+<span class="sd">    :return: the selected package. With automatic selection we report the first package</span>
+<span class="sd">        with a recommended implementation, in order of preference: triton, cupy, numba, pytorch.</span>
+<span class="sd">    :raises CustomKernelError: if a required package or implementation is unavailable</span>
 <span class="sd">    """</span>
     <span class="n">populate_custom_kernel_availability</span><span class="p">()</span>
 
-    <span class="k">global</span> <span class="n">envsum</span><span class="p">,</span> <span class="n">sensesum</span><span class="p">,</span> <span class="n">featsum</span><span class="p">,</span> <span class="n">tensor_envsum</span><span class="p">,</span> <span class="n">hop_invariants</span><span class="p">,</span> <span class="n">CUSTOM_KERNELS_ACTIVE</span>
+    <span class="k">global</span> <span class="n">envsum</span><span class="p">,</span> <span class="n">sensesum</span><span class="p">,</span> <span class="n">featsum</span><span class="p">,</span> <span class="n">tensor_envsum</span><span class="p">,</span> <span class="n">indexmul</span><span class="p">,</span> <span class="n">hop_invariants</span><span class="p">,</span> <span class="n">CUSTOM_KERNELS_ACTIVE</span>
 
     <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
         <span class="n">active</span> <span class="o">=</span> <span class="s2">"pytorch"</span>
@@ -257,100 +289,91 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">active</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
         <span class="n">active</span> <span class="o">=</span> <span class="n">active</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
 
-    <span class="k">if</span> <span class="n">active</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_POSSIBLE_CUSTOM_KERNELS</span><span class="p">:</span>
-        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Using non-standard custom kernel implementation: </span><span class="si">{</span><span class="n">active</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-
-    <span class="c1"># Our goal is that this if-block is to handle the cases for values in the range of</span>
-    <span class="c1"># [True, "auto"] and turn them into the suitable actual implementation.</span>
-    <span class="k">if</span> <span class="nb">any</span><span class="p">((</span><span class="n">impl</span> <span class="ow">in</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">)</span> <span class="k">for</span> <span class="n">impl</span> <span class="ow">in</span> <span class="n">_RECOMMENDED_CUSTOM_KERNELS</span><span class="p">):</span>
-        <span class="c1"># If recommended custom kernels are available,</span>
-        <span class="c1"># then True reverts to "auto" and "False" reverts to "pytorch".</span>
-        <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="n">active</span> <span class="o">=</span> <span class="s2">"auto"</span>
-        <span class="k">if</span> <span class="n">active</span> <span class="o">==</span> <span class="s2">"auto"</span><span class="p">:</span>
-            <span class="k">for</span> <span class="n">impl_case</span> <span class="ow">in</span> <span class="n">_RECOMMENDED_CUSTOM_KERNELS</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">impl_case</span> <span class="ow">in</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">:</span>
-                    <span class="n">active</span> <span class="o">=</span> <span class="n">impl_case</span>
-                    <span class="k">break</span>  <span class="c1"># exit the for loop, we found the best choice.</span>
-    <span class="k">else</span><span class="p">:</span>
-        <span class="c1"># In this case, no recommended kernel is available.</span>
-        <span class="c1"># Use pytorch if active=="auto", and error if active==True.</span>
-        <span class="k">if</span> <span class="n">active</span> <span class="o">==</span> <span class="s2">"auto"</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="kc">True</span> <span class="ow">or</span> <span class="n">active</span> <span class="o">==</span> <span class="s2">"auto"</span><span class="p">:</span>
+        <span class="c1"># Report the preferred backend with at least one recommended implementation.</span>
+        <span class="c1"># Still pass "auto" to each family: if e.g. only the triton polynomials</span>
+        <span class="c1"># failed to import, we can use numba for those and triton for the rest.</span>
+        <span class="n">families</span> <span class="o">=</span> <span class="n">MessagePassingKernels</span><span class="p">,</span> <span class="n">TensorMessagePassingKernels</span><span class="p">,</span> <span class="n">IndexMulKernels</span><span class="p">,</span> <span class="n">PolynomialKernels</span>
+        <span class="n">recommended</span> <span class="o">=</span> <span class="p">{</span>
+            <span class="n">name</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"_"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">family</span> <span class="ow">in</span> <span class="n">families</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">family</span><span class="o">.</span><span class="n">get_available_implementations</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">family</span><span class="o">.</span><span class="n">recommended</span>
+        <span class="p">}</span>
+        <span class="n">backend</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">pkg</span> <span class="k">for</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"triton"</span><span class="p">,</span> <span class="s2">"cupy"</span><span class="p">,</span> <span class="s2">"numba"</span><span class="p">,</span> <span class="s2">"pytorch"</span><span class="p">)</span> <span class="k">if</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="n">recommended</span> <span class="ow">and</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">backend</span> <span class="o">==</span> <span class="s2">"pytorch"</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">CustomKernelError</span><span class="p">(</span><span class="s2">"Custom kernels were required, but no recommended acceleration is available."</span><span class="p">)</span>
             <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-                <span class="s2">"triton, cupy and numba are not available: "</span>
-                <span class="s2">"Custom kernels will be disabled and performance may be degraded.</span><span class="se">\n</span><span class="s2">"</span>
-                <span class="s2">"To silence this warning, set HIPPYNN_USE_CUSTOM_KERNELS=False"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-            <span class="n">active</span> <span class="o">=</span> <span class="s2">"pytorch"</span>
-        <span class="k">elif</span> <span class="n">active</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="c1"># The user explicitly set a custom kernel implementation to true, but no recommended ones.</span>
-            <span class="k">raise</span> <span class="n">CustomKernelError</span><span class="p">(</span>
-                <span class="s2">"Triton, numba and cupy were not found. "</span> <span class="o">+</span>
-                <span class="sa">f</span><span class="s2">"Recommended custom kernels are not available, "</span>
-                <span class="sa">f</span><span class="s2">"but they were required by library setting: </span><span class="si">{</span><span class="n">active</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+                <span class="s2">"Only pytorch kernels are available. Performance may be degraded.</span><span class="se">\n</span><span class="s2">"</span>
+                <span class="s2">"To silence this warning, set HIPPYNN_USE_CUSTOM_KERNELS=False"</span><span class="p">,</span>
+                <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+            <span class="p">)</span>
+        <span class="n">active</span> <span class="o">=</span> <span class="s2">"auto"</span>
+    <span class="k">elif</span> <span class="n">active</span> <span class="ow">in</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">:</span>
+        <span class="n">backend</span> <span class="o">=</span> <span class="n">active</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="n">CustomKernelError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown or unavailable custom kernel backend: </span><span class="si">{</span><span class="n">active</span><span class="si">}</span><span class="s2">. Available backends: </span><span class="si">{</span><span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
-    <span class="c1"># Ok, finally set the implementation. Note that get_implementation</span>
-    <span class="c1"># will error with type CustomKernelError if not found.</span>
-    <span class="n">MessagePassingKernels</span><span class="o">.</span><span class="n">get_implementation</span><span class="p">(</span><span class="n">active</span><span class="p">)</span>  <span class="c1"># Error even if USE_ENV_KERNELS overrides active.</span>
+    <span class="c1"># A bad setting in any family should leave all the previous selections in place.</span>
     <span class="n">env_kernels</span> <span class="o">=</span> <span class="n">MessagePassingKernels</span><span class="o">.</span><span class="n">select_implementation</span><span class="p">(</span><span class="n">active</span><span class="p">)</span>
+    <span class="n">tensor_kernels</span> <span class="o">=</span> <span class="n">TensorMessagePassingKernels</span><span class="o">.</span><span class="n">select_implementation</span><span class="p">(</span><span class="n">active</span><span class="p">)</span>
+    <span class="n">indexmul_kernels</span> <span class="o">=</span> <span class="n">IndexMulKernels</span><span class="o">.</span><span class="n">select_implementation</span><span class="p">(</span><span class="n">active</span><span class="p">)</span>
+    <span class="n">polynomial_kernels</span> <span class="o">=</span> <span class="n">PolynomialKernels</span><span class="o">.</span><span class="n">select_implementation</span><span class="p">(</span><span class="n">active</span><span class="p">)</span>
+
     <span class="n">envsum</span> <span class="o">=</span> <span class="n">env_kernels</span><span class="o">.</span><span class="n">envsum</span>
     <span class="n">sensesum</span> <span class="o">=</span> <span class="n">env_kernels</span><span class="o">.</span><span class="n">sensesum</span>
     <span class="n">featsum</span> <span class="o">=</span> <span class="n">env_kernels</span><span class="o">.</span><span class="n">featsum</span>
-    <span class="n">tensor_envsum</span> <span class="o">=</span> <span class="n">TensorMessagePassingKernels</span><span class="o">.</span><span class="n">select_implementation</span><span class="p">(</span><span class="n">active</span><span class="p">)</span><span class="o">.</span><span class="n">tensor_envsum</span>
-    <span class="n">hop_invariants</span> <span class="o">=</span> <span class="n">PolynomialKernels</span><span class="o">.</span><span class="n">select_implementation</span><span class="p">(</span><span class="n">active</span><span class="p">)</span><span class="o">.</span><span class="n">hop_invariants</span>
-    <span class="n">CUSTOM_KERNELS_ACTIVE</span> <span class="o">=</span> <span class="n">active</span>
+    <span class="n">tensor_envsum</span> <span class="o">=</span> <span class="n">tensor_kernels</span><span class="o">.</span><span class="n">tensor_envsum</span>
+    <span class="n">indexmul</span> <span class="o">=</span> <span class="n">indexmul_kernels</span><span class="o">.</span><span class="n">indexmul</span>
+    <span class="n">hop_invariants</span> <span class="o">=</span> <span class="n">polynomial_kernels</span><span class="o">.</span><span class="n">hop_invariants</span>
+    <span class="n">CUSTOM_KERNELS_ACTIVE</span> <span class="o">=</span> <span class="n">backend</span>
 
-    <span class="k">return</span> <span class="n">active</span></div>
+    <span class="k">return</span> <span class="n">backend</span></div>
 
 
 
-<span class="n">CUSTOM_KERNELS_AVAILABLE</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1">#: List of available kernel implementations based on currently installed packages..</span>
+<div class="viewcode-block" id="clear_caches">
+<a class="viewcode-back" href="../../api_documentation/hippynn.custom_kernels.html#hippynn.clear_caches">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">clear_caches</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Clear sorted pairs, interaction schedules, polynomial tables and evaluators, and triton tuning choices.</span>
 
-<span class="n">_POSSIBLE_CUSTOM_KERNELS</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="kc">True</span><span class="p">,</span>
-    <span class="kc">False</span><span class="p">,</span>
-    <span class="s2">"triton"</span><span class="p">,</span>
-    <span class="s2">"numba"</span><span class="p">,</span>
-    <span class="s2">"cupy"</span><span class="p">,</span>
-    <span class="s2">"pytorch"</span><span class="p">,</span>
-    <span class="s2">"sparse"</span><span class="p">,</span>
-    <span class="s2">"auto"</span><span class="p">,</span>  <span class="c1"># This means, if possible, use order in _RECOMMENDED_CUSTOM_KERNELS below.</span>
-<span class="p">)</span>
+<span class="sd">    Call between calculations, e.g. after changing ``INTERACTION_SCHEDULE`` or</span>
+<span class="sd">    ``TRITON_AUTOTUNE``. This does not remove compiled kernels or timings on disk.</span>
+<span class="sd">    Rebuild compiled calculations that refer to cached polynomials.</span>
+<span class="sd">    """</span>
+    <span class="k">with</span> <span class="n">utils</span><span class="o">.</span><span class="n">_DEVICE_CONTEXT_LOCK</span><span class="p">:</span>
+        <span class="n">utils</span><span class="o">.</span><span class="n">clear_pair_cache</span><span class="p">()</span>
+        <span class="n">_schedule_cache</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+        <span class="n">_clear_polynomial_cache</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">tuner</span> <span class="ow">in</span> <span class="n">utils</span><span class="o">.</span><span class="n">_triton_autotuners</span><span class="p">:</span>
+            <span class="n">tuner</span><span class="o">.</span><span class="n">cache</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span></div>
 
-<span class="c1"># These are in order of preference! If you change the order, you change the default for "auto".</span>
-<span class="n">_RECOMMENDED_CUSTOM_KERNELS</span> <span class="o">=</span> <span class="p">(</span>
-    <span class="s2">"triton"</span><span class="p">,</span>
-    <span class="s2">"numba"</span><span class="p">,</span>
-    <span class="s2">"cupy"</span><span class="p">,</span>
-<span class="p">)</span>
 
-<span class="n">try_custom_kernels</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">USE_CUSTOM_KERNELS</span>
 
-<span class="n">CUSTOM_KERNELS_ACTIVE</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: Which custom kernel implementation is currently active.</span>
+<span class="n">CUSTOM_KERNELS_AVAILABLE</span> <span class="o">=</span> <span class="p">[]</span>  <span class="c1">#: Packages available for custom kernels on this system.</span>
+
+<span class="n">CUSTOM_KERNELS_ACTIVE</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: Global selection, before applying the individual kernel settings.</span>
 
 <span class="n">envsum</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: See :func:`hippynn.custom_kernels.env.env_pytorch.envsum` for more information.</span>
 <span class="n">sensesum</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: See :func:`hippynn.custom_kernels.env.env_pytorch.sensesum` for more information.</span>
 <span class="n">featsum</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: See :func:`hippynn.custom_kernels.env.env_pytorch.featsum` for more information.</span>
 <span class="n">tensor_envsum</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: See :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum` for more information.</span>
+<span class="n">indexmul</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: See :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_pytorch.indexmul` for more information.</span>
 <span class="n">hop_invariants</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1">#: See :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants` for more information.</span>
 
 <span class="k">try</span><span class="p">:</span>
-    <span class="n">set_custom_kernels</span><span class="p">(</span><span class="n">try_custom_kernels</span><span class="p">)</span>
-<span class="k">except</span> <span class="n">CustomKernelError</span> <span class="k">as</span> <span class="n">eee</span><span class="p">:</span>
-    <span class="k">raise</span>  <span class="c1"># We re-raise custom kernel releated errors.</span>
-<span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">ee</span><span class="p">:</span>
-    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Custom kernels are disabled due to an unexpected error:</span><span class="se">\n</span><span class="s2">"</span>
-                  <span class="sa">f</span><span class="s2">"</span><span class="se">\t</span><span class="si">{</span><span class="n">ee</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
-    <span class="k">del</span> <span class="n">ee</span>
+    <span class="n">set_custom_kernels</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">USE_CUSTOM_KERNELS</span><span class="p">)</span>
+<span class="k">except</span> <span class="n">CustomKernelError</span><span class="p">:</span>
+    <span class="k">raise</span>
+<span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+    <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Custom kernels are disabled due to an unexpected error:</span><span class="se">\n\t</span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
     <span class="c1"># Since we don't know what caused the error in the above,</span>
     <span class="c1"># let's not re-call the function.</span>
     <span class="n">envsum</span> <span class="o">=</span> <span class="n">env_pytorch</span><span class="o">.</span><span class="n">envsum</span>
     <span class="n">sensesum</span> <span class="o">=</span> <span class="n">env_pytorch</span><span class="o">.</span><span class="n">sensesum</span>
     <span class="n">featsum</span> <span class="o">=</span> <span class="n">env_pytorch</span><span class="o">.</span><span class="n">featsum</span>
     <span class="n">tensor_envsum</span> <span class="o">=</span> <span class="n">tensor_env_pytorch</span><span class="o">.</span><span class="n">tensor_envsum</span>
+    <span class="n">indexmul</span> <span class="o">=</span> <span class="n">indexmul_pytorch</span><span class="o">.</span><span class="n">indexmul</span>
     <span class="n">hop_invariants</span> <span class="o">=</span> <span class="n">polynomials_pytorch</span><span class="o">.</span><span class="n">calc_invariants</span>
-    <span class="n">CUSTOM_KERNELS_ACTIVE</span> <span class="o">=</span> <span class="kc">False</span>
-
-<span class="k">del</span> <span class="n">try_custom_kernels</span>
+    <span class="n">CUSTOM_KERNELS_ACTIVE</span> <span class="o">=</span> <span class="s2">"pytorch"</span>
 </pre></div>
 
            </div>

@@ -108,16 +108,19 @@
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.train_model"><code class="docutils literal notranslate"><span class="pre">train_model()</span></code></a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="hippynn.custom_kernels.html">custom_kernels</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CustomKernelError"><code class="docutils literal notranslate"><span class="pre">CustomKernelError</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum"><code class="docutils literal notranslate"><span class="pre">envsum()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.featsum"><code class="docutils literal notranslate"><span class="pre">featsum()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.clear_caches"><code class="docutils literal notranslate"><span class="pre">clear_caches()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants"><code class="docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.indexmul"><code class="docutils literal notranslate"><span class="pre">indexmul()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.populate_custom_kernel_availability"><code class="docutils literal notranslate"><span class="pre">populate_custom_kernel_availability()</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.sensesum"><code class="docutils literal notranslate"><span class="pre">sensesum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels"><code class="docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum"><code class="docutils literal notranslate"><span class="pre">tensor_envsum()</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_ACTIVE</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE"><code class="docutils literal notranslate"><span class="pre">CUSTOM_KERNELS_AVAILABLE</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum"><code class="docutils literal notranslate"><span class="pre">envsum</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.featsum"><code class="docutils literal notranslate"><span class="pre">featsum</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.sensesum"><code class="docutils literal notranslate"><span class="pre">sensesum</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3 current"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a><ul class="current">
 <li class="toctree-l4 current"><a class="current reference internal" href="#">tensor_env_pytorch module</a><ul>
@@ -127,6 +130,8 @@
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html">tensor_env_triton module</a></li>
 </ul>
 </li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations module</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums module</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry module</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.utils.html">utils module</a></li>
 </ul>
@@ -182,12 +187,14 @@
 <h1>tensor_env_pytorch module<a class="headerlink" href="#tensor-env-pytorch-module" title="Link to this heading"></a></h1>
 <p>Full Documentation for <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.tensor_env.tensor_env_pytorch</span></code> module.
 <a class="reference internal" href="../api_summary/hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html"><span class="doc">Click here for a summary page.</span></a></p>
-<p id="module-hippynn.custom_kernels.tensor_env.tensor_env_pytorch">Pure pytorch implementation of tensor_envsum, composed from the active envsum implementation.</p>
+<p id="module-hippynn.custom_kernels.tensor_env.tensor_env_pytorch">Pure pytorch implementation of tensor_envsum.</p>
 <dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum">
-<span class="sig-name descname"><span class="pre">tensor_envsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tensors</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sense</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/tensor_env/tensor_env_pytorch.html#tensor_envsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum" title="Link to this definition"></a></dt>
-<dd><p>Computes envsum of the outer product of pair tensors and sensitivities.
-Uses the active <a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum" title="hippynn.custom_kernels.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.envsum()</span></code></a>, storing the outer product.</p>
+<span class="sig-name descname"><span class="pre">tensor_envsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tensors</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sense</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">envsum</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/tensor_env/tensor_env_pytorch.html#tensor_envsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum" title="Link to this definition"></a></dt>
+<dd><p>Computes the outer product of the tensor components and sensitivities of
+each pair and uses the result in place of the sensitivities in envsum.</p>
+<p>Note that we store this product for all pairs, but can still use a custom
+kernel for <a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.envsum" title="hippynn.custom_kernels.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">hippynn.custom_kernels.envsum()</span></code></a>.</p>
 <p>See the <a class="reference internal" href="../user_guide/ckernels.html"><span class="doc">Custom Kernels</span></a> section of the documentation for more information.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
@@ -197,10 +204,11 @@ Uses the active <a class="reference internal" href="hippynn.custom_kernels.html#
 <li><p><strong>features</strong> – (n_atoms, n_features) floating point tensor</p></li>
 <li><p><strong>pair_first</strong> – (n_pairs,) index tensor indicating first atom of pair</p></li>
 <li><p><strong>pair_second</strong> – (n_pairs,) index tensor indicating second atom of pair</p></li>
+<li><p><strong>envsum</strong> – sum over neighbors, by default the active envsum implementation</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>env (n_atoms, n_tensor * n_sensitivities, n_features) floating tensor</p>
+<dd class="field-even"><p>env <code class="docutils literal notranslate"><span class="pre">(n_atoms,</span> <span class="pre">n_tensor</span> <span class="pre">*</span> <span class="pre">n_sensitivities,</span> <span class="pre">n_features)</span></code> floating point tensor</p>
 </dd>
 </dl>
 </dd></dl>

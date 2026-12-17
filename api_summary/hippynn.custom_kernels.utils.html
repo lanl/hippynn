@@ -21,7 +21,7 @@
     <link rel="index" title="Index" href="../genindex.html" />
     <link rel="search" title="Search" href="../search.html" />
     <link rel="next" title="databases" href="hippynn.databases.html" />
-    <link rel="prev" title="tensor_env_triton" href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html" /> 
+    <link rel="prev" title="tensor_env_pytorch" href="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html" /> 
 </head>
 
 <body class="wy-body-for-nav"> 
@@ -86,11 +86,17 @@
 <li class="toctree-l1 current"><a class="reference internal" href="hippynn.html">API Summary Pages</a><ul class="current">
 <li class="toctree-l2 current"><a class="reference internal" href="hippynn.custom_kernels.html">custom_kernels</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">utils</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
@@ -111,11 +117,17 @@
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.settings"><code class="docutils literal notranslate"><span class="pre">settings</span></code></a></li>
 <li class="toctree-l2 current"><a class="reference internal" href="hippynn.custom_kernels.html">custom_kernels</a><ul class="current">
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">utils</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.env.html">env</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexed_bilinear.html">indexed_bilinear</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.indexmul_operations.html">indexmul_operations</a></li>
+<li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.interaction_sums.html">interaction_sums</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.registry.html">registry</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
@@ -158,7 +170,7 @@
             <a href="../_sources/api_summary/hippynn.custom_kernels.utils.rst.txt" rel="nofollow"> View page source</a>
       </li>
   </ul><div class="rst-breadcrumbs-buttons" role="navigation" aria-label="Sequential page navigation">
-        <a href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html" class="btn btn-neutral float-left" title="tensor_env_triton" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html" class="btn btn-neutral float-left" title="tensor_env_pytorch" accesskey="p"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
         <a href="hippynn.databases.html" class="btn btn-neutral float-right" title="databases" accesskey="n">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
   </div>
   <hr/>
@@ -178,14 +190,23 @@
 <tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.clear_pair_cache" title="hippynn.custom_kernels.utils.clear_pair_cache"><code class="xref py py-obj docutils literal notranslate"><span class="pre">clear_pair_cache</span></code></a>()</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.get_id_and_starts" title="hippynn.custom_kernels.utils.get_id_and_starts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_id_and_starts</span></code></a>(key)</p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.csr_pointers_cached" title="hippynn.custom_kernels.utils.csr_pointers_cached"><code class="xref py py-obj docutils literal notranslate"><span class="pre">csr_pointers_cached</span></code></a>(key, output_size)</p></td>
+<td><p>Finds the pairs for each atom without rearranging the sensitivities or features.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.get_id_and_starts" title="hippynn.custom_kernels.utils.get_id_and_starts"><code class="xref py py-obj docutils literal notranslate"><span class="pre">get_id_and_starts</span></code></a>(key, output_size)</p></td>
+<td><p>Finds the first pair for each atom in a sorted list of pairs.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.register_autotuner" title="hippynn.custom_kernels.utils.register_autotuner"><code class="xref py py-obj docutils literal notranslate"><span class="pre">register_autotuner</span></code></a>(tuner)</p></td>
+<td><p>Keep track of a triton autotuner for cache clearing and cleanup after an OOM.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.resort_pairs" title="hippynn.custom_kernels.utils.resort_pairs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resort_pairs</span></code></a>(key, others, output_size)</p></td>
 <td><p></p></td>
 </tr>
-<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.resort_pairs" title="hippynn.custom_kernels.utils.resort_pairs"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resort_pairs</span></code></a>(key, others)</p></td>
-<td><p></p></td>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.resort_pairs_cached" title="hippynn.custom_kernels.utils.resort_pairs_cached"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resort_pairs_cached</span></code></a>(key, others, output_size)</p></td>
+<td><p>Sorts the pairs according to key, using <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.csr_pointers_cached" title="hippynn.custom_kernels.utils.csr_pointers_cached"><code class="xref py py-func docutils literal notranslate"><span class="pre">csr_pointers_cached()</span></code></a> so that we can reuse the same permutation in successive interaction layers.</p></td>
 </tr>
-<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.resort_pairs_cached" title="hippynn.custom_kernels.utils.resort_pairs_cached"><code class="xref py py-obj docutils literal notranslate"><span class="pre">resort_pairs_cached</span></code></a>(key, others)</p></td>
-<td><p></p></td>
+<tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.tuning_parameters" title="hippynn.custom_kernels.utils.tuning_parameters"><code class="xref py py-obj docutils literal notranslate"><span class="pre">tuning_parameters</span></code></a>(rows)</p></td>
+<td><p>Common inputs to the pruning rules for envsum, tensor_envsum and indexmul.</p></td>
 </tr>
 </tbody>
 </table>
@@ -195,7 +216,7 @@
            </div>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
-        <a href="hippynn.custom_kernels.tensor_env.tensor_env_triton.html" class="btn btn-neutral float-left" title="tensor_env_triton" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
+        <a href="hippynn.custom_kernels.tensor_env.tensor_env_pytorch.html" class="btn btn-neutral float-left" title="tensor_env_pytorch" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Previous</a>
         <a href="hippynn.databases.html" class="btn btn-neutral float-right" title="databases" accesskey="n" rel="next">Next <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 

@@ -170,34 +170,9 @@
 <span class="sd">        """</span>
 
         <span class="c1"># Z' = (VSZ) + (WZ) + b</span>
-        <span class="n">n_atoms_real</span> <span class="o">=</span> <span class="n">in_features</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
         <span class="n">sense_vals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">sensitivity</span><span class="p">(</span><span class="n">dist_pairs</span><span class="p">)</span>
-        <span class="c1"># For HIPNN equation, the interaction term is VSZ, which we evaluate as V(E) where E=(SZ)</span>
-        <span class="c1"># V: interaction weights</span>
-        <span class="c1"># S: sensitivities</span>
-        <span class="c1"># Z: input features</span>
-        <span class="c1"># E: environment features (S*Z)</span>
-
-        <span class="c1"># Q = (VZ) #  torch.mm</span>
-        <span class="c1"># E = (QS) #  custom_kernels.featsum</span>
-
-        <span class="c1"># E = (SZ)</span>
-        <span class="n">env_features</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">envsum</span><span class="p">(</span><span class="n">sense_vals</span><span class="p">,</span> <span class="n">in_features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">)</span>
-
-        <span class="c1"># (VSZ)</span>
-        <span class="n">env_features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">env_features</span><span class="p">,</span> <span class="p">(</span><span class="n">n_atoms_real</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_dist</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_in</span><span class="p">))</span>
-        <span class="c1"># The weight permutation can be completely eliminated by reshaping the initialization</span>
-        <span class="n">weights_rs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">int_weights</span><span class="o">.</span><span class="n">permute</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_dist</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_in</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_out</span><span class="p">))</span>
-        <span class="c1"># Multiply the environment of each atom by weights</span>
-        <span class="n">features_out</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">mm</span><span class="p">(</span><span class="n">env_features</span><span class="p">,</span> <span class="n">weights_rs</span><span class="p">)</span>
-
-        <span class="c1"># WZ + B</span>
-        <span class="n">features_out_selfpart</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">selfint</span><span class="p">(</span><span class="n">in_features</span><span class="p">)</span>
-
-        <span class="c1"># VSZ + WZ + B</span>
-        <span class="n">features_out_total</span> <span class="o">=</span> <span class="n">features_out</span> <span class="o">+</span> <span class="n">features_out_selfpart</span>
-
-        <span class="k">return</span> <span class="n">features_out_total</span></div>
+        <span class="n">features_out</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">interaction_sum</span><span class="p">(</span><span class="n">sense_vals</span><span class="p">,</span> <span class="n">in_features</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">int_weights</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">features_out</span> <span class="o">+</span> <span class="bp">self</span><span class="o">.</span><span class="n">selfint</span><span class="p">(</span><span class="n">in_features</span><span class="p">)</span></div>
 </div>
 
 
@@ -480,13 +455,9 @@
 
         <span class="c1"># set up sensitivity for message passing</span>
         <span class="n">sense_scalar</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">sensitivity</span><span class="p">(</span><span class="n">dist_pairs</span><span class="p">)</span>
-        <span class="n">env_features</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">tensor_envsum</span><span class="p">(</span><span class="n">tensor_rhats</span><span class="p">,</span> <span class="n">sense_scalar</span><span class="p">,</span> <span class="n">in_features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">)</span>
-
-        <span class="c1"># apply weights to tensor features</span>
-        <span class="n">weights_rs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">int_weights</span><span class="o">.</span><span class="n">permute</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_dist</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_in</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_out</span><span class="p">))</span>
-        <span class="n">env_rs</span> <span class="o">=</span> <span class="n">env_features</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">n_atoms_real</span> <span class="o">*</span> <span class="n">n_tensor_comp</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_dist</span> <span class="o">*</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_in</span><span class="p">)</span>
-        <span class="n">tensor_features</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">mm</span><span class="p">(</span><span class="n">env_rs</span><span class="p">,</span> <span class="n">weights_rs</span><span class="p">)</span>
-        <span class="n">tensor_features</span> <span class="o">=</span> <span class="n">tensor_features</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="n">n_atoms_real</span><span class="p">,</span> <span class="n">n_tensor_comp</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">nf_out</span><span class="p">)</span>
+        <span class="n">tensor_features</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">interaction_sum</span><span class="p">(</span>
+            <span class="n">sense_scalar</span><span class="p">,</span> <span class="n">in_features</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">int_weights</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">tensor_rhats</span>
+        <span class="p">)</span>
 
         <span class="c1"># move tensor features to last dimension and compute invariants</span>
         <span class="c1"># shape n_atom, n_feat, n_tensor</span>

@@ -114,123 +114,108 @@
 <span class="sd">Utilities for the custom kernels, including pre-sorting the indices.</span>
 
 <span class="sd">"""</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">threading</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextlib</span><span class="w"> </span><span class="kn">import</span> <span class="n">contextmanager</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">collections</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">List</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._settings_setup</span><span class="w"> </span><span class="kn">import</span> <span class="n">autotune_handler</span><span class="p">,</span> <span class="n">settings</span>
 
 
 <div class="viewcode-block" id="get_id_and_starts">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.get_id_and_starts">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">get_id_and_starts</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
-    <span class="n">n_items</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="n">key_diff</span> <span class="o">=</span> <span class="n">key</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="n">key</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
-    <span class="n">key_start</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nonzero</span><span class="p">(</span><span class="n">key_diff</span><span class="p">)[:,</span> <span class="mi">0</span><span class="p">]</span> <span class="o">+</span> <span class="mi">1</span>
-    <span class="n">start</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((</span><span class="mi">1</span><span class="p">,),</span> <span class="n">device</span><span class="o">=</span><span class="n">key</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
-    <span class="n">end</span> <span class="o">=</span> <span class="n">n_items</span> <span class="o">*</span> <span class="n">torch</span><span class="o">.</span><span class="n">ones</span><span class="p">((</span><span class="mi">1</span><span class="p">,),</span> <span class="n">device</span><span class="o">=</span><span class="n">key</span><span class="o">.</span><span class="n">device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">long</span><span class="p">)</span>
-    <span class="n">key_start</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">start</span><span class="p">,</span> <span class="n">key_start</span><span class="p">,</span> <span class="n">end</span><span class="p">])</span>
-    <span class="n">key_ids</span> <span class="o">=</span> <span class="n">key</span><span class="p">[</span><span class="n">key_start</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">]]</span>
-    <span class="k">return</span> <span class="n">key_ids</span><span class="p">,</span> <span class="n">key_start</span></div>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_id_and_starts</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Finds the first pair for each atom in a sorted list of pairs.</span>
+
+<span class="sd">    :param key: (n_pairs,) sorted index tensor, e.g. pair_first</span>
+<span class="sd">    :param output_size: number of atoms, including atoms with no neighbors</span>
+<span class="sd">    :return: atom indices (output_size,) and starting indices (output_size + 1,)</span>
+<span class="sd">    """</span>
+    <span class="c1"># For an atom with no neighbors, two consecutive starting indices are equal.</span>
+    <span class="c1"># Unlike using nonzero to find just the atoms with neighbors, we know the size</span>
+    <span class="c1"># of the result ahead of time and don't have to synchronize the GPU. So there</span>
+    <span class="c1"># is no need to sort by the second atom until we get to the backwards pass.</span>
+    <span class="n">boundaries</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="n">output_size</span> <span class="o">+</span> <span class="mi">1</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">key</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">key</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">boundaries</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">torch</span><span class="o">.</span><span class="n">searchsorted</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">boundaries</span><span class="p">)</span></div>
 
 
 
 <div class="viewcode-block" id="resort_pairs">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.resort_pairs">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">resort_pairs</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">others</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">]):</span>
-    <span class="n">keysort</span><span class="p">,</span> <span class="n">argsort</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">resort_pairs</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">others</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">Tensor</span><span class="p">],</span> <span class="n">output_size</span><span class="p">):</span>
+    <span class="n">keysort</span><span class="p">,</span> <span class="n">argsort</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">stable</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">others</span> <span class="o">=</span> <span class="p">[</span><span class="n">o</span><span class="p">[</span><span class="n">argsort</span><span class="p">]</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">others</span><span class="p">]</span>
-    <span class="n">key_ids</span><span class="p">,</span> <span class="n">key_starts</span> <span class="o">=</span> <span class="n">get_id_and_starts</span><span class="p">(</span><span class="n">keysort</span><span class="p">)</span>
+    <span class="n">key_ids</span><span class="p">,</span> <span class="n">key_starts</span> <span class="o">=</span> <span class="n">get_id_and_starts</span><span class="p">(</span><span class="n">keysort</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">argsort</span><span class="p">,</span> <span class="n">key_ids</span><span class="p">,</span> <span class="n">key_starts</span><span class="p">,</span> <span class="n">keysort</span><span class="p">,</span> <span class="n">others</span></div>
 
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_CacheEntry</span><span class="p">:</span>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">cache</span><span class="p">):</span>
-        <span class="c1"># Cache key is stored this way because sometimes</span>
-        <span class="c1"># pytorch 'resurrects' a Tensor from C++ to pytorch</span>
-        <span class="c1"># during an autograd calculation as a completely</span>
-        <span class="c1"># new pyobject, so id(key) is not a completely safe way</span>
-        <span class="c1"># to know if it's the same tensor.</span>
-        <span class="c1"># This effect seems to go away when tensor is cached</span>
-        <span class="c1"># (possibly because the pyobject is not garbage collected)</span>
-        <span class="c1"># But can we do better to ensure we have the exact same data</span>
-        <span class="c1"># as in the previous cache?</span>
-        <span class="c1"># This could pose a problem if, for example,</span>
-        <span class="c1"># we wrote new pairs in-place during MD and there</span>
-        <span class="c1"># happened to be the same number with a different structure.</span>
-        <span class="c1"># Explicitly checking that the key is exactly equal</span>
-        <span class="c1"># is problematic because it requires device synchronization</span>
-        <span class="c1"># in order to proceed in the interpreter.</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">cache_key</span> <span class="o">=</span> <span class="n">key</span><span class="o">.</span><span class="n">data_ptr</span><span class="p">(),</span> <span class="n">key</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">key</span><span class="o">.</span><span class="n">device</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">):</span>
+        <span class="c1"># Sometimes pytorch 'resurrects' a Tensor from C++ during autograd as a new</span>
+        <span class="c1"># Python object. Keep the original tensor alive rather than caching id(key).</span>
+        <span class="c1"># The version also matters: during MD we could write new pairs in-place</span>
+        <span class="c1"># with the same number of pairs but a different neighbor structure.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">key</span> <span class="o">=</span> <span class="n">key</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">cache</span> <span class="o">=</span> <span class="n">cache</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">computed</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">version</span> <span class="o">=</span> <span class="kc">None</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">is_inference</span><span class="p">()</span> <span class="k">else</span> <span class="n">key</span><span class="o">.</span><span class="n">_version</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">output_size</span> <span class="o">=</span> <span class="n">output_size</span>
+        <span class="n">keysort</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">argsort</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">stable</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">key_ids</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">key_starts</span> <span class="o">=</span> <span class="n">get_id_and_starts</span><span class="p">(</span><span class="n">keysort</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__eq__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">other</span><span class="p">):</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">other</span><span class="p">,</span> <span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)):</span>
-            <span class="k">return</span> <span class="kc">False</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">key</span> <span class="ow">is</span> <span class="n">other</span><span class="o">.</span><span class="n">key</span><span class="p">:</span>
-            <span class="k">return</span> <span class="kc">True</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">cache_key</span> <span class="o">==</span> <span class="n">other</span><span class="o">.</span><span class="n">cache_key</span><span class="p">:</span>
-            <span class="c1"># For now raise an error since this feature is experimental.</span>
-            <span class="c1"># Most of the benefits seem to work from the `is` check.</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">torch</span><span class="o">.</span><span class="n">equal</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">other</span><span class="o">.</span><span class="n">key</span><span class="p">):</span>
-                <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"Caching by key does not work! Please raise an issue."</span><span class="p">)</span>
-            <span class="k">return</span> <span class="kc">True</span>
-        <span class="k">return</span> <span class="kc">False</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">cache</span><span class="p">:</span>
-            <span class="n">other</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">cache</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">cache</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="bp">self</span><span class="p">)]</span>
-            <span class="k">return</span> <span class="n">other</span>
-        <span class="k">for</span> <span class="n">other</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">cache</span><span class="p">:</span>
-            <span class="c1"># Expensive, but not as expensive as sorting + nonzero,</span>
-            <span class="c1"># which is also a blocking operation.</span>
-            <span class="c1"># Note that pytorch is smart enough not to generate</span>
-            <span class="c1"># a blocking call unless the actual memory needs to be</span>
-            <span class="c1"># checked, i.e. it will skip if arrays have different sizes.</span>
-            <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">equal</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">,</span> <span class="n">other</span><span class="o">.</span><span class="n">key</span><span class="p">):</span>
-                <span class="k">return</span> <span class="n">other</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="k">return</span> <span class="bp">self</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">compute_and_store</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">computed</span><span class="p">:</span>
-            <span class="c1"># This shouldn't happen! The guard is here because</span>
-            <span class="c1"># this code path could activate if someone calls this class in the</span>
-            <span class="c1"># wrong way from outside the clss.</span>
-            <span class="k">raise</span> <span class="ne">RuntimeError</span><span class="p">(</span><span class="s2">"A key that was marked computed was asked to be re-computed."</span><span class="p">)</span>
-        <span class="n">keysort</span><span class="p">,</span> <span class="n">argsort</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">)</span>
-        <span class="n">key_ids</span><span class="p">,</span> <span class="n">key_starts</span> <span class="o">=</span> <span class="n">get_id_and_starts</span><span class="p">(</span><span class="n">keysort</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">argsort</span> <span class="o">=</span> <span class="n">argsort</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">key_ids</span> <span class="o">=</span> <span class="n">key_ids</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">key_starts</span> <span class="o">=</span> <span class="n">key_starts</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">computed</span> <span class="o">=</span> <span class="kc">True</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">cache</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span>
-
-    <span class="k">def</span><span class="w"> </span><span class="nf">retrieve</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">others</span><span class="p">):</span>
-        <span class="n">keysort</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">key</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">argsort</span><span class="p">]</span>
-        <span class="n">others</span> <span class="o">=</span> <span class="p">[</span><span class="n">o</span><span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">argsort</span><span class="p">]</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">others</span><span class="p">]</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">argsort</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">key_ids</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">key_starts</span><span class="p">,</span> <span class="n">keysort</span><span class="p">,</span> <span class="n">others</span>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">find</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">):</span>
+        <span class="c1"># Comparing two tensors with torch.equal would synchronize the GPU,</span>
+        <span class="c1"># whereas sorting the pairs again does not.</span>
+        <span class="k">for</span> <span class="n">entry</span> <span class="ow">in</span> <span class="n">entries</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">key</span> <span class="ow">is</span> <span class="n">key</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">output_size</span> <span class="o">==</span> <span class="n">output_size</span> <span class="ow">and</span> <span class="n">entry</span><span class="o">.</span><span class="n">version</span> <span class="o">==</span> <span class="n">key</span><span class="o">.</span><span class="n">_version</span><span class="p">:</span>
+                <span class="k">return</span> <span class="n">entry</span>
+        <span class="k">return</span> <span class="kc">None</span>
 
     <span class="nd">@classmethod</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">lookup_key</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">cache</span><span class="p">):</span>
-        <span class="n">entry</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">cache</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">entry</span><span class="o">.</span><span class="n">find</span><span class="p">()</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">lookup_key</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Looks up the pair indices in the cache. If the cache is busy we just sort the pairs again."""</span>
+        <span class="k">global</span> <span class="n">CACHE_LOCK_MISSES</span>
+        <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">is_inference</span><span class="p">():</span>  <span class="c1"># Inference tensors have no version counter to check for in-place changes.</span>
+            <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+        <span class="c1"># Sorting is asynchronous. Only reuse the result on the stream that sorted</span>
+        <span class="c1"># the pairs. The CUDA stream already identifies its device.</span>
+        <span class="n">cache_key</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">current_stream</span><span class="p">(</span><span class="n">key</span><span class="o">.</span><span class="n">device</span><span class="p">)</span> <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">is_cuda</span> <span class="k">else</span> <span class="n">key</span><span class="o">.</span><span class="n">device</span>
+        <span class="k">if</span> <span class="n">key</span><span class="o">.</span><span class="n">is_cuda</span> <span class="ow">and</span> <span class="n">cache_key</span><span class="o">.</span><span class="n">is_capturing</span><span class="p">():</span>  <span class="c1"># cache_key is the CUDA stream.</span>
+            <span class="c1"># Record the sort itself, since the pairs may change between graph replays.</span>
+            <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+        <span class="n">entries</span><span class="p">,</span> <span class="n">lock</span> <span class="o">=</span> <span class="n">_CACHE_STORE</span><span class="p">[</span><span class="n">cache_key</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">lock</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="n">blocking</span><span class="o">=</span><span class="kc">False</span><span class="p">):</span>
+            <span class="n">CACHE_LOCK_MISSES</span> <span class="o">+=</span> <span class="mi">1</span>
+            <span class="k">return</span> <span class="bp">cls</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">entry</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">find</span><span class="p">(</span><span class="n">entries</span><span class="p">,</span> <span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">entry</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># We might first sort an ordinary tensor inside torch.inference_mode().</span>
+                <span class="c1"># Don't cache an inference tensor for the permutation, since autograd</span>
+                <span class="c1"># may need to save it for a backwards pass later on.</span>
+                <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">inference_mode</span><span class="p">(</span><span class="kc">False</span><span class="p">):</span>
+                    <span class="n">entry</span> <span class="o">=</span> <span class="bp">cls</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+                <span class="n">entries</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">entry</span><span class="p">)</span>
+            <span class="k">return</span> <span class="n">entry</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="n">lock</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>
 
 
-<span class="n">N_CACHED_KEYS_PER_DEVICE</span> <span class="o">=</span> <span class="mi">2</span>
+<span class="c1"># For envsum we sort by pair_first and for featsum by pair_second.</span>
+<span class="c1"># In general indexmul and its backwards passes can use three index tensors.</span>
+<span class="n">N_CACHED_KEYS_PER_STREAM</span> <span class="o">=</span> <span class="mi">4</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_make_cache</span><span class="p">():</span>
-    <span class="n">deque</span> <span class="o">=</span> <span class="n">collections</span><span class="o">.</span><span class="n">deque</span><span class="p">(</span><span class="n">maxlen</span><span class="o">=</span><span class="n">N_CACHED_KEYS_PER_DEVICE</span><span class="p">)</span>
+    <span class="n">deque</span> <span class="o">=</span> <span class="n">collections</span><span class="o">.</span><span class="n">deque</span><span class="p">(</span><span class="n">maxlen</span><span class="o">=</span><span class="n">N_CACHED_KEYS_PER_STREAM</span><span class="p">)</span>
     <span class="n">lock</span> <span class="o">=</span> <span class="n">threading</span><span class="o">.</span><span class="n">Lock</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">deque</span><span class="p">,</span> <span class="n">lock</span>
 
 
-<span class="c1"># Dict mapping device to key cache info</span>
+<span class="c1"># One cache per CUDA stream, or per device for non-CUDA tensors.</span>
 <span class="n">_CACHE_STORE</span> <span class="o">=</span> <span class="n">collections</span><span class="o">.</span><span class="n">defaultdict</span><span class="p">(</span><span class="n">_make_cache</span><span class="p">)</span>
 
 
@@ -244,20 +229,38 @@
 <span class="n">CACHE_LOCK_MISSES</span> <span class="o">=</span> <span class="mi">0</span>
 
 
+<div class="viewcode-block" id="csr_pointers_cached">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.csr_pointers_cached">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">csr_pointers_cached</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Finds the pairs for each atom without rearranging the sensitivities or features.</span>
+
+<span class="sd">    For atom i the pair indices are ``order[starts[i]:starts[i + 1]]``, in the</span>
+<span class="sd">    same order as in the original pair list.</span>
+
+<span class="sd">    :param key: (n_pairs,) index tensor, e.g. pair_first or pair_second</span>
+<span class="sd">    :param output_size: number of output rows, including atoms with no neighbors</span>
+<span class="sd">    :return: permutation order, atom indices and starting indices as in :func:`get_id_and_starts`</span>
+<span class="sd">    """</span>
+    <span class="n">entry</span> <span class="o">=</span> <span class="n">_CacheEntry</span><span class="o">.</span><span class="n">lookup_key</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">entry</span><span class="o">.</span><span class="n">argsort</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">key_ids</span><span class="p">,</span> <span class="n">entry</span><span class="o">.</span><span class="n">key_starts</span></div>
+
+
+
 <div class="viewcode-block" id="resort_pairs_cached">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.resort_pairs_cached">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">resort_pairs_cached</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">others</span><span class="p">):</span>
-    <span class="k">global</span> <span class="n">CACHE_LOCK_MISSES</span>
-    <span class="n">deque</span><span class="p">,</span> <span class="n">lock</span> <span class="o">=</span> <span class="n">_CACHE_STORE</span><span class="p">[</span><span class="n">key</span><span class="o">.</span><span class="n">device</span><span class="p">]</span>
-    <span class="n">got_lock</span> <span class="o">=</span> <span class="n">lock</span><span class="o">.</span><span class="n">acquire</span><span class="p">(</span><span class="n">blocking</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">got_lock</span><span class="p">:</span>
-        <span class="n">entry</span> <span class="o">=</span> <span class="n">_CacheEntry</span><span class="o">.</span><span class="n">lookup_key</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">deque</span><span class="p">)</span>
-        <span class="k">if</span> <span class="ow">not</span> <span class="n">entry</span><span class="o">.</span><span class="n">computed</span><span class="p">:</span>
-            <span class="n">entry</span><span class="o">.</span><span class="n">compute_and_store</span><span class="p">()</span>
-        <span class="n">lock</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>
-        <span class="k">return</span> <span class="n">entry</span><span class="o">.</span><span class="n">retrieve</span><span class="p">(</span><span class="n">others</span><span class="p">)</span>
-    <span class="n">CACHE_LOCK_MISSES</span> <span class="o">+=</span> <span class="mi">1</span>
-    <span class="k">return</span> <span class="n">resort_pairs</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">others</span><span class="p">)</span></div>
+<span class="k">def</span><span class="w"> </span><span class="nf">resort_pairs_cached</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">others</span><span class="p">,</span> <span class="n">output_size</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Sorts the pairs according to key, using :func:`csr_pointers_cached` so that we</span>
+<span class="sd">    can reuse the same permutation in successive interaction layers.</span>
+
+<span class="sd">    :param key: (n_pairs,) index tensor, e.g. pair_first or pair_second</span>
+<span class="sd">    :param others: list of tensors to sort in the same order as key</span>
+<span class="sd">    :param output_size: number of atoms, including atoms with no neighbors</span>
+<span class="sd">    :return: permutation, atom indices, starting indices, sorted key and list of sorted tensors</span>
+<span class="sd">    """</span>
+    <span class="n">order</span><span class="p">,</span> <span class="n">key_ids</span><span class="p">,</span> <span class="n">key_starts</span> <span class="o">=</span> <span class="n">csr_pointers_cached</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">order</span><span class="p">,</span> <span class="n">key_ids</span><span class="p">,</span> <span class="n">key_starts</span><span class="p">,</span> <span class="n">key</span><span class="p">[</span><span class="n">order</span><span class="p">],</span> <span class="p">[</span><span class="n">o</span><span class="p">[</span><span class="n">order</span><span class="p">]</span> <span class="k">for</span> <span class="n">o</span> <span class="ow">in</span> <span class="n">others</span><span class="p">]</span></div>
 
 
 
@@ -284,6 +287,37 @@
             <span class="k">yield</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="n">_DEVICE_CONTEXT_LOCK</span><span class="o">.</span><span class="n">release</span><span class="p">()</span>
+
+
+<span class="n">BLOCK_SIZES</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">16</span><span class="p">,</span> <span class="mi">32</span><span class="p">,</span> <span class="mi">64</span><span class="p">,</span> <span class="mi">128</span><span class="p">,</span> <span class="mi">256</span><span class="p">)</span>
+
+<span class="n">_triton_autotuners</span> <span class="o">=</span> <span class="p">[]</span>
+
+
+<div class="viewcode-block" id="register_autotuner">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.register_autotuner">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">register_autotuner</span><span class="p">(</span><span class="n">tuner</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Keep track of a triton autotuner for cache clearing and cleanup after an OOM."""</span>
+    <span class="n">_triton_autotuners</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">tuner</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">tuner</span></div>
+
+
+
+<div class="viewcode-block" id="tuning_parameters">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.utils.html#hippynn.custom_kernels.utils.tuning_parameters">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">tuning_parameters</span><span class="p">(</span><span class="n">rows</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Common inputs to the pruning rules for envsum, tensor_envsum and indexmul."""</span>
+    <span class="c1"># Read the settings and device properties when triton prunes its configurations.</span>
+    <span class="c1"># At import time we don't know which GPU will run the calculation, and on a</span>
+    <span class="c1"># cache hit triton already knows which configuration to use.</span>
+    <span class="n">props</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">get_device_properties</span><span class="p">(</span><span class="n">rows</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+    <span class="n">level</span> <span class="o">=</span> <span class="n">autotune_handler</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">TRITON_AUTOTUNE</span><span class="p">)</span>
+    <span class="c1"># Try smaller tiles below 2048 atoms or pairs. Use the same count bucket</span>
+    <span class="c1"># as the tuning key so every batch in a bucket gets the same choices.</span>
+    <span class="n">count_bucket</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">rows</span><span class="p">)</span><span class="o">.</span><span class="n">bit_length</span><span class="p">()</span> <span class="o">//</span> <span class="mi">4</span>
+    <span class="n">small_grid</span> <span class="o">=</span> <span class="n">count_bucket</span> <span class="o">&lt;</span> <span class="mi">3</span>
+    <span class="k">return</span> <span class="n">level</span><span class="p">,</span> <span class="n">props</span><span class="o">.</span><span class="n">warp_size</span><span class="p">,</span> <span class="n">small_grid</span></div>
+
 </pre></div>
 
            </div>

@@ -192,6 +192,8 @@
 <span class="sd">    :param kernel_string:</span>
 <span class="sd">    :return:</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kernel_string</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">kernel_string</span>
     <span class="n">kernel_string</span> <span class="o">=</span> <span class="n">kernel_string</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
 
     <span class="n">kernel</span> <span class="o">=</span> <span class="p">{</span>
@@ -205,6 +207,20 @@
     <span class="c1"># Now this is an error which is raised in the custom_kernels module.</span>
 
     <span class="k">return</span> <span class="n">kernel</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">autotune_handler</span><span class="p">(</span><span class="n">level</span><span class="p">):</span>
+    <span class="n">level</span> <span class="o">=</span> <span class="n">level</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">level</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"off"</span><span class="p">,</span> <span class="s2">"fast"</span><span class="p">,</span> <span class="s2">"moderate"</span><span class="p">,</span> <span class="s2">"full"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"TRITON_AUTOTUNE must be off, fast, moderate or full"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">level</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">schedule_handler</span><span class="p">(</span><span class="n">schedule</span><span class="p">):</span>
+    <span class="n">schedule</span> <span class="o">=</span> <span class="n">schedule</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+    <span class="k">if</span> <span class="n">schedule</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"postmix"</span><span class="p">,</span> <span class="s2">"premix"</span><span class="p">,</span> <span class="s2">"heuristic"</span><span class="p">,</span> <span class="s2">"auto"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"INTERACTION_SCHEDULE must be postmix, premix, heuristic or auto"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">schedule</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">bool_or_strtobool</span><span class="p">(</span><span class="n">key</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="nb">str</span><span class="p">]):</span>
@@ -256,6 +272,9 @@
     <span class="s2">"DEPRECATION_WARNINGS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"simple"</span><span class="p">,</span> <span class="n">deprecation_handler</span><span class="p">),</span>
     <span class="s2">"USE_ENV_KERNELS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">kernel_handler</span><span class="p">),</span>
     <span class="s2">"USE_TENSOR_ENV_KERNELS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">kernel_handler</span><span class="p">),</span>
+    <span class="s2">"USE_INDEXMUL_KERNELS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">kernel_handler</span><span class="p">),</span>
+    <span class="s2">"INTERACTION_SCHEDULE"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"postmix"</span><span class="p">,</span> <span class="n">schedule_handler</span><span class="p">),</span>
+    <span class="s2">"TRITON_AUTOTUNE"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"fast"</span><span class="p">,</span> <span class="n">autotune_handler</span><span class="p">),</span>
     <span class="s2">"USE_POLYNOMIAL_KERNELS"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">kernel_handler</span><span class="p">),</span>
 <span class="p">}</span>
 

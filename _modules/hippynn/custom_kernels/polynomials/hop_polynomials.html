@@ -110,25 +110,34 @@
              
   <h1>Source code for hippynn.custom_kernels.polynomials.hop_polynomials</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""</span>
-<span class="sd">Representation of the HIP-HOP invariants as polynomials in the components of the tensor features.</span>
+<span class="sd">Computes the coefficients of the HIP-HOP-NN invariants as polynomials in the</span>
+<span class="sd">components of the tensor features.</span>
 
-<span class="sd">A collection of polynomials is stored as its monomials, using:</span>
+<span class="sd">We store the monomials of each polynomial consecutively. For example, for</span>
+<span class="sd">``2 * x[0] * x[1] + x[2]`` we have two monomials with coefficients 2 and 1.</span>
+<span class="sd">Their indices are ``[0, 1]`` and ``[2, -1]``, respectively. The -1 just indicates</span>
+<span class="sd">that there is no second factor in the second monomial.</span>
 
-<span class="sd">- coefs, shape (n_monomials,): the coefficient of each monomial.</span>
-<span class="sd">- terms, shape (n_monomials, degree): the input components multiplied in each monomial, padded with -1.</span>
-<span class="sd">- sizes, shape (n_polynomials,): the number of monomials in each polynomial, whose monomials are contiguous.</span>
-<span class="sd">- n_input: the number of input components.</span>
+<span class="sd">We use the following notation for a set of polynomials:</span>
 
-<span class="sd">The gradient of a collection of polynomials p(x), contracted with the gradient g of the output,</span>
-<span class="sd">is again a collection of polynomials in the input (x, g), so polynomials can be differentiated to any order.</span>
+<span class="sd">* coefs (n_monomials,) floating point tensor of coefficients</span>
+<span class="sd">* terms (n_monomials, degree) index tensor indicating the factors in each monomial</span>
+<span class="sd">* sizes (n_polynomials,) index tensor giving the number of monomials in each polynomial</span>
+<span class="sd">* n_input, the number of components of the input</span>
+
+<span class="sd">The polynomials needed for the backwards pass have the same form. See</span>
+<span class="sd">:func:`polynomial_derivative` and :doc:`/user_guide/ckernels`.</span>
 <span class="sd">"""</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">itertools</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">string</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch.nn.functional</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">F</span>
 
-<span class="c1"># Einsum contractions of tensor features of each order, in the same order as</span>
-<span class="c1"># hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants computes them.</span>
-<span class="c1"># Keep in sync with calc_invariants by hand: entry i is its I[i].</span>
+<span class="c1"># Sums over tensor indices in einsum notation. Entry i gives I[i] in</span>
+<span class="c1"># polynomials_pytorch.calc_invariants. If you change the order in one</span>
+<span class="c1"># place, be sure to change it in the other as well.</span>
 <span class="n">HOP_INVARIANTS</span> <span class="o">=</span> <span class="p">(</span>
     <span class="s2">""</span><span class="p">,</span>
     <span class="s2">"i,i"</span><span class="p">,</span>
@@ -143,30 +152,173 @@
     <span class="s2">"ij,jkl,ikl"</span><span class="p">,</span>
     <span class="s2">"ij,jk,ilm,klm"</span><span class="p">,</span>
     <span class="s2">"ij,ijk,kab,ab"</span><span class="p">,</span>
+    <span class="c1"># Additional contractions from Fig. 5 of arXiv:2611.21308v1. Keep the</span>
+    <span class="c1"># original columns above in place, then add the rank-four contractions</span>
+    <span class="c1"># and the two higher-degree corrections for planar rings (Appendix F).</span>
+    <span class="s2">"ijkl,ijkl"</span><span class="p">,</span>
+    <span class="s2">"imjp,iklm,kljp"</span><span class="p">,</span>
+    <span class="s2">"ik,ikjl,jl"</span><span class="p">,</span>
+    <span class="s2">"ij,iklm,kljm"</span><span class="p">,</span>
+    <span class="s2">"ijo,iko,kmlp,lmjp"</span><span class="p">,</span>
+    <span class="s2">"ijp,iko,kmlo,lmjp"</span><span class="p">,</span>
+    <span class="s2">"ljp,iko,kmio,lmjp"</span><span class="p">,</span>
+    <span class="s2">"ijk,lmn,il,jm,kn"</span><span class="p">,</span>
+    <span class="c1"># Without opt_einsum, torch contracts from left to right. Interleave ranks</span>
+    <span class="c1"># three and four to avoid forming the outer product of all four rank-three tensors.</span>
+    <span class="s2">"def,gfda,abc,lebj,jkl,ihck,ghi"</span><span class="p">,</span>
 <span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_repeated_pairs</span><span class="p">(</span><span class="n">indices</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Group disjoint pairs of factors which give the same tensor contraction."""</span>
+    <span class="c1"># Each input tensor is symmetric. Only its rank and the number of indices</span>
+    <span class="c1"># contracted with the other tensor matter, not the names of the indices.</span>
+    <span class="c1"># Put the lower rank first so the free indices always have the same order.</span>
+    <span class="n">groups</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">order</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)),</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">i</span><span class="p">:</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">[</span><span class="n">i</span><span class="p">]))</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">combinations</span><span class="p">(</span><span class="n">order</span><span class="p">,</span> <span class="mi">2</span><span class="p">):</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">indices</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">indices</span><span class="p">[</span><span class="n">j</span><span class="p">]</span>
+        <span class="n">shared</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">shared</span> <span class="ow">or</span> <span class="nb">len</span><span class="p">(</span><span class="n">shared</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="o">==</span> <span class="nb">len</span><span class="p">(</span><span class="n">b</span><span class="p">):</span>
+            <span class="k">continue</span>
+        <span class="n">pairs</span> <span class="o">=</span> <span class="n">groups</span><span class="o">.</span><span class="n">setdefault</span><span class="p">((</span><span class="nb">len</span><span class="p">(</span><span class="n">a</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">b</span><span class="p">),</span> <span class="nb">len</span><span class="p">(</span><span class="n">shared</span><span class="p">)),</span> <span class="p">[])</span>
+        <span class="k">if</span> <span class="nb">any</span><span class="p">(</span><span class="n">i</span> <span class="ow">in</span> <span class="n">pair</span> <span class="ow">or</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">pair</span> <span class="k">for</span> <span class="n">pair</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">):</span>
+            <span class="k">continue</span>  <span class="c1"># We can only replace each factor once.</span>
+        <span class="n">pairs</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">))</span>
+    <span class="k">return</span> <span class="p">{</span><span class="n">pair</span><span class="p">:</span> <span class="n">uses</span> <span class="k">for</span> <span class="n">pair</span><span class="p">,</span> <span class="n">uses</span> <span class="ow">in</span> <span class="n">groups</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">uses</span><span class="p">)</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">}</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pair_size</span><span class="p">(</span><span class="n">pair</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Number of independent components in the two groups of free indices."""</span>
+    <span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">k</span> <span class="o">=</span> <span class="n">pair</span>
+    <span class="k">return</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">p</span> <span class="o">-</span> <span class="n">k</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="p">(</span><span class="mi">2</span> <span class="o">*</span> <span class="p">(</span><span class="n">q</span> <span class="o">-</span> <span class="n">k</span><span class="p">)</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pair_polynomials</span><span class="p">(</span><span class="n">pair</span><span class="p">,</span> <span class="n">bases</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Compute the independent components of a pair contraction and their Cartesian basis."""</span>
+    <span class="n">p</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">k</span> <span class="o">=</span> <span class="n">pair</span>
+    <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">p</span> <span class="o">-</span> <span class="n">k</span><span class="p">,</span> <span class="n">q</span> <span class="o">-</span> <span class="n">k</span>
+    <span class="c1"># For example, (3, 4, 2) gives U[x,y,z] = sum_ij T[x,i,j] H[i,j,y,z].</span>
+    <span class="c1"># U is symmetric and traceless in y,z, but NOT in all three indices.</span>
+    <span class="c1"># In general we have two separate groups of a and b free indices.</span>
+    <span class="n">left</span> <span class="o">=</span> <span class="n">bases</span><span class="p">[</span><span class="n">a</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">a</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">right</span> <span class="o">=</span> <span class="n">bases</span><span class="p">[</span><span class="n">b</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span> <span class="o">*</span> <span class="n">b</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span>
+    <span class="n">basis</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">kron</span><span class="p">(</span><span class="n">left</span><span class="p">,</span> <span class="n">right</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">((</span><span class="mi">3</span><span class="p">,)</span> <span class="o">*</span> <span class="p">(</span><span class="n">a</span> <span class="o">+</span> <span class="n">b</span><span class="p">)</span> <span class="o">+</span> <span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,))</span>
+
+    <span class="c1"># Sum over the first k Cartesian indices, leaving the two component</span>
+    <span class="c1"># indices last. Each remaining Cartesian entry is a quadratic polynomial.</span>
+    <span class="n">axes</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="n">k</span><span class="p">))</span>
+    <span class="n">coefs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensordot</span><span class="p">(</span><span class="n">bases</span><span class="p">[</span><span class="n">p</span><span class="p">],</span> <span class="n">bases</span><span class="p">[</span><span class="n">q</span><span class="p">],</span> <span class="n">dims</span><span class="o">=</span><span class="p">(</span><span class="n">axes</span><span class="p">,</span> <span class="n">axes</span><span class="p">))</span><span class="o">.</span><span class="n">movedim</span><span class="p">(</span><span class="n">a</span><span class="p">,</span> <span class="o">-</span><span class="mi">2</span><span class="p">)</span>
+
+    <span class="c1"># As in cartesian_irreducible_mapping, keep sorted indices without a</span>
+    <span class="c1"># trailing zz. The trace determines zz from xx and yy in each group.</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">free_indices</span><span class="p">(</span><span class="n">rank</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">[</span><span class="n">i</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">itertools</span><span class="o">.</span><span class="n">combinations_with_replacement</span><span class="p">(</span><span class="nb">range</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span> <span class="n">rank</span><span class="p">)</span> <span class="k">if</span> <span class="n">i</span><span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">:]</span> <span class="o">!=</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">)]</span>
+
+    <span class="n">offsets</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="n">p</span><span class="o">**</span><span class="mi">2</span><span class="p">,</span> <span class="n">q</span><span class="o">**</span><span class="mi">2</span><span class="p">])</span>
+    <span class="n">polynomials</span> <span class="o">=</span> <span class="p">[</span><span class="n">_collect_terms</span><span class="p">(</span><span class="n">coefs</span><span class="p">[</span><span class="n">i</span> <span class="o">+</span> <span class="n">j</span><span class="p">],</span> <span class="n">offsets</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">free_indices</span><span class="p">(</span><span class="n">a</span><span class="p">)</span> <span class="k">for</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">free_indices</span><span class="p">(</span><span class="n">b</span><span class="p">)]</span>
+    <span class="k">return</span> <span class="n">polynomials</span><span class="p">,</span> <span class="n">basis</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_collect_terms</span><span class="p">(</span><span class="n">coef_tensor</span><span class="p">,</span> <span class="n">offsets</span><span class="p">):</span>
+    <span class="c1"># Sort the indices within each monomial so that e.g. x[0]*x[1] and</span>
+    <span class="c1"># x[1]*x[0] get added together, including when contracting equal ranks.</span>
+    <span class="n">nonzero</span> <span class="o">=</span> <span class="n">coef_tensor</span><span class="o">.</span><span class="n">nonzero</span><span class="p">()</span>
+    <span class="n">terms</span><span class="p">,</span> <span class="n">inverse</span> <span class="o">=</span> <span class="p">(</span><span class="n">nonzero</span> <span class="o">+</span> <span class="n">offsets</span><span class="p">)</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">coefs</span> <span class="o">=</span> <span class="n">coef_tensor</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">(</span><span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">inverse</span><span class="p">,</span> <span class="n">coef_tensor</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">nonzero</span><span class="o">.</span><span class="n">T</span><span class="p">)])</span>
+    <span class="n">keep</span> <span class="o">=</span> <span class="n">coefs</span> <span class="o">!=</span> <span class="mi">0</span>
+    <span class="k">return</span> <span class="n">coefs</span><span class="p">[</span><span class="n">keep</span><span class="p">],</span> <span class="n">terms</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span>
 
 
 <div class="viewcode-block" id="invariant_polynomial">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.invariant_polynomial">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">invariant_polynomial</span><span class="p">(</span><span class="n">invariant</span><span class="p">,</span> <span class="n">bases</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">invariant_polynomial</span><span class="p">(</span><span class="n">invariant</span><span class="p">,</span> <span class="n">bases</span><span class="p">,</span> <span class="n">pairs</span><span class="o">=</span><span class="p">(),</span> <span class="n">intermediate</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    :param invariant: einsum contraction of tensors, where the order of each tensor is its number of indices.</span>
-<span class="sd">    :param bases: dict mapping each order l to the cartesian basis of shape (3,)*l + (2l+1,)</span>
-<span class="sd">    :return: coefs, terms of the invariant as a polynomial in the irreducible components of all orders.</span>
+<span class="sd">    Computes the polynomial for one invariant. For example, ``"i,ij,j"``</span>
+<span class="sd">    specifies the product of a vector, a second order tensor and a vector,</span>
+<span class="sd">    summed over i and j.</span>
+
+<span class="sd">    :param invariant: indices to sum over, in einsum notation</span>
+<span class="sd">    :param bases: dictionary giving the Cartesian basis of shape ``(3,)*l + (2*l+1,)`` for each order l</span>
+<span class="sd">    :param pairs: pairs of factors to replace by the intermediate tensor</span>
+<span class="sd">    :param intermediate: Cartesian basis and input column offset of that tensor</span>
+<span class="sd">    :return: coefs and terms for the polynomial in the tensor components</span>
 <span class="sd">    """</span>
     <span class="n">indices</span> <span class="o">=</span> <span class="n">invariant</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
-    <span class="c1"># Contract the bases, keeping the basis axis of each tensor, to get coefficients of all monomials.</span>
-    <span class="n">extra</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">string</span><span class="o">.</span><span class="n">ascii_letters</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">invariant</span><span class="p">][:</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)]</span>
-    <span class="n">equation</span> <span class="o">=</span> <span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="n">e</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">e</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">indices</span><span class="p">,</span> <span class="n">extra</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"-&gt;"</span> <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span>
-    <span class="n">coef_tensor</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="n">equation</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="n">bases</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">i</span><span class="p">)]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">))</span>
+    <span class="c1"># The components of order l start at l**2. The intermediate, if needed,</span>
+    <span class="c1"># follows all the original components, regardless of its number of indices.</span>
+    <span class="n">replaced</span> <span class="o">=</span> <span class="p">{</span><span class="n">i</span> <span class="k">for</span> <span class="n">pair</span> <span class="ow">in</span> <span class="n">pairs</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">pair</span><span class="p">}</span>
+    <span class="n">factors</span> <span class="o">=</span> <span class="p">[(</span><span class="n">s</span><span class="p">,</span> <span class="n">bases</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="n">s</span><span class="p">)],</span> <span class="nb">len</span><span class="p">(</span><span class="n">s</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span> <span class="k">if</span> <span class="n">i</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">replaced</span><span class="p">]</span>
+    <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">:</span>
+        <span class="n">a</span><span class="p">,</span> <span class="n">b</span> <span class="o">=</span> <span class="n">indices</span><span class="p">[</span><span class="n">i</span><span class="p">],</span> <span class="n">indices</span><span class="p">[</span><span class="n">j</span><span class="p">]</span>
+        <span class="n">shared</span> <span class="o">=</span> <span class="nb">set</span><span class="p">(</span><span class="n">a</span><span class="p">)</span><span class="o">.</span><span class="n">intersection</span><span class="p">(</span><span class="n">b</span><span class="p">)</span>
+        <span class="n">free</span> <span class="o">=</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">a</span> <span class="o">+</span> <span class="n">b</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">shared</span><span class="p">)</span>
+        <span class="n">factors</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">free</span><span class="p">,</span> <span class="o">*</span><span class="n">intermediate</span><span class="p">))</span>
 
-    <span class="c1"># Components of order l start at l**2 in the input. Sort terms of each monomial to combine like terms.</span>
-    <span class="n">nonzero</span> <span class="o">=</span> <span class="n">coef_tensor</span><span class="o">.</span><span class="n">nonzero</span><span class="p">()</span>
-    <span class="n">offsets</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">indices</span><span class="p">])</span>
-    <span class="n">terms</span><span class="p">,</span> <span class="n">inverse</span> <span class="o">=</span> <span class="p">(</span><span class="n">nonzero</span> <span class="o">+</span> <span class="n">offsets</span><span class="p">)</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">values</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-    <span class="n">coefs</span> <span class="o">=</span> <span class="n">coef_tensor</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">(</span><span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">inverse</span><span class="p">,</span> <span class="n">coef_tensor</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">nonzero</span><span class="o">.</span><span class="n">T</span><span class="p">)])</span>
-    <span class="n">keep</span> <span class="o">=</span> <span class="n">coefs</span> <span class="o">!=</span> <span class="mi">0</span>
-    <span class="k">return</span> <span class="n">coefs</span><span class="p">[</span><span class="n">keep</span><span class="p">],</span> <span class="n">terms</span><span class="p">[</span><span class="n">keep</span><span class="p">]</span></div>
+    <span class="c1"># Leave one extra index for each tensor. These indices tell us which</span>
+    <span class="c1"># components multiply each coefficient.</span>
+    <span class="n">labels</span><span class="p">,</span> <span class="n">maps</span><span class="p">,</span> <span class="n">offsets</span> <span class="o">=</span> <span class="nb">zip</span><span class="p">(</span><span class="o">*</span><span class="n">factors</span><span class="p">)</span>
+    <span class="n">extra</span> <span class="o">=</span> <span class="p">[</span><span class="n">c</span> <span class="k">for</span> <span class="n">c</span> <span class="ow">in</span> <span class="n">string</span><span class="o">.</span><span class="n">ascii_letters</span> <span class="k">if</span> <span class="n">c</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">invariant</span><span class="p">][:</span> <span class="nb">len</span><span class="p">(</span><span class="n">factors</span><span class="p">)]</span>
+    <span class="n">equation</span> <span class="o">=</span> <span class="s2">","</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="n">e</span> <span class="k">for</span> <span class="n">i</span><span class="p">,</span> <span class="n">e</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">labels</span><span class="p">,</span> <span class="n">extra</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span> <span class="o">+</span> <span class="s2">"-&gt;"</span> <span class="o">+</span> <span class="s2">""</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">extra</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">_collect_terms</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="n">equation</span><span class="p">,</span> <span class="o">*</span><span class="n">maps</span><span class="p">),</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">(</span><span class="n">offsets</span><span class="p">))</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_polynomial_table</span><span class="p">(</span><span class="n">polynomials</span><span class="p">,</span> <span class="n">n_input</span><span class="p">):</span>
+    <span class="n">degree</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">terms</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">)</span>
+    <span class="n">coefs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">coefs</span> <span class="k">for</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
+    <span class="n">terms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">F</span><span class="o">.</span><span class="n">pad</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="n">value</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">terms</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
+    <span class="n">sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">coefs</span><span class="p">)</span> <span class="k">for</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">terms</span><span class="p">,</span> <span class="n">sizes</span><span class="p">,</span> <span class="n">n_input</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_invariant_basis</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">):</span>
+    <span class="n">bases</span> <span class="o">=</span> <span class="p">{</span><span class="n">l</span><span class="p">:</span> <span class="n">b</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span> <span class="k">for</span> <span class="n">l</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">bases</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
+    <span class="n">bases</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">bases</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># The order 0 basis is stored with shape (1, 1).</span>
+    <span class="n">invariants</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">invariant</span> <span class="ow">in</span> <span class="n">HOP_INVARIANTS</span><span class="p">:</span>
+        <span class="n">indices</span> <span class="o">=</span> <span class="n">invariant</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">n_max</span> <span class="ow">and</span> <span class="nb">max</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span> <span class="n">indices</span><span class="p">))</span> <span class="o">&lt;=</span> <span class="n">l_max</span><span class="p">:</span>
+            <span class="n">invariants</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">invariant</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">invariants</span><span class="p">,</span> <span class="n">bases</span>
+
+
+<div class="viewcode-block" id="hop_polynomial_stages">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.hop_polynomial_stages">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">hop_polynomial_stages</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">factor</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Build the invariant table, optionally preceded by one table of shared intermediate components."""</span>
+    <span class="k">with</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">):</span>
+        <span class="n">invariants</span><span class="p">,</span> <span class="n">bases</span> <span class="o">=</span> <span class="n">_invariant_basis</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">)</span>
+        <span class="n">n_input</span> <span class="o">=</span> <span class="p">(</span><span class="n">l_max</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span>
+
+        <span class="c1"># TODO: make better system for deciding on intermediates.</span>
+        <span class="c1"># Writing and reading another tensor costs a kernel launch and memory.</span>
+        <span class="c1"># Only introduce one when we can use it at least three times in a single</span>
+        <span class="c1"># invariant. Prefer more uses, then fewer components to store. For Eq. (9)</span>
+        <span class="c1"># this selects (3, 4, 2) with 15 components over (3, 4, 1) with 35.</span>
+        <span class="n">best_pair</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">best_score</span> <span class="o">=</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">factor</span> <span class="ow">and</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">6</span><span class="p">:</span>  <span class="c1"># Three disjoint pairs require at least six factors.</span>
+            <span class="n">repeated</span> <span class="o">=</span> <span class="p">{</span><span class="n">s</span><span class="p">:</span> <span class="n">_repeated_pairs</span><span class="p">(</span><span class="n">s</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">))</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">invariants</span><span class="p">}</span>
+            <span class="k">for</span> <span class="n">groups</span> <span class="ow">in</span> <span class="n">repeated</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+                <span class="k">for</span> <span class="n">pair</span><span class="p">,</span> <span class="n">uses</span> <span class="ow">in</span> <span class="n">groups</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
+                    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">uses</span><span class="p">)</span> <span class="o">&lt;</span> <span class="mi">3</span><span class="p">:</span>
+                        <span class="k">continue</span>
+                    <span class="n">score</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">uses</span><span class="p">),</span> <span class="o">-</span><span class="n">_pair_size</span><span class="p">(</span><span class="n">pair</span><span class="p">)</span>
+                    <span class="k">if</span> <span class="n">score</span> <span class="o">&gt;</span> <span class="n">best_score</span><span class="p">:</span>
+                        <span class="n">best_pair</span><span class="p">,</span> <span class="n">best_score</span> <span class="o">=</span> <span class="n">pair</span><span class="p">,</span> <span class="n">score</span>
+
+        <span class="k">if</span> <span class="n">best_pair</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="p">(</span><span class="n">_polynomial_table</span><span class="p">([</span><span class="n">invariant_polynomial</span><span class="p">(</span><span class="n">s</span><span class="p">,</span> <span class="n">bases</span><span class="p">)</span> <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">invariants</span><span class="p">],</span> <span class="n">n_input</span><span class="p">),)</span>
+
+        <span class="n">components</span><span class="p">,</span> <span class="n">basis</span> <span class="o">=</span> <span class="n">_pair_polynomials</span><span class="p">(</span><span class="n">best_pair</span><span class="p">,</span> <span class="n">bases</span><span class="p">)</span>
+        <span class="n">polynomials</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">invariant</span> <span class="ow">in</span> <span class="n">invariants</span><span class="p">:</span>
+            <span class="c1"># Once we have the intermediate we can reuse it for smaller invariants</span>
+            <span class="c1"># too. For instance ijp,iko,kmlo,lmjp becomes the squared norm of U.</span>
+            <span class="n">pairs</span> <span class="o">=</span> <span class="n">repeated</span><span class="p">[</span><span class="n">invariant</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">best_pair</span><span class="p">,</span> <span class="p">())</span>
+            <span class="n">polynomials</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">invariant_polynomial</span><span class="p">(</span><span class="n">invariant</span><span class="p">,</span> <span class="n">bases</span><span class="p">,</span> <span class="n">pairs</span><span class="p">,</span> <span class="p">(</span><span class="n">basis</span><span class="p">,</span> <span class="n">n_input</span><span class="p">)))</span>
+        <span class="k">return</span> <span class="n">_polynomial_table</span><span class="p">(</span><span class="n">components</span><span class="p">,</span> <span class="n">n_input</span><span class="p">),</span> <span class="n">_polynomial_table</span><span class="p">(</span><span class="n">polynomials</span><span class="p">,</span> <span class="n">n_input</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="n">components</span><span class="p">))</span></div>
 
 
 
@@ -174,24 +326,15 @@
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.hop_polynomials">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">hop_polynomials</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    :param l_max: maximum tensor order.</span>
-<span class="sd">    :param n_max: maximum number of tensors in each invariant.</span>
-<span class="sd">    :param bases: dict mapping each order up to l_max to its cartesian basis.</span>
-<span class="sd">    :return: coefs, terms, sizes, n_input of the invariants as computed by calc_invariants.</span>
-<span class="sd">    """</span>
-    <span class="n">bases</span> <span class="o">=</span> <span class="p">{</span><span class="n">l</span><span class="p">:</span> <span class="n">b</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span> <span class="k">for</span> <span class="n">l</span><span class="p">,</span> <span class="n">b</span> <span class="ow">in</span> <span class="n">bases</span><span class="o">.</span><span class="n">items</span><span class="p">()}</span>
-    <span class="n">bases</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">=</span> <span class="n">bases</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># The order 0 basis is stored with shape (1, 1).</span>
-    <span class="n">polynomials</span> <span class="o">=</span> <span class="p">[]</span>
-    <span class="k">for</span> <span class="n">invariant</span> <span class="ow">in</span> <span class="n">HOP_INVARIANTS</span><span class="p">:</span>
-        <span class="n">indices</span> <span class="o">=</span> <span class="n">invariant</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">","</span><span class="p">)</span>
-        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">indices</span><span class="p">)</span> <span class="o">&lt;=</span> <span class="n">n_max</span> <span class="ow">and</span> <span class="nb">max</span><span class="p">(</span><span class="nb">map</span><span class="p">(</span><span class="nb">len</span><span class="p">,</span> <span class="n">indices</span><span class="p">))</span> <span class="o">&lt;=</span> <span class="n">l_max</span><span class="p">:</span>
-            <span class="n">polynomials</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">invariant_polynomial</span><span class="p">(</span><span class="n">invariant</span><span class="p">,</span> <span class="n">bases</span><span class="p">))</span>
+<span class="sd">    Computes the polynomials for the invariants used in calc_invariants, in the same order,</span>
+<span class="sd">    expanded in the original inputs without introducing intermediate tensors.</span>
 
-    <span class="n">degree</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">terms</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">)</span>
-    <span class="n">coefs</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">coefs</span> <span class="k">for</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
-    <span class="n">terms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">F</span><span class="o">.</span><span class="n">pad</span><span class="p">(</span><span class="n">terms</span><span class="p">,</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">degree</span> <span class="o">-</span> <span class="n">terms</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]),</span> <span class="n">value</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span> <span class="k">for</span> <span class="n">_</span><span class="p">,</span> <span class="n">terms</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
-    <span class="n">sizes</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">tensor</span><span class="p">([</span><span class="nb">len</span><span class="p">(</span><span class="n">coefs</span><span class="p">)</span> <span class="k">for</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">_</span> <span class="ow">in</span> <span class="n">polynomials</span><span class="p">])</span>
-    <span class="k">return</span> <span class="n">coefs</span><span class="p">,</span> <span class="n">terms</span><span class="p">,</span> <span class="n">sizes</span><span class="p">,</span> <span class="p">(</span><span class="n">l_max</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">**</span> <span class="mi">2</span></div>
+<span class="sd">    :param l_max: maximum tensor order</span>
+<span class="sd">    :param n_max: maximum number of tensors multiplied together in an invariant</span>
+<span class="sd">    :param bases: dictionary giving the Cartesian basis for each order through l_max</span>
+<span class="sd">    :return: coefs, terms, sizes and n_input as described above</span>
+<span class="sd">    """</span>
+    <span class="k">return</span> <span class="n">hop_polynomial_stages</span><span class="p">(</span><span class="n">l_max</span><span class="p">,</span> <span class="n">n_max</span><span class="p">,</span> <span class="n">bases</span><span class="p">,</span> <span class="n">factor</span><span class="o">=</span><span class="kc">False</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span></div>
 
 
 
@@ -199,21 +342,33 @@
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.polynomial_derivative">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">polynomial_derivative</span><span class="p">(</span><span class="n">coefs</span><span class="p">,</span> <span class="n">terms</span><span class="p">,</span> <span class="n">sizes</span><span class="p">,</span> <span class="n">n_input</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Computes the polynomials sum_j g_j dp_j/dx_i for each input component i, with input (x, g).</span>
+<span class="sd">    Computes the polynomials needed in the backwards pass.</span>
 
-<span class="sd">    :return: coefs, terms, sizes, n_input of the derivative polynomials, with the same degree.</span>
+<span class="sd">    If p is the result of evaluating the original polynomials at x, and g is the</span>
+<span class="sd">    gradient of the loss with respect to p, we need ``sum_j g[j] * dp[j]/dx[i]``</span>
+<span class="sd">    for each input i. This is a polynomial of the same degree in the combined</span>
+<span class="sd">    inputs (x, g).</span>
+
+<span class="sd">    :param coefs: (n_monomials,) floating point tensor of coefficients</span>
+<span class="sd">    :param terms: (n_monomials, degree) index tensor indicating the factors in each monomial</span>
+<span class="sd">    :param sizes: (n_polynomials,) number of monomials in each polynomial</span>
+<span class="sd">    :param n_input: number of components of x</span>
+<span class="sd">    :return: coefs, terms, sizes and n_input for the backwards pass</span>
 <span class="sd">    """</span>
     <span class="n">n_monomials</span><span class="p">,</span> <span class="n">degree</span> <span class="o">=</span> <span class="n">terms</span><span class="o">.</span><span class="n">shape</span>
     <span class="n">grad_terms</span> <span class="o">=</span> <span class="n">n_input</span> <span class="o">+</span> <span class="n">torch</span><span class="o">.</span><span class="n">repeat_interleave</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">arange</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">sizes</span><span class="p">),</span> <span class="n">device</span><span class="o">=</span><span class="n">terms</span><span class="o">.</span><span class="n">device</span><span class="p">),</span> <span class="n">sizes</span><span class="p">)</span>
 
-    <span class="c1"># Differentiate each monomial with respect to the term in each position, replacing it by the output gradient.</span>
+    <span class="c1"># For each occurrence of x[i] in a monomial of p[j], replace that factor</span>
+    <span class="c1"># by g[j]. The indices for g start at n_input, just after the last component of x.</span>
     <span class="n">replace</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">eye</span><span class="p">(</span><span class="n">degree</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">bool</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">terms</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
     <span class="n">d_terms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="n">replace</span><span class="p">,</span> <span class="n">grad_terms</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">terms</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">,</span> <span class="p">:])</span>
     <span class="n">d_coefs</span> <span class="o">=</span> <span class="n">coefs</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">]</span><span class="o">.</span><span class="n">expand</span><span class="p">(</span><span class="n">n_monomials</span><span class="p">,</span> <span class="n">degree</span><span class="p">)</span>
     <span class="n">valid</span> <span class="o">=</span> <span class="n">terms</span> <span class="o">&gt;=</span> <span class="mi">0</span>
     <span class="n">wrt</span><span class="p">,</span> <span class="n">d_terms</span><span class="p">,</span> <span class="n">d_coefs</span> <span class="o">=</span> <span class="n">terms</span><span class="p">[</span><span class="n">valid</span><span class="p">],</span> <span class="n">d_terms</span><span class="p">[</span><span class="n">valid</span><span class="p">],</span> <span class="n">d_coefs</span><span class="p">[</span><span class="n">valid</span><span class="p">]</span>
 
-    <span class="c1"># Combine like terms; sorting descending keeps the -1 padding last. Unique sorts monomials by wrt.</span>
+    <span class="c1"># Add up like terms, keeping the -1 padding at the end. The first column</span>
+    <span class="c1"># of the keys is the index i we differentiated with respect to, so unique</span>
+    <span class="c1"># also puts the monomials for each component of the gradient together.</span>
     <span class="n">d_terms</span> <span class="o">=</span> <span class="n">d_terms</span><span class="o">.</span><span class="n">sort</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">descending</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">values</span>
     <span class="n">keys</span><span class="p">,</span> <span class="n">inverse</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">cat</span><span class="p">([</span><span class="n">wrt</span><span class="p">[:,</span> <span class="kc">None</span><span class="p">],</span> <span class="n">d_terms</span><span class="p">],</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unique</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">return_inverse</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="n">d_coefs</span> <span class="o">=</span> <span class="n">d_coefs</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">(</span><span class="n">keys</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">inverse</span><span class="p">,</span> <span class="n">d_coefs</span><span class="p">)</span>

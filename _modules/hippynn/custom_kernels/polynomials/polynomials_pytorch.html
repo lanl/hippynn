@@ -110,19 +110,36 @@
              
   <h1>Source code for hippynn.custom_kernels.polynomials.polynomials_pytorch</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""</span>
-<span class="sd">Pure pytorch implementation of the HIP-HOP invariants.</span>
+<span class="sd">Pure pytorch implementation of hop_invariants.</span>
+
+<span class="sd">See the :doc:`/user_guide/ckernels` section of the documentation for more information.</span>
 <span class="sd">"""</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Dict</span><span class="p">,</span> <span class="n">List</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">torch</span><span class="w"> </span><span class="kn">import</span> <span class="n">Tensor</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">PolynomialKernels</span>
 
 
-<span class="c1"># Note:! Jitting this function with torch.jit.script is broken, memory leak</span>
+<span class="c1"># Note: We have encountered a memory leak when using torch.jit.script on this function.</span>
 <span class="c1"># The order of the invariants I[i] must match HOP_INVARIANTS in hop_polynomials.</span>
 <div class="viewcode-block" id="calc_invariants">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.polynomials_pytorch.html#hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">calc_invariants</span><span class="p">(</span><span class="n">l_max</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">n_max</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">tensor_features</span><span class="p">,</span> <span class="n">C</span><span class="p">:</span> <span class="n">List</span><span class="p">[</span><span class="n">Tensor</span><span class="p">]):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Computes the rotational invariants of the tensor features in HIP-HOP-NN.</span>
+
+<span class="sd">    We do the same calculation for each feature of each atom, so we combine</span>
+<span class="sd">    the atom and feature indices into one index, with ``n_points = n_atoms * nf_out``.</span>
+<span class="sd">    The number of components of each tensor feature is ``n_tensor = (l_max + 1)**2``.</span>
+
+<span class="sd">    :param l_max: maximum tensor order</span>
+<span class="sd">    :param n_max: maximum number of tensors multiplied together in an invariant</span>
+<span class="sd">    :param tensor_features: (n_points, n_tensor) floating point tensor</span>
+<span class="sd">    :param C: list of tensors giving the Cartesian basis for each order. The custom</span>
+<span class="sd">        kernels assume the same basis as in HIP-HOP-NN when reusing polynomials.</span>
+<span class="sd">    :return: invariants (n_points, n_invariants) floating point tensor</span>
+<span class="sd">    """</span>
     <span class="n">intermediates</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">invariants</span><span class="p">:</span> <span class="n">Dict</span><span class="p">[</span><span class="nb">int</span><span class="p">,</span> <span class="n">Tensor</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="n">im</span> <span class="o">=</span> <span class="n">intermediates</span>
@@ -138,6 +155,8 @@
         <span class="n">s</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">q</span> <span class="o">=</span> <span class="n">tensor_features</span><span class="o">.</span><span class="n">split</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
     <span class="k">elif</span> <span class="n">l_max</span> <span class="o">==</span> <span class="mi">3</span><span class="p">:</span>
         <span class="n">s</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">t</span> <span class="o">=</span> <span class="n">tensor_features</span><span class="o">.</span><span class="n">split</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">7</span><span class="p">],</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="n">l_max</span> <span class="o">==</span> <span class="mi">4</span><span class="p">:</span>
+        <span class="n">s</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">q</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">h</span> <span class="o">=</span> <span class="n">tensor_features</span><span class="o">.</span><span class="n">split</span><span class="p">([</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">9</span><span class="p">],</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Invalid l_max:</span><span class="si">{</span><span class="n">l_max</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
 
@@ -146,7 +165,6 @@
         <span class="k">if</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
             <span class="n">I</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">v</span> <span class="o">*</span> <span class="n">v</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>  <span class="c1"># no matmul required</span>
 
-    <span class="n">c2_flat</span> <span class="o">=</span> <span class="n">C</span><span class="p">[</span><span class="mi">2</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">9</span><span class="p">,</span> <span class="mi">5</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">l_max</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
             <span class="c1"># a=im['a'] = torch.einsum('bij,bik-&gt;bjk',q,q) # n = 2</span>
@@ -229,6 +247,28 @@
             <span class="c1"># I[12] = torch.einsum('bi,bi-&gt;b',e,e)</span>
             <span class="c1"># I[12] = torch.einsum('bi,bi-&gt;b',e,e) # no change</span>
             <span class="n">I</span><span class="p">[</span><span class="mi">12</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span><span class="n">e</span> <span class="o">*</span> <span class="n">e</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="c1"># Figure 5 of arXiv:2611.21308v1. Use the Cartesian tensors directly here</span>
+    <span class="c1"># so we can check the polynomial factorization against the original sums.</span>
+    <span class="c1"># z is the point index. a_half and b_half above have ranks two and three.</span>
+    <span class="k">if</span> <span class="n">l_max</span> <span class="o">&gt;=</span> <span class="mi">4</span> <span class="ow">and</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">2</span><span class="p">:</span>
+        <span class="n">h_cart</span> <span class="o">=</span> <span class="p">(</span><span class="n">h</span> <span class="o">@</span> <span class="n">C</span><span class="p">[</span><span class="mi">4</span><span class="p">]</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">81</span><span class="p">,</span> <span class="mi">9</span><span class="p">)</span><span class="o">.</span><span class="n">T</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">)</span>
+        <span class="n">I</span><span class="p">[</span><span class="mi">13</span><span class="p">]</span> <span class="o">=</span> <span class="n">h_cart</span><span class="o">.</span><span class="n">square</span><span class="p">()</span><span class="o">.</span><span class="n">flatten</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">3</span><span class="p">:</span>
+            <span class="n">I</span><span class="p">[</span><span class="mi">14</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zimjp,ziklm,zkljp-&gt;z"</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">)</span>
+            <span class="n">I</span><span class="p">[</span><span class="mi">15</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zik,zikjl,zjl-&gt;z"</span><span class="p">,</span> <span class="n">a_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">a_half</span><span class="p">)</span>
+            <span class="n">I</span><span class="p">[</span><span class="mi">16</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zij,ziklm,zkljm-&gt;z"</span><span class="p">,</span> <span class="n">a_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">4</span><span class="p">:</span>
+            <span class="n">I</span><span class="p">[</span><span class="mi">17</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zijo,ziko,zkmlp,zlmjp-&gt;z"</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">)</span>
+            <span class="n">I</span><span class="p">[</span><span class="mi">18</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zijp,ziko,zkmlo,zlmjp-&gt;z"</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">)</span>
+            <span class="n">I</span><span class="p">[</span><span class="mi">19</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zljp,ziko,zkmio,zlmjp-&gt;z"</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">l_max</span> <span class="o">&gt;=</span> <span class="mi">3</span> <span class="ow">and</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">5</span><span class="p">:</span>
+        <span class="n">I</span><span class="p">[</span><span class="mi">20</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zijk,zlmn,zil,zjm,zkn-&gt;z"</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">a_half</span><span class="p">,</span> <span class="n">a_half</span><span class="p">,</span> <span class="n">a_half</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">l_max</span> <span class="o">&gt;=</span> <span class="mi">4</span> <span class="ow">and</span> <span class="n">n_max</span> <span class="o">&gt;=</span> <span class="mi">7</span><span class="p">:</span>
+        <span class="c1"># Interleave ranks three and four to avoid a large outer product if</span>
+        <span class="c1"># opt_einsum is not installed and torch contracts from left to right.</span>
+        <span class="n">I</span><span class="p">[</span><span class="mi">21</span><span class="p">]</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"zdef,zgfda,zabc,zghi,zihck,zjkl,zlebj-&gt;z"</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">,</span> <span class="n">b_half</span><span class="p">,</span> <span class="n">h_cart</span><span class="p">)</span>
 
     <span class="n">invariants</span> <span class="o">=</span> <span class="p">[</span><span class="n">invariants</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">invariants</span><span class="o">.</span><span class="n">keys</span><span class="p">())]</span>
 

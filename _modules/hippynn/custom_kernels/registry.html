@@ -109,9 +109,7 @@
            <div itemprop="articleBody">
              
   <h1>Source code for hippynn.custom_kernels.registry</h1><div class="highlight"><pre>
-<span></span><span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
-
-<span class="kn">from</span><span class="w"> </span><span class="nn">hippynn</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
+<span></span><span class="kn">from</span><span class="w"> </span><span class="nn">hippynn</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hippynn.custom_kernels.env.autograd_wrapper</span><span class="w"> </span><span class="kn">import</span> <span class="n">wrap_envops</span>
 
 
@@ -119,12 +117,15 @@
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.registry.html#hippynn.custom_kernels.registry.KernelRegistry">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">KernelRegistry</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Base class for a family of custom kernel operations.</span>
-<span class="sd">    Each subclass keeps its own registry of implementations by name.</span>
+<span class="sd">    Base class for registering implementations of a family of custom kernels.</span>
+<span class="sd">    For example, MessagePassingKernels keeps track of the implementations of</span>
+<span class="sd">    envsum, sensesum and featsum. The same name, e.g. "triton", can be used</span>
+<span class="sd">    in several families.</span>
 <span class="sd">    """</span>
 
-    <span class="n">ops</span> <span class="o">=</span> <span class="p">()</span>  <span class="c1"># Names of the operations provided by each implementation of this family.</span>
-    <span class="n">setting</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Name of the setting selecting the implementation of this family, required; see select_implementation.</span>
+    <span class="n">ops</span> <span class="o">=</span> <span class="p">()</span>  <span class="c1"># Names of the functions to provide, in order.</span>
+    <span class="n">setting</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Each subclass must specify which setting to use, e.g. USE_ENV_KERNELS.</span>
+    <span class="n">recommended</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"pytorch"</span><span class="p">,)</span>  <span class="c1"># In order of preference, with pytorch last.</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__init_subclass__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">__init_subclass__</span><span class="p">(</span><span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
@@ -132,8 +133,8 @@
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">impl_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="o">*</span><span class="n">impls</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        :param impl_name: name for implementation. Under "auto", the implementation with the active name is used; see select_implementation.</span>
-<span class="sd">        :param impls: autograd-capable implementations of each operation in ``ops``.</span>
+<span class="sd">        :param impl_name: name of the implementation</span>
+<span class="sd">        :param impls: functions supporting pytorch autograd, in the order given by ``ops``</span>
 <span class="sd">        """</span>
         <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">impls</span><span class="p">)</span> <span class="o">!=</span> <span class="nb">len</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">ops</span><span class="p">):</span>
             <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">type</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> requires implementations of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">ops</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
@@ -141,14 +142,16 @@
             <span class="nb">setattr</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">op</span><span class="p">,</span> <span class="n">impl</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">impl_name</span><span class="p">)</span>
 
+    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">_check_name</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">impl_name</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">impl_name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Already have implementation of kernels named </span><span class="si">{</span><span class="n">impl_name</span><span class="si">}</span><span class="s2">!"</span><span class="p">)</span>
+
 <div class="viewcode-block" id="KernelRegistry.register">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.registry.html#hippynn.custom_kernels.registry.KernelRegistry.register">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">register</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">impl_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">):</span>
-        <span class="n">impl_name</span> <span class="o">=</span> <span class="n">impl_name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
-        <span class="k">if</span> <span class="n">impl_name</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="p">:</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Already have implementation of kernels named </span><span class="si">{</span><span class="n">impl_name</span><span class="si">}</span><span class="s2">!"</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="bp">self</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="p">[</span><span class="n">impl_name</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span></div>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_name</span><span class="p">(</span><span class="n">impl_name</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="p">[</span><span class="n">impl_name</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span> <span class="o">=</span> <span class="bp">self</span></div>
 
 
 <div class="viewcode-block" id="KernelRegistry.get_implementation">
@@ -156,12 +159,14 @@
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">get_implementation</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">impl_name</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Look up an implementation by name, irrespective of the kernel settings.</span>
 
-<span class="sd">        :param impl_name:</span>
-<span class="sd">        :return:</span>
-<span class="sd">        :raises CustomKernelError: if implementation is not available or known.</span>
+<span class="sd">        :param impl_name: name of the implementation</span>
+<span class="sd">        :return: the registered implementation of this family of kernels</span>
+<span class="sd">        :raises CustomKernelError: if the implementation is not available</span>
 <span class="sd">        """</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">.</span><span class="w"> </span><span class="kn">import</span> <span class="n">CustomKernelError</span>
+
         <span class="k">try</span><span class="p">:</span>
             <span class="n">impl</span> <span class="o">=</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="p">[</span><span class="n">impl_name</span><span class="o">.</span><span class="n">lower</span><span class="p">()]</span>
         <span class="k">except</span> <span class="ne">KeyError</span><span class="p">:</span>
@@ -176,8 +181,8 @@
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        Return the available implementations of the custom kernels.</span>
 
-<span class="sd">        :param hidden: Show all implementations, even those which have no improved performance characteristics.</span>
-<span class="sd">        :return:</span>
+<span class="sd">        :param hidden: include implementations whose names start with an underscore</span>
+<span class="sd">        :return: list of names of the available implementations</span>
 <span class="sd">        """</span>
 
         <span class="k">return</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="o">.</span><span class="n">keys</span><span class="p">()</span> <span class="k">if</span> <span class="n">hidden</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">k</span><span class="o">.</span><span class="n">startswith</span><span class="p">(</span><span class="s2">"_"</span><span class="p">)]</span></div>
@@ -188,26 +193,39 @@
     <span class="nd">@classmethod</span>
     <span class="k">def</span><span class="w"> </span><span class="nf">select_implementation</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">active</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        Return the implementation selected by the setting of this family, which takes the same values as USE_CUSTOM_KERNELS.</span>
-<span class="sd">        "auto" inherits `active`, using the pytorch implementation if this family does not implement it.</span>
+<span class="sd">        Selects the implementation to use for this family of kernels.</span>
 
-<span class="sd">        :param active: implementation selected for all custom kernels.</span>
-<span class="sd">        :return:</span>
-<span class="sd">        :raises CustomKernelError: if the selected implementation is not available.</span>
+<span class="sd">        With the default setting of "auto", use the first available recommendation</span>
+<span class="sd">        for the requested package. If no package was specified, consider them all.</span>
+<span class="sd">        An explicit family setting selects one particular implementation instead.</span>
+
+<span class="sd">        :param active: global selection passed to set_custom_kernels</span>
+<span class="sd">        :return: the selected implementation for this family</span>
+<span class="sd">        :raises CustomKernelError: if a required implementation is not available</span>
 <span class="sd">        """</span>
-        <span class="kn">from</span><span class="w"> </span><span class="nn">.</span><span class="w"> </span><span class="kn">import</span> <span class="n">CustomKernelError</span><span class="p">,</span> <span class="n">_RECOMMENDED_CUSTOM_KERNELS</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.</span><span class="w"> </span><span class="kn">import</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">,</span> <span class="n">CustomKernelError</span>
 
-        <span class="n">impl_name</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="n">setting</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">impl_name</span> <span class="ow">is</span> <span class="kc">False</span><span class="p">:</span>
-            <span class="n">impl_name</span> <span class="o">=</span> <span class="s2">"pytorch"</span>
-        <span class="k">elif</span> <span class="n">impl_name</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
-            <span class="n">recommended</span> <span class="o">=</span> <span class="p">[</span><span class="n">k</span> <span class="k">for</span> <span class="n">k</span> <span class="ow">in</span> <span class="n">_RECOMMENDED_CUSTOM_KERNELS</span> <span class="k">if</span> <span class="n">k</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="p">]</span>
-            <span class="k">if</span> <span class="ow">not</span> <span class="n">recommended</span><span class="p">:</span>
-                <span class="k">raise</span> <span class="n">CustomKernelError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Recommended </span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> are not available, but they were required by </span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="n">setting</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-            <span class="n">impl_name</span> <span class="o">=</span> <span class="n">recommended</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">elif</span> <span class="n">impl_name</span> <span class="o">==</span> <span class="s2">"auto"</span><span class="p">:</span>
-            <span class="n">impl_name</span> <span class="o">=</span> <span class="n">active</span> <span class="k">if</span> <span class="n">active</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_registered_implementations</span> <span class="k">else</span> <span class="s2">"pytorch"</span>
-        <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">get_implementation</span><span class="p">(</span><span class="n">impl_name</span><span class="p">)</span></div>
+        <span class="n">choice</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">settings</span><span class="p">,</span> <span class="bp">cls</span><span class="o">.</span><span class="n">setting</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">choice</span> <span class="ow">is</span> <span class="kc">False</span> <span class="ow">or</span> <span class="n">choice</span> <span class="o">==</span> <span class="s2">"pytorch"</span><span class="p">:</span>
+            <span class="n">active</span> <span class="o">=</span> <span class="s2">"pytorch"</span>
+        <span class="k">elif</span> <span class="n">choice</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+            <span class="n">active</span> <span class="o">=</span> <span class="s2">"auto"</span>  <span class="c1"># Require an accelerated implementation, regardless of the global setting.</span>
+        <span class="k">elif</span> <span class="n">choice</span> <span class="o">!=</span> <span class="s2">"auto"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">get_implementation</span><span class="p">(</span><span class="n">choice</span><span class="p">)</span>
+
+        <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">recommended</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">name</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">cls</span><span class="o">.</span><span class="n">_registered_implementations</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="c1"># Sparse is built into pytorch, but an explicit "pytorch" still means dense.</span>
+            <span class="n">package</span> <span class="o">=</span> <span class="n">name</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"_"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">if</span> <span class="n">name</span> <span class="o">!=</span> <span class="s2">"sparse"</span> <span class="ow">and</span> <span class="n">package</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">package</span> <span class="o">==</span> <span class="s2">"pytorch"</span> <span class="ow">and</span> <span class="n">choice</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">CustomKernelError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="n">setting</span><span class="si">}</span><span class="s2"> requires accelerated </span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2">, but none are available."</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">active</span> <span class="o">==</span> <span class="s2">"auto"</span> <span class="ow">or</span> <span class="n">package</span> <span class="o">==</span> <span class="n">active</span> <span class="ow">or</span> <span class="n">package</span> <span class="o">==</span> <span class="s2">"pytorch"</span><span class="p">:</span>
+                <span class="k">return</span> <span class="bp">cls</span><span class="o">.</span><span class="n">get_implementation</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+
+        <span class="k">raise</span> <span class="n">CustomKernelError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No implementation of </span><span class="si">{</span><span class="bp">cls</span><span class="o">.</span><span class="vm">__name__</span><span class="si">}</span><span class="s2"> is available."</span><span class="p">)</span></div>
 </div>
 
 
@@ -217,28 +235,9 @@
 <span class="k">class</span><span class="w"> </span><span class="nc">MessagePassingKernels</span><span class="p">(</span><span class="n">KernelRegistry</span><span class="p">):</span>
     <span class="n">ops</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"envsum"</span><span class="p">,</span> <span class="s2">"sensesum"</span><span class="p">,</span> <span class="s2">"featsum"</span><span class="p">)</span>
     <span class="n">setting</span> <span class="o">=</span> <span class="s2">"USE_ENV_KERNELS"</span>
+    <span class="n">recommended</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"triton"</span><span class="p">,</span> <span class="s2">"cupy"</span><span class="p">,</span> <span class="s2">"numba"</span><span class="p">,</span> <span class="s2">"pytorch_compile"</span><span class="p">,</span> <span class="s2">"pytorch_raw"</span><span class="p">)</span>
 
-    <span class="k">def</span><span class="w"> </span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">,</span> <span class="n">impl_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span><span class="p">,</span> <span class="n">wrap</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-                 <span class="n">compiler</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
-<span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        __new__ is specialized so handle the case where compilation errors.</span>
-<span class="sd">        """</span>
-        <span class="k">if</span> <span class="n">compiler</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="k">try</span><span class="p">:</span>
-                <span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span> <span class="o">=</span> \
-                    <span class="nb">map</span><span class="p">(</span><span class="n">compiler</span><span class="p">,</span> <span class="p">(</span><span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span><span class="p">))</span>
-            <span class="k">except</span> <span class="ne">Exception</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>    
-                <span class="n">w</span> <span class="o">=</span> <span class="ne">RuntimeWarning</span><span class="p">(</span><span class="o">*</span><span class="n">e</span><span class="o">.</span><span class="n">args</span><span class="p">)</span>
-                <span class="n">w</span><span class="o">.</span><span class="n">with_traceback</span><span class="p">(</span><span class="n">e</span><span class="o">.</span><span class="n">__traceback__</span><span class="p">)</span>
-                <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="n">w</span><span class="p">)</span>
-                <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Compilation errored, custom kernel implementation '</span><span class="si">{</span><span class="n">impl_name</span><span class="si">}</span><span class="s2">' will not be available."</span><span class="p">)</span>
-                <span class="k">return</span> <span class="kc">None</span>
-        <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__new__</span><span class="p">(</span><span class="bp">cls</span><span class="p">)</span>
-
-
-
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">impl_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span><span class="p">,</span> <span class="n">wrap</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-                 <span class="n">compiler</span><span class="o">=</span><span class="kc">None</span><span class="p">,):</span>
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">impl_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span><span class="p">,</span> <span class="n">wrap</span><span class="o">=</span><span class="kc">True</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        :param impl_name: name for implementation.</span>
 <span class="sd">        :param envsum_impl: non-autograd-wrapped envsum implementation</span>
@@ -247,21 +246,17 @@
 <span class="sd">        :param wrap: set to false if implementations are already autograd-capable.</span>
 <span class="sd">        """</span>
 
-        
         <span class="bp">self</span><span class="o">.</span><span class="n">envsum_impl</span> <span class="o">=</span> <span class="n">envsum_impl</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">sensesum_impl</span> <span class="o">=</span> <span class="n">sensesum_impl</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">featsum_impl</span> <span class="o">=</span> <span class="n">featsum_impl</span>
 
+        <span class="n">impls</span> <span class="o">=</span> <span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span>
         <span class="k">if</span> <span class="n">wrap</span><span class="p">:</span>
-            <span class="n">envsum</span><span class="p">,</span> <span class="n">sensesum</span><span class="p">,</span> <span class="n">featsum</span> <span class="o">=</span> <span class="n">wrap_envops</span><span class="p">(</span><span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">envsum</span><span class="p">,</span> <span class="n">sensesum</span><span class="p">,</span> <span class="n">featsum</span> <span class="o">=</span> <span class="n">envsum_impl</span><span class="p">,</span> <span class="n">sensesum_impl</span><span class="p">,</span> <span class="n">featsum_impl</span>
-
-        <span class="bp">self</span><span class="o">.</span><span class="n">envsum</span> <span class="o">=</span> <span class="n">envsum</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">sensesum</span> <span class="o">=</span> <span class="n">sensesum</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">featsum</span> <span class="o">=</span> <span class="n">featsum</span>
-
-        <span class="bp">self</span><span class="o">.</span><span class="n">register</span><span class="p">(</span><span class="n">impl_name</span><span class="p">)</span></div>
+            <span class="c1"># Registering a custom op twice would replace the original kernels</span>
+            <span class="c1"># in pytorch before our registry had a chance to reject the name.</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_check_name</span><span class="p">(</span><span class="n">impl_name</span><span class="p">)</span>
+            <span class="n">impls</span> <span class="o">=</span> <span class="n">wrap_envops</span><span class="p">(</span><span class="n">impl_name</span><span class="o">.</span><span class="n">lower</span><span class="p">(),</span> <span class="o">*</span><span class="n">impls</span><span class="p">)</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">impl_name</span><span class="p">,</span> <span class="o">*</span><span class="n">impls</span><span class="p">)</span></div>
 
 
 
@@ -271,7 +266,19 @@
 <span class="w">    </span><span class="sd">"""Implementations of :func:`hippynn.custom_kernels.tensor_env.tensor_env_pytorch.tensor_envsum`."""</span>
 
     <span class="n">ops</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"tensor_envsum"</span><span class="p">,)</span>
-    <span class="n">setting</span> <span class="o">=</span> <span class="s2">"USE_TENSOR_ENV_KERNELS"</span></div>
+    <span class="n">setting</span> <span class="o">=</span> <span class="s2">"USE_TENSOR_ENV_KERNELS"</span>
+    <span class="n">recommended</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"triton_indexmul"</span><span class="p">,</span> <span class="s2">"triton"</span><span class="p">,</span> <span class="s2">"pytorch"</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="IndexMulKernels">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.registry.html#hippynn.custom_kernels.registry.IndexMulKernels">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">IndexMulKernels</span><span class="p">(</span><span class="n">KernelRegistry</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Implementations of :func:`hippynn.custom_kernels.indexed_bilinear.indexmul_pytorch.indexmul`."""</span>
+
+    <span class="n">ops</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"indexmul"</span><span class="p">,)</span>
+    <span class="n">setting</span> <span class="o">=</span> <span class="s2">"USE_INDEXMUL_KERNELS"</span>
+    <span class="n">recommended</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"triton"</span><span class="p">,</span> <span class="s2">"numba"</span><span class="p">,</span> <span class="s2">"sparse"</span><span class="p">,</span> <span class="s2">"pytorch"</span><span class="p">)</span></div>
 
 
 
@@ -281,7 +288,8 @@
 <span class="w">    </span><span class="sd">"""Implementations of :func:`hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`."""</span>
 
     <span class="n">ops</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hop_invariants"</span><span class="p">,)</span>
-    <span class="n">setting</span> <span class="o">=</span> <span class="s2">"USE_POLYNOMIAL_KERNELS"</span></div>
+    <span class="n">setting</span> <span class="o">=</span> <span class="s2">"USE_POLYNOMIAL_KERNELS"</span>
+    <span class="n">recommended</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"triton_codegen"</span><span class="p">,</span> <span class="s2">"triton"</span><span class="p">,</span> <span class="s2">"numba"</span><span class="p">,</span> <span class="s2">"pytorch"</span><span class="p">)</span></div>
 
 </pre></div>
 
