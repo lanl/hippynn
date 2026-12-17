@@ -167,6 +167,8 @@ Bug Fixes:
 - Fix ``extract_trajectory_data`` modifying a shared default ``mda_universe_kwargs``
   between calls, raising an error for files without velocities or forces, and
   silently ignoring non-orthorhombic cell angles (now a ``ValueError``).
+- Fix ``HippynnCalculator`` with a ``dist_unit`` other than angstroms using the wrong
+  neighbor-list cutoff and periodic cell. Invalid values of ``dist_unit`` are rejected.
 - Fix pair-list reuse check in ``PairMemory`` to use per-atom displacement.
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
 
