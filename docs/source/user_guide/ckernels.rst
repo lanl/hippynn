@@ -303,7 +303,7 @@ of the *input* features. This can be considerably more work, for example in the 
 interaction layer of a network with very few elements.
 
 We refer to these two orders of summation as ``"postmix"`` and ``"premix"``, respectively.
-You can select either one using ``INTERACTION_SCHEDULE``. The default is ``"postmix"``.
+You can select either one using ``INTERACTION_SCHEDULE``. The default is ``"auto"``.
 Changing the order does not change the network or its parameters, although there can be
 differences due to roundoff. This setting applies to scalar HIP-NN and HIP-HOP-NN, but not
 to the vector and quadrupole interaction layers of HIP-NN-TS or to the calculation of invariants.
