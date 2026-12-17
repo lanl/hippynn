@@ -6,6 +6,7 @@ in the numba implementation.
 Note: This is not entirely API safe as numba has
 not exposed all of these functions directly.
 """
+
 import numpy as np
 
 from numba.cuda.cudadrv import devices, devicearray

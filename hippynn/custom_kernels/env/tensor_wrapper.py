@@ -1,6 +1,7 @@
 """
 Tools for converting between torch and numba-compatible arrays
 """
+
 import functools
 
 import numba
@@ -59,6 +60,8 @@ class NumbaCompatibleTensorFunction:
             args = *args, out
             args = [a.detach() for a in args]
             with numba.cuda.gpus[dev.index]:
+                stream = numba.cuda.external_stream(torch.cuda.current_stream(dev).cuda_stream)
+                launch_bounds = (*launch_bounds, stream)
                 numba_args = batch_convert_torch_to_numba(*args)
                 if dtype == torch.float64:
                     if self.kernel64 is None:

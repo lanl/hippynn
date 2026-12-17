@@ -43,7 +43,7 @@ def main(args=None):
             setattr(args, k, default)
 
     test_spec = {k: count for k in TEST_PARAMS if (count := getattr(args, k, 0)) > 0}
-    
+
     print("Testing specification:")
     print(test_spec)
     results = {}
@@ -55,17 +55,16 @@ def main(args=None):
     if args.all_gpu:
         implementations = ["sparse", "numba", "cupy", "triton"]
     if args.all_cpu:
-        implementations = ["sparse", "pytorch", "numba"]
+        available = MessagePassingKernels.get_available_implementations()
+        implementations = [name for name in ("sparse", "pytorch_compile", "pytorch_raw", "numba") if name in available]
 
     if args.all_impl:
         implementations = MessagePassingKernels.get_available_implementations()
     if args.all_hidden:
         implementations = MessagePassingKernels.get_available_implementations(hidden=True)
-    
 
     print("Testing implementations:")
     print(implementations)
-
 
     # Error if implementation does not exist.
     for impl in implementations:
@@ -90,7 +89,8 @@ def main(args=None):
             np.random.seed(args.seed)
             try:
                 out0, out1 = tester.check_speed(
-                n_repetitions=count, device=torch.device(args.accelerator), data_size=TEST_PARAMS[k], compare_against=impl)
+                    n_repetitions=count, device=torch.device(args.accelerator), data_size=TEST_PARAMS[k], compare_against=impl
+                )
                 impl_results[k] = dict(tested=out0, comparison=out1)
             except (torch.cuda.OutOfMemoryError, RuntimeError) as toom:
                 print(toom)

@@ -37,6 +37,18 @@ Breaking changes:
   whose ``_lock_device`` moved to ``hippynn.custom_kernels.utils``. ``calc_invariants`` moved to
   ``hippynn.custom_kernels.polynomials.polynomials_pytorch``. ``calc_invariants`` can
   still be imported from ``hippynn.layers.hiplayers.tensors``.
+- ``USE_CUSTOM_KERNELS="sparse"`` and ``set_custom_kernels("sparse")`` are no longer
+  accepted. Use ``USE_ENV_KERNELS="sparse"`` instead. ``CUSTOM_KERNELS_AVAILABLE``
+  now lists packages. ``set_custom_kernels()`` and ``CUSTOM_KERNELS_ACTIVE`` now report
+  the selected package rather than an individual kernel implementation. For the available
+  implementations of the environment sums, use ``MessagePassingKernels.get_available_implementations()``.
+- The pytorch environment sums are now registered as ``"pytorch_compile"`` and ``"pytorch_raw"``.
+  With ``USE_ENV_KERNELS="pytorch"`` we try them in that order. Set ``USE_ENV_KERNELS="pytorch_raw"``
+  to use the sums without ``torch.compile``.
+- For authors of custom kernels, ``MessagePassingKernels`` no longer takes a ``compiler``
+  argument, and ``wrap_envops`` takes the implementation name as its first argument.
+  ``get_id_and_starts``, ``resort_pairs`` and ``resort_pairs_cached`` now require the
+  number of atoms (``output_size``) and include atoms with no neighbors in the result.
 - ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
   Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
   Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
@@ -92,8 +104,28 @@ New Features:
   kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
   invariants (``custom_kernels.hop_invariants``), which also has a numba implementation for CPU.
   ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` evaluates each polynomial in a separate triton program.
-- Added the ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``
-  settings, which override ``USE_CUSTOM_KERNELS`` for each family of custom kernels.
+- Registered the accelerated environment sums, tensor products, indexed bilinear products
+  and polynomial evaluations as pytorch custom operators for use with ``torch.compile``.
+- Added ``custom_kernels.indexmul``. With automatic selection we try triton, numba,
+  sparse pytorch and dense pytorch in that order.
+  Set ``USE_ENV_KERNELS="indexmul"`` to use it for ``envsum``, ``sensesum`` and ``featsum``.
+- ``custom_kernels.tensor_envsum`` now prefers ``"triton_indexmul"`` when available.
+  Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` for the ordinary environment sum
+  or ``"triton"`` for the fused tensor kernel.
+- In scalar HIP-NN and HIP-HOP-NN we can now multiply the features by the interaction
+  weights before summing over neighbors (``INTERACTION_SCHEDULE="premix"``) or afterwards
+  (``"postmix"``, the default). Use ``"heuristic"`` or ``"auto"`` to choose the order for each layer.
+- Added ``TRITON_AUTOTUNE`` to control how many configurations to try for the triton
+  interaction kernels (``"off"``, ``"fast"``, ``"moderate"`` or ``"full"``). The default is ``"fast"``.
+- Use ``custom_kernels.clear_caches()`` to clear the cached pair orderings, interaction
+  schedules, polynomial tables and evaluators, and triton tuning choices.
+- Added higher-order contractions to the HIP-HOP-NN polynomial kernels.
+  ``USE_POLYNOMIAL_KERNELS="triton_codegen"`` generates triton code for the invariants
+  and their derivatives using Gluon. This is now the default on NVIDIA GPUs when Gluon is available.
+- ``USE_CUSTOM_KERNELS="auto"`` now selects an implementation independently for each
+  family of kernels. For the ordinary environment sums we now prefer cupy to numba
+  when triton is unavailable. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
+  and ``USE_POLYNOMIAL_KERNELS`` settings override this choice for the individual families.
 
 
 
@@ -107,6 +139,8 @@ Improvements:
   iterable of ``ase.Atoms`` objects (e.g., the result of ``ase.io.read`` 
   or ``ase.io.iread``).
 - Improve speed of `calculate_rdf` and `calculate_adf` functions.
+- If a custom kernel fails to import after its package has been imported, we warn
+  about that kernel and continue trying the other implementations.
 - ``environment.yml`` replaces ``conda_requirements.txt``, creating a conda environment with all dependencies
   from conda-forge. ``requirements.txt`` is removed, as ``pyproject.toml`` lists the dependencies.
   ``MDAnalysis`` is added to the ``full`` optional dependencies.

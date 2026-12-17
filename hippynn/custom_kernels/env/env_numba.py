@@ -1,6 +1,7 @@
 """
 Numba implementation of envsum operations.
 """
+
 # Dev note for the future: Do not attempt the `atexit` call:
 # >>> atexit.register(numba.cuda.close)
 # Causes segfault on program exit on some systems.
@@ -19,8 +20,9 @@ from ..registry import MessagePassingKernels
 
 if not numba.cuda.is_available():
     if torch.cuda.is_available():
-        warnings.warn("Numba is installed but numba.cuda.is_available() returned False. "
-                      "Custom kernels will most likely fail on GPU tensors. ")
+        warnings.warn(
+            "Numba is installed but numba.cuda.is_available() returned False. " "Custom kernels will most likely fail on GPU tensors. "
+        )
 
 # conventions:
 # pidx  : index of pair
@@ -29,14 +31,13 @@ if not numba.cuda.is_available():
 # fidx  : index of feature
 # nidx  : index of sensitivity (nu)
 
+
 # Kernel which sums sensitivities and features to get environment.
 # Numpy core signature: (p,n),(a,f),(p),(p),(a,n,f)
 class WrappedEnvsum(NumbaCompatibleTensorFunction):
     def __call__(self, *args, **kwargs):
         sense, feat, pfirst, psecond = args
-        psecond_hold = psecond
-        argsort, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond])
-        resort_pairs_cached(psecond_hold, [])
+        _, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond], feat.shape[0])
         args = sense, feat, pfirst, psecond, atom1_ids, atom1_starts
         return super().__call__(*args, **kwargs)
 
@@ -186,9 +187,7 @@ class WrappedSensesum(NumbaCompatibleTensorFunction):
 class WrappedFeatsum(NumbaCompatibleTensorFunction):
     def __call__(self, *args, **kwargs):
         env, sense, pfirst, psecond = args
-        pfirst_hold = pfirst
-        argsort, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst])
-        resort_pairs_cached(pfirst_hold, [])
+        _, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst], env.shape[0])
         args = env, sense, pfirst, psecond, atom2_ids, atom2_starts
         return super().__call__(*args, **kwargs)
 

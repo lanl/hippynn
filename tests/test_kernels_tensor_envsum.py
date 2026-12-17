@@ -11,8 +11,8 @@ if torch.cuda.is_available():
     CUDA_STATUSES.append(True)
 
 TENSOR_KERNELS_AVAILABLE = TensorMessagePassingKernels.get_available_implementations()
-# The pytorch implementation is the reference, so it is not tested against itself.
-TEST_KERNELS = list(set(TENSOR_KERNELS_AVAILABLE + ["triton"]) - {"pytorch"})
+# The pytorch and envsum names refer to the same reference implementation.
+TEST_KERNELS = sorted(set(TENSOR_KERNELS_AVAILABLE + ["triton"]) - {"pytorch", "envsum"})
 
 KERNEL_PARAMETRIZATION = []
 for kname in TEST_KERNELS:
@@ -48,11 +48,32 @@ def test_tensor_envsum_correct(implementation, cuda_status, sizes):
     torch.testing.assert_close(tensor_envsum(*inputs), outer_product_envsum(*inputs))
 
 
+@pytest.mark.slow
+@requires_cuda
+@pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
+def test_compiled_tensor_envsum(implementation):
+    """Check that tensor_envsum compiles without graph breaks when atom features are fixed.
+
+    Compare the output and the gradients with respect to the pair tensors and
+    sensitivities against envsum applied to their explicit outer product.
+    """
+    tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
+    compiled = torch.compile(tensor_envsum, fullgraph=True)
+    tensors, sense, features, i, j = make_inputs(5, 12, 3, 2, 4, cuda_status=True)
+    args = tensors, sense, features.detach(), i, j
+    result = compiled(*args)
+    expected = outer_product_envsum(*args)
+    torch.testing.assert_close(result, expected)
+    g = torch.randn_like(expected)
+    torch.testing.assert_close(torch.autograd.grad(result, args[:2], g), torch.autograd.grad(expected, args[:2], g))
+
+
 @requires_cuda
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
 def test_tensor_envsum_gradients(implementation):
     tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
     tensors, sense, features, pair_first, pair_second = make_inputs(5, 12, 3, 2, 4, cuda_status=True)
+    features = features.t().contiguous().t()  # Check mixed derivatives for noncontiguous inputs.
     fn = lambda t, s, f: tensor_envsum(t, s, f, pair_first, pair_second)
     assert torch.autograd.gradcheck(fn, (tensors, sense, features))
     assert torch.autograd.gradgradcheck(fn, (tensors, sense, features))
