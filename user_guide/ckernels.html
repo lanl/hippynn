@@ -396,7 +396,7 @@ of each pair. In this case, the sum over neighbors involves the <em>output</em> 
 of the <em>input</em> features. This can be considerably more work, for example in the first
 interaction layer of a network with very few elements.</p>
 <p>We refer to these two orders of summation as <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;premix&quot;</span></code>, respectively.
-You can select either one using <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>. The default is <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code>.
+You can select either one using <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>. The default is <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.
 Changing the order does not change the network or its parameters, although there can be
 differences due to roundoff. This setting applies to scalar HIP-NN and HIP-HOP-NN, but not
 to the vector and quadrupole interaction layers of HIP-NN-TS or to the calculation of invariants.</p>
