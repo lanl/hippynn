@@ -348,7 +348,9 @@ pair :math:`p`, the features of atom :math:`p_j`, and add the outer product to t
 of atom :math:`p_i`. To compute sensesum, we use the environment of atom :math:`p_i` and
 the features of atom :math:`p_j`, and store their inner product over features for pair :math:`p`.
 As with the three environment kernels, the backwards and double-backwards passes can be
-written in terms of the same operation.
+written in terms of the same operation. For the derivatives of ``angsum`` we gather
+the gradient of the tensor features at :math:`p_i` and take an inner product with a quantity
+specified for each pair, either :math:`m` or :math:`T`. We call this operation ``angdot``.
 
 We use indexmul for ``mixmsg`` and ``angsum`` in HIP-HOP-NN. You can also use it for
 ``envsum``, ``sensesum`` and ``featsum`` by setting ``USE_ENV_KERNELS`` to ``"indexmul"``.
