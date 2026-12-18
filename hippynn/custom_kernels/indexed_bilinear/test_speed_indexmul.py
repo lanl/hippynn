@@ -8,7 +8,9 @@ sensitivities. These three operations are closed under differentiation. For mixm
 we keep the tensor components separate, as in the premix order of the interaction sum in HIP-HOP-NN,
 with n_dist = n_nu radial sensitivities and n_features input and output features. Their derivatives
 have different shapes from the forward calculation, so we also time the call for the derivative
-with respect to each input.
+with respect to each input. Training to forces also needs the derivatives of these calls. We time
+those whose shapes are not already timed, named for the input of the first derivative call;
+the gradients of the outputs of mixmsg and angsum have the shapes of the messages and the tensor features.
 
 The options are those of ``test_speed_env``, for example::
 
@@ -55,6 +57,12 @@ def speed_calls(pair_tensors, pair_sense, features, pair_first, pair_second):
         "angsum": (angsum, (pair_tensors, messages, pair_first, n_atoms)),
         "angsum_grad_angular": (angdot, (tensor_features, messages, pair_first)),
         "angsum_grad_messages": (angdot, (tensor_features.transpose(1, 2), pair_tensors, pair_first)),
+        # Second derivatives. The others have the shapes of calls above.
+        "mixmsg_grad_premixed_grad_messages": (angdot, (premixed.transpose(1, 2), pair_sense, pair_second)),
+        "mixmsg_grad_premixed_grad_sense": (angdot, (premixed, messages, pair_second)),
+        "angsum_grad_angular_grad_messages": (mixmsg, (pair_tensors, tensor_features, pair_first)),
+        "angsum_grad_messages_grad_tensor_features": (angsum, (messages, pair_tensors, pair_first, n_atoms)),
+        "angsum_grad_messages_grad_angular": (mixmsg, (messages, tensor_features.transpose(1, 2), pair_first)),
     }
 
 
