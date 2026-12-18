@@ -86,7 +86,7 @@ Comparison Table
      - no
      - Apple
      - pytorch
-     - Currently indexmul and the polynomials only. No double precision.
+     - Indexmul and the polynomials. The environment sums use indexmul. No double precision.
 
 .. note::
    For the ordinary environment sums, the triton implementation uses numba on the CPU
@@ -108,7 +108,9 @@ Selecting Custom Kernels
 
 With the default setting of ``USE_CUSTOM_KERNELS = "auto"``, we choose an implementation
 separately for each family of kernels. For the ordinary environment sums we try triton,
-cupy, numba and pytorch, in that order. If we can use triton for envsum but not for the
+cupy, ``"mps_indexmul"``, numba and pytorch, in that order. ``"mps_indexmul"`` computes the
+environment sums with the mps implementation of indexmul, since the numba kernels support only
+the CPU and CUDA GPUs. If we can use triton for envsum but not for the
 polynomials, we can still use numba for the polynomials. We don't need to time any
 calculations to make this choice.
 

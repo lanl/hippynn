@@ -82,7 +82,7 @@ The following settings are available:
      - yes
    * - USE_ENV_KERNELS
      - Override USE_CUSTOM_KERNELS for envsum, sensesum and featsum. To compute these sums using the indexmul kernel, select indexmul.
-     - auto, true, false, pytorch, pytorch_compile, pytorch_raw, numba, cupy, triton, sparse, indexmul
+     - auto, true, false, pytorch, pytorch_compile, pytorch_raw, numba, cupy, triton, sparse, indexmul, mps_indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_INDEXMUL_KERNELS

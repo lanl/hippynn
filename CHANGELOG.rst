@@ -114,7 +114,9 @@ New Features:
   or ``"triton"`` for the fused tensor kernel.
 - Added a Metal implementation of ``custom_kernels.indexmul`` for Apple GPUs (``"mps"``),
   using ``torch.mps.compile_shader``. With automatic selection we prefer it to numba,
-  and ``custom_kernels.tensor_envsum`` uses it through ``"mps_indexmul"``. It supports
+  and ``envsum``, ``sensesum``, ``featsum`` and ``tensor_envsum`` use it through ``"mps_indexmul"``.
+  Previously automatic selection on Apple GPUs chose numba for the environment sums, which
+  failed for tensors on the GPU. It supports
   single and half precision and bfloat16, and uses numba on the CPU if it is available.
 - Added a Metal implementation of ``custom_kernels.hop_invariants`` for Apple GPUs (``"mps"``),
   which generates the same code as ``"triton_codegen"`` in the Metal shading language.

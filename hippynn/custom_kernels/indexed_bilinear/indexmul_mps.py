@@ -41,7 +41,9 @@ from functools import partial
 import torch
 
 from ..indexmul_operations import envsum as indexmul_envsum
-from ..registry import IndexMulKernels, TensorMessagePassingKernels
+from ..indexmul_operations import featsum as indexmul_featsum
+from ..indexmul_operations import sensesum as indexmul_sensesum
+from ..registry import IndexMulKernels, MessagePassingKernels, TensorMessagePassingKernels
 from ..tensor_env.tensor_env_pytorch import tensor_envsum
 from ..utils import csr_pointers_cached
 from .autograd_wrapper import _empty_output, wrap_indexmul
@@ -339,5 +341,10 @@ indexmul = wrap_indexmul("mps", cpu=cpu_indexmul, mps=mps_indexmul)
 mps_indexmul_kernels = IndexMulKernels("mps", indexmul)
 
 # Select the mps implementation here, independently of USE_INDEXMUL_KERNELS.
+# The numba environment sums assume that any other device is a CUDA GPU, so
+# these are what we recommend for the environment sums on Apple GPUs.
 mps_envsum = partial(indexmul_envsum, indexmul=indexmul)
+mps_sensesum = partial(indexmul_sensesum, indexmul=indexmul)
+mps_featsum = partial(indexmul_featsum, indexmul=indexmul)
+mps_indexmul_env_kernels = MessagePassingKernels("mps_indexmul", mps_envsum, mps_sensesum, mps_featsum, wrap=False)
 mps_indexmul_tensor_kernels = TensorMessagePassingKernels("mps_indexmul", partial(tensor_envsum, envsum=mps_envsum))

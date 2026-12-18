@@ -42,7 +42,7 @@ def envsum(sensitivities, features, pair_first, pair_second, *, indexmul=None):
     return result.squeeze(3)
 
 
-def sensesum(env, features, pair_first, pair_second):
+def sensesum(env, features, pair_first, pair_second, *, indexmul=None):
     """
     Computes the inner product of the environment at pair_first with the features
     from pair_second, summing over feature indices. There is one result for each
@@ -52,9 +52,12 @@ def sensesum(env, features, pair_first, pair_second):
     :param features: (n_atoms, n_feat) floating point tensor
     :param pair_first: (n_pairs,) index tensor indicating first atom of pair
     :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :param indexmul: indexed bilinear product, by default the active indexmul implementation
     :return: sense (n_pairs, n_nu) floating point tensor
     """
-    result = custom_kernels.indexmul(
+    if indexmul is None:
+        indexmul = custom_kernels.indexmul
+    result = indexmul(
         x=env.unsqueeze(2),
         z=features.unsqueeze(1).unsqueeze(2),
         alpha=pair_first,
@@ -65,7 +68,7 @@ def sensesum(env, features, pair_first, pair_second):
     return result.squeeze(3).squeeze(2)
 
 
-def featsum(env, sense, pair_first, pair_second):
+def featsum(env, sense, pair_first, pair_second, *, indexmul=None):
     """
     Computes the inner product of the sensitivities with the environment at pair_first,
     summing over sensitivity indices and accumulating the result onto pair_second.
@@ -74,9 +77,12 @@ def featsum(env, sense, pair_first, pair_second):
     :param sense: (n_pairs, n_nu) floating point tensor
     :param pair_first: (n_pairs,) index tensor indicating first atom of pair
     :param pair_second: (n_pairs,) index tensor indicating second atom of pair
+    :param indexmul: indexed bilinear product, by default the active indexmul implementation
     :return: feat (n_atoms, n_feat) floating point tensor
     """
-    result = custom_kernels.indexmul(
+    if indexmul is None:
+        indexmul = custom_kernels.indexmul
+    result = indexmul(
         x=sense.unsqueeze(1).unsqueeze(2),
         z=env.transpose(1, 2).unsqueeze(2),
         alpha=None,
