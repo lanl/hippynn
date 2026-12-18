@@ -50,7 +50,8 @@ def speed_calls(pair_tensors, pair_sense, features, pair_first, pair_second):
         "featsum": (featsum, (env, flat_sense, pair_first, pair_second)),
         "mixmsg": (mixmsg, (pair_sense, premixed, pair_second)),
         "mixmsg_grad_sense": (mixmsg, (messages, premixed.transpose(1, 2), pair_second)),
-        "mixmsg_grad_premixed": (angsum, (pair_sense, messages, pair_second, n_atoms)),
+        # As in the backwards pass, we compute the transpose of the gradient of the premixed features.
+        "mixmsg_grad_premixed": (angsum, (messages, pair_sense, pair_second, n_atoms)),
         "angsum": (angsum, (pair_tensors, messages, pair_first, n_atoms)),
         "angsum_grad_angular": (angdot, (tensor_features, messages, pair_first)),
         "angsum_grad_messages": (angdot, (tensor_features.transpose(1, 2), pair_tensors, pair_first)),
