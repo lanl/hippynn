@@ -124,6 +124,7 @@
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.polynomials.html">polynomials</a></li>
 <li class="toctree-l3"><a class="reference internal" href="hippynn.custom_kernels.tensor_env.html">tensor_env</a></li>
 <li class="toctree-l3 current"><a class="current reference internal" href="#">indexmul_operations module</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.indexmul_operations.angdot"><code class="docutils literal notranslate"><span class="pre">angdot()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.indexmul_operations.angsum"><code class="docutils literal notranslate"><span class="pre">angsum()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.indexmul_operations.envsum"><code class="docutils literal notranslate"><span class="pre">envsum()</span></code></a></li>
 <li class="toctree-l4"><a class="reference internal" href="#hippynn.custom_kernels.indexmul_operations.featsum"><code class="docutils literal notranslate"><span class="pre">featsum()</span></code></a></li>
@@ -186,14 +187,54 @@
 <h1>indexmul_operations module<a class="headerlink" href="#indexmul-operations-module" title="Link to this heading"></a></h1>
 <p>Full Documentation for <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.indexmul_operations</span></code> module.
 <a class="reference internal" href="../api_summary/hippynn.custom_kernels.indexmul_operations.html"><span class="doc">Click here for a summary page.</span></a></p>
-<p id="module-hippynn.custom_kernels.indexmul_operations">Implementations of envsum, sensesum, featsum, mixmsg and angsum using indexmul.</p>
+<p id="module-hippynn.custom_kernels.indexmul_operations">Implementations of envsum, sensesum, featsum, mixmsg, angsum and angdot using indexmul.</p>
 <p>For envsum, sensesum and featsum we use n_nu sensitivities and n_feat features.
 For mixmsg and angsum we use the notation of the interaction layer, i.e. n_dist
 radial sensitivities, nf_out output features and n_tensor tensor components.</p>
+<p>The derivatives of each operation can be written in terms of the others. For pair p
+with first atom i and second atom j, if G is the gradient of the loss with respect
+to the output, we have:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">envsum</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">):</span>    <span class="n">dS</span> <span class="o">=</span> <span class="n">sensesum</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>    <span class="n">dZ</span> <span class="o">=</span> <span class="n">featsum</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+<span class="n">sensesum</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">):</span>  <span class="n">dE</span> <span class="o">=</span> <span class="n">envsum</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">Z</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>      <span class="n">dZ</span> <span class="o">=</span> <span class="n">featsum</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+<span class="n">featsum</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">S</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">):</span>   <span class="n">dE</span> <span class="o">=</span> <span class="n">envsum</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>      <span class="n">dS</span> <span class="o">=</span> <span class="n">sensesum</span><span class="p">(</span><span class="n">E</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">i</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+
+<span class="n">mixmsg</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">Q</span><span class="p">,</span> <span class="n">j</span><span class="p">):</span>       <span class="n">dS</span> <span class="o">=</span> <span class="n">mixmsg</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">Q</span><span class="o">^</span><span class="n">T</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>       <span class="n">dQ</span> <span class="o">=</span> <span class="n">angsum</span><span class="p">(</span><span class="n">S</span><span class="p">,</span> <span class="n">G</span><span class="p">,</span> <span class="n">j</span><span class="p">)</span>
+<span class="n">angsum</span><span class="p">(</span><span class="n">T</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>       <span class="n">dT</span> <span class="o">=</span> <span class="n">angdot</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span>         <span class="n">dM</span> <span class="o">=</span> <span class="n">angdot</span><span class="p">(</span><span class="n">G</span><span class="o">^</span><span class="n">T</span><span class="p">,</span> <span class="n">T</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span>
+<span class="n">angdot</span><span class="p">(</span><span class="n">Y</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">i</span><span class="p">):</span>       <span class="n">dY</span> <span class="o">=</span> <span class="n">angsum</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">M</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span>         <span class="n">dM</span> <span class="o">=</span> <span class="n">mixmsg</span><span class="p">(</span><span class="n">G</span><span class="p">,</span> <span class="n">Y</span><span class="p">,</span> <span class="n">i</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>where ^T interchanges the last two indices of a per-atom tensor, and we omit the
+number of atoms passed to angsum. The first three operations are closed among
+themselves. For mixmsg and angsum we need one more, angdot. The backwards pass
+itself calls indexmul directly; we name angdot so that we can test and time it.</p>
 <p>See the <a class="reference internal" href="../user_guide/ckernels.html"><span class="doc">Custom Kernels</span></a> section of the documentation for more information.</p>
 <dl class="py function">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.indexmul_operations.angdot">
+<span class="sig-name descname"><span class="pre">angdot</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">tensor_features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_values</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexmul</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#angdot"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.angdot" title="Link to this definition"></a></dt>
+<dd><p>Computes the inner product of the tensor features at pair_first with a quantity
+given for each pair, summing over the last index. There is one result for each pair.</p>
+<p>This is the derivative of angsum: with the messages as the pair values we obtain
+the derivative with respect to the angular components, and with the angular components
+(interchanging the last two indices of the tensor features) the derivative with
+respect to the messages.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>tensor_features</strong> – (n_atoms, n_out, n_sum) floating point tensor, e.g. the gradient of the output of angsum</p></li>
+<li><p><strong>pair_values</strong> – (n_pairs, n_sum) floating point tensor</p></li>
+<li><p><strong>pair_first</strong> – (n_pairs,) index tensor indicating first atom of pair</p></li>
+<li><p><strong>indexmul</strong> – indexed bilinear product, by default the active indexmul implementation</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>(n_pairs, n_out) floating point tensor</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.indexmul_operations.angsum">
-<span class="sig-name descname"><span class="pre">angsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">angular</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">messages</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_atoms</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#angsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.angsum" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">angsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">angular</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">messages</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">n_atoms</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexmul</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#angsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.angsum" title="Link to this definition"></a></dt>
 <dd><p>Computes the outer product of the angular components of each pair with the
 message for that pair, accumulating the result onto pair_first.</p>
 <dl class="field-list simple">
@@ -203,6 +244,7 @@ message for that pair, accumulating the result onto pair_first.</p>
 <li><p><strong>messages</strong> – (n_pairs, nf_out) floating point tensor as computed by mixmsg</p></li>
 <li><p><strong>pair_first</strong> – (n_pairs,) index tensor indicating first atom of pair</p></li>
 <li><p><strong>n_atoms</strong> – number of atoms, including atoms with no neighbors</p></li>
+<li><p><strong>indexmul</strong> – indexed bilinear product, by default the active indexmul implementation</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -235,7 +277,7 @@ The environment of an atom with no neighbors is zero.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.indexmul_operations.featsum">
-<span class="sig-name descname"><span class="pre">featsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">env</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sense</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#featsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.featsum" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">featsum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">env</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">sense</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexmul</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#featsum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.featsum" title="Link to this definition"></a></dt>
 <dd><p>Computes the inner product of the sensitivities with the environment at pair_first,
 summing over sensitivity indices and accumulating the result onto pair_second.</p>
 <dl class="field-list simple">
@@ -245,6 +287,7 @@ summing over sensitivity indices and accumulating the result onto pair_second.</
 <li><p><strong>sense</strong> – (n_pairs, n_nu) floating point tensor</p></li>
 <li><p><strong>pair_first</strong> – (n_pairs,) index tensor indicating first atom of pair</p></li>
 <li><p><strong>pair_second</strong> – (n_pairs,) index tensor indicating second atom of pair</p></li>
+<li><p><strong>indexmul</strong> – indexed bilinear product, by default the active indexmul implementation</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -255,7 +298,7 @@ summing over sensitivity indices and accumulating the result onto pair_second.</
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.indexmul_operations.mixmsg">
-<span class="sig-name descname"><span class="pre">mixmsg</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sense</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">premixed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#mixmsg"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.mixmsg" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">mixmsg</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">sense</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">premixed</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexmul</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#mixmsg"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.mixmsg" title="Link to this definition"></a></dt>
 <dd><p>Computes the inner product of the radial sensitivities with the features from
 pair_second, after multiplication of the features by the interaction weights.
 The sum is over the radial sensitivity indices, with one message per pair.</p>
@@ -265,6 +308,7 @@ The sum is over the radial sensitivity indices, with one message per pair.</p>
 <li><p><strong>sense</strong> – (n_pairs, n_dist) floating point tensor</p></li>
 <li><p><strong>premixed</strong> – (n_atoms, n_dist, nf_out) floating point tensor</p></li>
 <li><p><strong>pair_second</strong> – (n_pairs,) index tensor indicating second atom of pair</p></li>
+<li><p><strong>indexmul</strong> – indexed bilinear product, by default the active indexmul implementation</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
@@ -275,7 +319,7 @@ The sum is over the radial sensitivity indices, with one message per pair.</p>
 
 <dl class="py function">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.indexmul_operations.sensesum">
-<span class="sig-name descname"><span class="pre">sensesum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">env</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#sensesum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.sensesum" title="Link to this definition"></a></dt>
+<span class="sig-name descname"><span class="pre">sensesum</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">env</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">features</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_first</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">pair_second</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">indexmul</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/indexmul_operations.html#sensesum"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.indexmul_operations.sensesum" title="Link to this definition"></a></dt>
 <dd><p>Computes the inner product of the environment at pair_first with the features
 from pair_second, summing over feature indices. There is one result for each
 pair, in the original order of the pairs.</p>
@@ -286,6 +330,7 @@ pair, in the original order of the pairs.</p>
 <li><p><strong>features</strong> – (n_atoms, n_feat) floating point tensor</p></li>
 <li><p><strong>pair_first</strong> – (n_pairs,) index tensor indicating first atom of pair</p></li>
 <li><p><strong>pair_second</strong> – (n_pairs,) index tensor indicating second atom of pair</p></li>
+<li><p><strong>indexmul</strong> – indexed bilinear product, by default the active indexmul implementation</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>

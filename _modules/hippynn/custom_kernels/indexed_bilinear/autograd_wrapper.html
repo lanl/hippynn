@@ -148,7 +148,7 @@
 
 <div class="viewcode-block" id="wrap_indexmul">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.indexed_bilinear.autograd_wrapper.html#hippynn.custom_kernels.indexed_bilinear.autograd_wrapper.wrap_indexmul">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">wrap_indexmul</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">cpu</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cuda</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">wrap_indexmul</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">cpu</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">cuda</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">mps</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Registers a separate pytorch operation for each implementation. For example,</span>
 <span class="sd">    if we select numba and pass in tensors on the GPU, we use sparse pytorch</span>
@@ -157,6 +157,7 @@
 <span class="sd">    :param name: name of the implementation in IndexMulKernels</span>
 <span class="sd">    :param cpu: non-autograd implementation of indexmul for CPU, or None to use pytorch</span>
 <span class="sd">    :param cuda: non-autograd implementation of indexmul for GPU, or None to use pytorch</span>
+<span class="sd">    :param mps: non-autograd implementation of indexmul for Apple GPUs, or None to use pytorch</span>
 <span class="sd">    :return: indexmul wrapped for use with pytorch autograd</span>
 <span class="sd">    """</span>
 
@@ -175,6 +176,8 @@
         <span class="n">_indexmul</span><span class="o">.</span><span class="n">register_kernel</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">,</span> <span class="n">cpu</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">cuda</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">_indexmul</span><span class="o">.</span><span class="n">register_kernel</span><span class="p">(</span><span class="s2">"cuda"</span><span class="p">,</span> <span class="n">cuda</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">mps</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">_indexmul</span><span class="o">.</span><span class="n">register_kernel</span><span class="p">(</span><span class="s2">"mps"</span><span class="p">,</span> <span class="n">mps</span><span class="p">)</span>
     <span class="n">_indexmul</span><span class="o">.</span><span class="n">register_fake</span><span class="p">(</span><span class="n">_empty_output</span><span class="p">)</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_backward</span><span class="p">(</span><span class="n">ctx</span><span class="p">,</span> <span class="n">grad_output</span><span class="p">):</span>

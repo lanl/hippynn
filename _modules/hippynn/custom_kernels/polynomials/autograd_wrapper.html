@@ -175,11 +175,13 @@
 
     <span class="n">_POLYNOMIAL_CACHE</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
     <span class="c1"># Clear the padded lookup tables and the generated kernels without</span>
-    <span class="c1"># importing either optional implementation if it isn't available.</span>
+    <span class="c1"># importing any optional implementation that isn't available.</span>
     <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">polynomials</span><span class="p">,</span> <span class="s2">"polynomials_triton"</span><span class="p">):</span>
         <span class="n">polynomials</span><span class="o">.</span><span class="n">polynomials_triton</span><span class="o">.</span><span class="n">_gather_table</span><span class="o">.</span><span class="n">cache_clear</span><span class="p">()</span>
     <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">polynomials</span><span class="p">,</span> <span class="s2">"polynomials_codegen"</span><span class="p">):</span>
-        <span class="n">polynomials</span><span class="o">.</span><span class="n">polynomials_codegen</span><span class="o">.</span><span class="n">_GENERATED_LEVELS</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span></div>
+        <span class="n">polynomials</span><span class="o">.</span><span class="n">polynomials_codegen</span><span class="o">.</span><span class="n">_GENERATED_LEVELS</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span>
+    <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">polynomials</span><span class="p">,</span> <span class="s2">"polynomials_mps"</span><span class="p">):</span>
+        <span class="n">polynomials</span><span class="o">.</span><span class="n">polynomials_mps</span><span class="o">.</span><span class="n">_GENERATED_LEVELS</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span></div>
 
 
 

@@ -111,12 +111,13 @@
 <span></span><span class="sd">"""</span>
 <span class="sd">Custom kernels for the HIP-NN interaction sum and HIP-HOP-NN invariants.</span>
 
-<span class="sd">This module provides implementations in pytorch, numba, cupy, and triton.</span>
+<span class="sd">This module provides implementations in pytorch, numba, cupy, and triton,</span>
+<span class="sd">and of indexmul and the polynomials in Metal (``"mps"``) for Apple GPUs.</span>
 
 <span class="sd">Pytorch implementations take extra memory, but launch faster than numba kernels.</span>
 <span class="sd">Numba kernels use far less memory, but do come with some launching overhead on GPUs.</span>
 <span class="sd">For the ordinary environment sums, we recommend triton on the GPU and numba on</span>
-<span class="sd">the CPU. The triton implementation uses numba on the CPU if it is available,</span>
+<span class="sd">the CPU. The triton and mps implementations use numba on the CPU if it is available,</span>
 <span class="sd">and pytorch otherwise. We need numba to import the cupy implementation.</span>
 
 <span class="sd">On import, this module attempts to set the custom kernels as specified by the</span>
@@ -244,6 +245,14 @@
                     <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"Triton"</span><span class="p">,</span> <span class="s2">"polynomials_codegen"</span><span class="p">):</span>
                         <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_codegen</span>
 
+    <span class="c1"># Apple GPUs. PyTorch compiles the Metal shaders, so there is no extra package to import.</span>
+    <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">backends</span><span class="o">.</span><span class="n">mps</span><span class="o">.</span><span class="n">is_available</span><span class="p">():</span>
+        <span class="n">available</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"mps"</span><span class="p">)</span>
+        <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"PyTorch MPS"</span><span class="p">,</span> <span class="s2">"indexmul_mps"</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">.indexed_bilinear</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexmul_mps</span>
+        <span class="k">with</span> <span class="n">_try_kernel_import</span><span class="p">(</span><span class="s2">"PyTorch MPS"</span><span class="p">,</span> <span class="s2">"polynomials_mps"</span><span class="p">):</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">.polynomials</span><span class="w"> </span><span class="kn">import</span> <span class="n">polynomials_mps</span>
+
     <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">[:]</span> <span class="o">=</span> <span class="n">available</span>
     <span class="k">return</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span></div>
 
@@ -274,9 +283,9 @@
 <span class="sd">    pass it as the argument ``active``. See :doc:`/user_guide/settings`.</span>
 
 <span class="sd">    :param active: package name or ``"auto"``. True (the default) requires at least one</span>
-<span class="sd">        recommended implementation from triton, cupy or numba. False is equivalent to ``"pytorch"``.</span>
+<span class="sd">        recommended implementation from triton, cupy, mps or numba. False is equivalent to ``"pytorch"``.</span>
 <span class="sd">    :return: the selected package. With automatic selection we report the first package</span>
-<span class="sd">        with a recommended implementation, in order of preference: triton, cupy, numba, pytorch.</span>
+<span class="sd">        with a recommended implementation, in order of preference: triton, cupy, mps, numba, pytorch.</span>
 <span class="sd">    :raises CustomKernelError: if a required package or implementation is unavailable</span>
 <span class="sd">    """</span>
     <span class="n">populate_custom_kernel_availability</span><span class="p">()</span>
@@ -297,7 +306,9 @@
         <span class="n">recommended</span> <span class="o">=</span> <span class="p">{</span>
             <span class="n">name</span><span class="o">.</span><span class="n">partition</span><span class="p">(</span><span class="s2">"_"</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span> <span class="k">for</span> <span class="n">family</span> <span class="ow">in</span> <span class="n">families</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">family</span><span class="o">.</span><span class="n">get_available_implementations</span><span class="p">()</span> <span class="k">if</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">family</span><span class="o">.</span><span class="n">recommended</span>
         <span class="p">}</span>
-        <span class="n">backend</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span><span class="n">pkg</span> <span class="k">for</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"triton"</span><span class="p">,</span> <span class="s2">"cupy"</span><span class="p">,</span> <span class="s2">"numba"</span><span class="p">,</span> <span class="s2">"pytorch"</span><span class="p">)</span> <span class="k">if</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="n">recommended</span> <span class="ow">and</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">)</span>
+        <span class="n">backend</span> <span class="o">=</span> <span class="nb">next</span><span class="p">(</span>
+            <span class="n">pkg</span> <span class="k">for</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"triton"</span><span class="p">,</span> <span class="s2">"cupy"</span><span class="p">,</span> <span class="s2">"mps"</span><span class="p">,</span> <span class="s2">"numba"</span><span class="p">,</span> <span class="s2">"pytorch"</span><span class="p">)</span> <span class="k">if</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="n">recommended</span> <span class="ow">and</span> <span class="n">pkg</span> <span class="ow">in</span> <span class="n">CUSTOM_KERNELS_AVAILABLE</span>
+        <span class="p">)</span>
         <span class="k">if</span> <span class="n">backend</span> <span class="o">==</span> <span class="s2">"pytorch"</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">active</span> <span class="ow">is</span> <span class="kc">True</span><span class="p">:</span>
                 <span class="k">raise</span> <span class="n">CustomKernelError</span><span class="p">(</span><span class="s2">"Custom kernels were required, but no recommended acceleration is available."</span><span class="p">)</span>

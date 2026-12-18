@@ -196,11 +196,12 @@
 </div>
 <h1 class="rubric">Links to Full Documentation:</h1>
 <p>Custom kernels for the HIP-NN interaction sum and HIP-HOP-NN invariants.</p>
-<p>This module provides implementations in pytorch, numba, cupy, and triton.</p>
+<p>This module provides implementations in pytorch, numba, cupy, and triton,
+and of indexmul and the polynomials in Metal (<code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code>) for Apple GPUs.</p>
 <p>Pytorch implementations take extra memory, but launch faster than numba kernels.
 Numba kernels use far less memory, but do come with some launching overhead on GPUs.
 For the ordinary environment sums, we recommend triton on the GPU and numba on
-the CPU. The triton implementation uses numba on the CPU if it is available,
+the CPU. The triton and mps implementations use numba on the CPU if it is available,
 and pytorch otherwise. We need numba to import the cupy implementation.</p>
 <p>On import, this module attempts to set the custom kernels as specified by the
 user in hippynn.settings.</p>
@@ -274,7 +275,7 @@ when available. Set <code class="docutils literal notranslate"><span class="pre"
 <td><p>Implementations of the indexmul kernel for computing inner and outer products over pairs.</p></td>
 </tr>
 <tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.indexmul_operations.html#module-hippynn.custom_kernels.indexmul_operations" title="hippynn.custom_kernels.indexmul_operations"><code class="xref py py-obj docutils literal notranslate"><span class="pre">indexmul_operations</span></code></a></p></td>
-<td><p>Implementations of envsum, sensesum, featsum, mixmsg and angsum using indexmul.</p></td>
+<td><p>Implementations of envsum, sensesum, featsum, mixmsg, angsum and angdot using indexmul.</p></td>
 </tr>
 <tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.interaction_sums.html#module-hippynn.custom_kernels.interaction_sums" title="hippynn.custom_kernels.interaction_sums"><code class="xref py py-obj docutils literal notranslate"><span class="pre">interaction_sums</span></code></a></p></td>
 <td><p>Order of summation in the interaction layers of scalar HIP-NN and HIP-HOP-NN.</p></td>

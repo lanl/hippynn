@@ -241,15 +241,18 @@ we can write:</p>
 polynomial for y in those components. We can also use u in other invariants.</p>
 <p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials" title="hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials"><code class="xref py py-func docutils literal notranslate"><span class="pre">fused_polynomials()</span></code></a> chooses which contractions to compute this way.
 It returns a <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials" title="hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedPolynomials</span></code></a> describing the calculation, not the
-values of the invariants. <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_codegen</span></code> writes the code to
-evaluate all the polynomials for one point (one feature of one atom) in a
-single thread. Each component of u is a local variable, so we don’t need a
+values of the invariants. <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_codegen</span></code> and <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_mps</span></code>
+write the code to evaluate all the polynomials for one point (one feature of
+one atom) in a single thread. Each component of u is a local variable, so we don’t need a
 separate kernel to compute u or an array to store it for all the points.</p>
 <p class="rubric">Functions</p>
 <table class="autosummary longtable docutils align-default">
 <tbody>
 <tr class="row-odd"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials" title="hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials"><code class="xref py py-obj docutils literal notranslate"><span class="pre">fused_polynomials</span></code></a>(l_max, n_max, bases)</p></td>
 <td><p>Construct the HIP-HOP-NN invariants, factoring out repeated contractions.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.horner_expression" title="hippynn.custom_kernels.polynomials.fused_polynomials.horner_expression"><code class="xref py py-obj docutils literal notranslate"><span class="pre">horner_expression</span></code></a>(polynomial)</p></td>
+<td><p>Writes a polynomial in Horner form, using x0, x1, etc.</p></td>
 </tr>
 </tbody>
 </table>

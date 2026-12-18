@@ -169,7 +169,7 @@ If possible, this is indicated in the <cite>dynamic</cite> column in the followi
 </tr>
 <tr class="row-odd"><td><p>USE_CUSTOM_KERNELS</p></td>
 <td><p>Select a package for the custom kernels. Auto chooses an implementation for each family. See <a class="reference internal" href="ckernels.html"><span class="doc">Custom Kernels</span></a> for the order of preference and how to override it.</p></td>
-<td><p>auto, true, false, pytorch, numba, cupy, triton</p></td>
+<td><p>auto, true, false, pytorch, numba, cupy, triton, mps</p></td>
 <td><p>auto</p></td>
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
 </tr>
@@ -211,13 +211,13 @@ If possible, this is indicated in the <cite>dynamic</cite> column in the followi
 </tr>
 <tr class="row-even"><td><p>USE_ENV_KERNELS</p></td>
 <td><p>Override USE_CUSTOM_KERNELS for envsum, sensesum and featsum. To compute these sums using the indexmul kernel, select indexmul.</p></td>
-<td><p>auto, true, false, pytorch, pytorch_compile, pytorch_raw, numba, cupy, triton, sparse, indexmul</p></td>
+<td><p>auto, true, false, pytorch, pytorch_compile, pytorch_raw, numba, cupy, triton, sparse, indexmul, mps_indexmul</p></td>
 <td><p>auto</p></td>
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>USE_INDEXMUL_KERNELS</p></td>
 <td><p>Override USE_CUSTOM_KERNELS for indexmul, used in HIP-HOP-NN premix and when USE_ENV_KERNELS is set to indexmul.</p></td>
-<td><p>auto, true, false, pytorch, sparse, numba, triton</p></td>
+<td><p>auto, true, false, pytorch, sparse, numba, triton, mps</p></td>
 <td><p>auto</p></td>
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
 </tr>
@@ -235,13 +235,13 @@ If possible, this is indicated in the <cite>dynamic</cite> column in the followi
 </tr>
 <tr class="row-even"><td><p>USE_TENSOR_ENV_KERNELS</p></td>
 <td><p>Override USE_CUSTOM_KERNELS for tensor_envsum in HIP-NN-TS and the postmix calculation in HIP-HOP-NN.</p></td>
-<td><p>auto, true, false, pytorch, envsum, triton, triton_indexmul</p></td>
+<td><p>auto, true, false, pytorch, envsum, triton, triton_indexmul, mps_indexmul</p></td>
 <td><p>auto</p></td>
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>USE_POLYNOMIAL_KERNELS</p></td>
 <td><p>Override USE_CUSTOM_KERNELS for hop_invariants, the calculation of rotational invariants in HIP-HOP-NN.</p></td>
-<td><p>auto, true, false, pytorch, numba, triton, triton_parallel, triton_codegen</p></td>
+<td><p>auto, true, false, pytorch, numba, triton, triton_parallel, triton_codegen, mps</p></td>
 <td><p>auto</p></td>
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
 </tr>

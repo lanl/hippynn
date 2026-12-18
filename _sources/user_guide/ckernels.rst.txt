@@ -79,6 +79,14 @@ Comparison Table
      - Yes
      - pytorch
      - Select separately for the environment sums or indexmul.
+   * - mps
+     - CSR-dense with Metal shaders compiled by pytorch.
+     - Yes
+     - Great
+     - no
+     - Apple
+     - pytorch
+     - Indexmul and the polynomials. The environment sums use indexmul. No double precision.
 
 .. note::
    For the ordinary environment sums, the triton implementation uses numba on the CPU
@@ -100,11 +108,13 @@ Selecting Custom Kernels
 
 With the default setting of ``USE_CUSTOM_KERNELS = "auto"``, we choose an implementation
 separately for each family of kernels. For the ordinary environment sums we try triton,
-cupy, numba and pytorch, in that order. If we can use triton for envsum but not for the
+cupy, ``"mps_indexmul"``, numba and pytorch, in that order. ``"mps_indexmul"`` computes the
+environment sums with the mps implementation of indexmul, since the numba kernels support only
+the CPU and CUDA GPUs. If we can use triton for envsum but not for the
 polynomials, we can still use numba for the polynomials. We don't need to time any
 calculations to make this choice.
 
-If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"`` or ``"pytorch"``),
+If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"``, ``"mps"`` or ``"pytorch"``),
 it must be available. We use its recommended implementations, reverting to pytorch for
 operations for which it doesn't provide one. For example, with ``USE_CUSTOM_KERNELS = "triton"``
 we try ``"triton_codegen"`` for the polynomials, followed by ``"triton"`` and then ``"pytorch"``.
@@ -125,8 +135,9 @@ sums, you could do the following::
     hippynn.custom_kernels.set_custom_kernels("auto")
 
 For HIP-NN-TS and the postmix calculation in HIP-HOP-NN, with automatic selection we try ``"triton_indexmul"``
-first, then the fused tensor kernel (``"triton"``) and finally ``"pytorch"``. The first
-uses the triton implementation of indexmul independently of ``USE_INDEXMUL_KERNELS``.
+first, then the fused tensor kernel (``"triton"``), then ``"mps_indexmul"`` and finally ``"pytorch"``.
+``"triton_indexmul"`` and ``"mps_indexmul"`` use the triton and mps implementations of indexmul,
+respectively, independently of ``USE_INDEXMUL_KERNELS``.
 Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` (or equivalently ``"pytorch"``) to use
 the ordinary ``envsum`` selected by ``USE_ENV_KERNELS``.
 
@@ -348,19 +359,32 @@ pair :math:`p`, the features of atom :math:`p_j`, and add the outer product to t
 of atom :math:`p_i`. To compute sensesum, we use the environment of atom :math:`p_i` and
 the features of atom :math:`p_j`, and store their inner product over features for pair :math:`p`.
 As with the three environment kernels, the backwards and double-backwards passes can be
-written in terms of the same operation.
+written in terms of the same operation. For the derivatives of ``angsum`` we gather
+the gradient of the tensor features at :math:`p_i` and take an inner product with a quantity
+specified for each pair, either :math:`m` or :math:`T`. We call this operation ``angdot``.
 
 We use indexmul for ``mixmsg`` and ``angsum`` in HIP-HOP-NN. You can also use it for
 ``envsum``, ``sensesum`` and ``featsum`` by setting ``USE_ENV_KERNELS`` to ``"indexmul"``.
-With automatic selection we try triton, numba, sparse and finally dense pytorch.
-For CPU tensors the triton implementation tries numba, sparse and dense pytorch, in
+With automatic selection we try triton, mps, numba, sparse and finally dense pytorch.
+For CPU tensors the triton and mps implementations try numba, sparse and dense pytorch, in
 that order. For GPU tensors the numba implementation uses sparse pytorch if available,
 and dense pytorch otherwise.
+
+On Apple GPUs, ``"mps"`` uses Metal shaders compiled at import time by ``torch.mps.compile_shader``,
+so no other package is needed. This uses similar tiling to the triton implementation. The lanes of each
+SIMD group share the lookups of the pairs. Metal has no double precision support.
 
 With ``"sparse"`` we use sparse matrix multiplication in pytorch so we don't need to
 store the products for all pairs before summing. For small systems it can take longer
 to set up the sparse matrix than to do the sum directly. Set ``USE_INDEXMUL_KERNELS``
 to ``"pytorch"`` to use the dense implementation instead.
+
+To compare the speed of the indexmul implementations in each of these operations, including
+the derivatives of ``mixmsg`` and ``angsum``, run for example::
+
+    python -m hippynn.custom_kernels.indexed_bilinear.test_speed_indexmul --all-cpu --accelerator cpu --medium 10
+
+The options are the same as for ``hippynn.custom_kernels.env.test_speed_env``.
 
 
 Polynomial Invariants
@@ -424,7 +448,7 @@ accepted by the network layers.
 
 Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same ``l_max``
 and ``n_max`` on the same device and with the same floating point type share the polynomials
-and their derivatives. To clear these tables and the triton evaluators built from them, call
+and their derivatives. To clear these tables and the triton and Metal evaluators built from them, call
 ``hippynn.custom_kernels.clear_caches()``.
 
 If you use ``torch.compile`` with ``fullgraph=True``, run the calculation once without
@@ -432,7 +456,7 @@ compilation so we can construct the polynomials before pytorch traces the calcul
 If you clear the caches, repeat this step and recompile, since the compiled calculation
 may refer to the old polynomials.
 
-On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL_KERNELS``:
+On the CPU we use numba. On NVIDIA and AMD GPUs there are three options for ``USE_POLYNOMIAL_KERNELS``:
 
 * ``"triton"`` computes all the invariants for a group of tensor features in one triton program.
 * ``"triton_parallel"`` uses a separate program for each polynomial in the group. This gives
@@ -445,9 +469,13 @@ On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL
   With automatic selection we use this implementation whenever it is available.
 
 The first two implementations use ``tl.gather``, which requires ``triton>=3.3``.
-All three revert to numba on the CPU if it is available, and otherwise to pytorch. For
+
+On Apple GPUs, ``"mps"`` generates the same code as ``"triton_codegen"``, this time in the
+Metal shading language, and compiles it with ``torch.mps.compile_shader``.
+
+All of these implementations revert to numba on the CPU if it is available, and otherwise to pytorch. For
 ``l_max <= 1`` there are so few invariants that it is faster to use pytorch directly.
-The numba and triton implementations share this cutoff (see
+The numba, triton and mps implementations share this cutoff (see
 ``hippynn.custom_kernels.polynomials.PYTORCH_L_MAX``).
 
 To compare the speed with pytorch for each value of ``l_max``, with ``n_max=4``, run::

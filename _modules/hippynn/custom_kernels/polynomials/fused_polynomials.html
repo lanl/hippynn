@@ -129,13 +129,13 @@
 
 <span class="sd">:func:`fused_polynomials` chooses which contractions to compute this way.</span>
 <span class="sd">It returns a :class:`FusedPolynomials` describing the calculation, not the</span>
-<span class="sd">values of the invariants. :mod:`.polynomials_codegen` writes the code to</span>
-<span class="sd">evaluate all the polynomials for one point (one feature of one atom) in a</span>
-<span class="sd">single thread. Each component of u is a local variable, so we don't need a</span>
+<span class="sd">values of the invariants. :mod:`.polynomials_codegen` and :mod:`.polynomials_mps`</span>
+<span class="sd">write the code to evaluate all the polynomials for one point (one feature of</span>
+<span class="sd">one atom) in a single thread. Each component of u is a local variable, so we don't need a</span>
 <span class="sd">separate kernel to compute u or an array to store it for all the points.</span>
 <span class="sd">"""</span>
 
-<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">defaultdict</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">collections</span><span class="w"> </span><span class="kn">import</span> <span class="n">Counter</span><span class="p">,</span> <span class="n">defaultdict</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
@@ -271,6 +271,53 @@
 
         <span class="k">return</span> <span class="n">FusedPolynomials</span><span class="p">(</span><span class="n">n_input</span><span class="p">,</span> <span class="n">intermediates</span><span class="p">,</span> <span class="p">[</span><span class="n">gradient</span><span class="p">(</span><span class="n">i</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_input</span><span class="p">)])</span></div>
 </div>
+
+
+
+<div class="viewcode-block" id="horner_expression">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#hippynn.custom_kernels.polynomials.fused_polynomials.horner_expression">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">horner_expression</span><span class="p">(</span><span class="n">polynomial</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Writes a polynomial in Horner form, using x0, x1, etc. for the inputs.</span>
+<span class="sd">    For example, we would write ``x0 * x1 + x0 * x2`` as ``x0 * (x1 + x2)``.</span>
+<span class="sd">    We factor out the variable common to the most monomials, then repeat this</span>
+<span class="sd">    procedure for the polynomial in parentheses and for the remaining terms.</span>
+
+<span class="sd">    The result is valid both in python and in the Metal shading language.</span>
+
+<span class="sd">    :param polynomial: dictionary mapping tuples of variable indices to coefficients</span>
+<span class="sd">    :return: expression for the polynomial as a string</span>
+<span class="sd">    """</span>
+    <span class="c1"># The empty tuple denotes the constant term. There is nothing to factor out of it.</span>
+    <span class="n">remaining</span> <span class="o">=</span> <span class="n">polynomial</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+    <span class="n">constant</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">pop</span><span class="p">((),</span> <span class="mf">0.0</span><span class="p">)</span>
+    <span class="n">summands</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">while</span> <span class="n">remaining</span><span class="p">:</span>
+        <span class="c1"># Count each variable only once per monomial, even in e.g. x0 * x0 * x1.</span>
+        <span class="n">counts</span> <span class="o">=</span> <span class="n">Counter</span><span class="p">(</span><span class="n">index</span> <span class="k">for</span> <span class="n">monomial</span> <span class="ow">in</span> <span class="n">remaining</span> <span class="k">for</span> <span class="n">index</span> <span class="ow">in</span> <span class="nb">set</span><span class="p">(</span><span class="n">monomial</span><span class="p">))</span>
+        <span class="n">variable</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="n">counts</span><span class="o">.</span><span class="n">most_common</span><span class="p">(</span><span class="mi">1</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span>
+
+        <span class="c1"># Write the remaining polynomial as x[variable] * quotient + remainder.</span>
+        <span class="c1"># Remove just one factor from each of the monomials in the first part.</span>
+        <span class="n">divisible</span> <span class="o">=</span> <span class="p">[</span><span class="n">monomial</span> <span class="k">for</span> <span class="n">monomial</span> <span class="ow">in</span> <span class="n">remaining</span> <span class="k">if</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">monomial</span><span class="p">]</span>
+        <span class="n">quotient</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="k">for</span> <span class="n">monomial</span> <span class="ow">in</span> <span class="n">divisible</span><span class="p">:</span>
+            <span class="n">factors</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">monomial</span><span class="p">)</span>
+            <span class="n">factors</span><span class="o">.</span><span class="n">remove</span><span class="p">(</span><span class="n">variable</span><span class="p">)</span>
+            <span class="n">quotient</span><span class="p">[</span><span class="nb">tuple</span><span class="p">(</span><span class="n">factors</span><span class="p">)]</span> <span class="o">=</span> <span class="n">remaining</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="n">monomial</span><span class="p">)</span>
+
+        <span class="n">expression</span> <span class="o">=</span> <span class="n">horner_expression</span><span class="p">(</span><span class="n">quotient</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">expression</span> <span class="o">==</span> <span class="s2">"1.0"</span><span class="p">:</span>
+            <span class="n">summands</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"x</span><span class="si">{</span><span class="n">variable</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="s2">" + "</span> <span class="ow">in</span> <span class="n">expression</span><span class="p">:</span>
+            <span class="n">summands</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"x</span><span class="si">{</span><span class="n">variable</span><span class="si">}</span><span class="s2"> * (</span><span class="si">{</span><span class="n">expression</span><span class="si">}</span><span class="s2">)"</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="n">summands</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s2">"x</span><span class="si">{</span><span class="n">variable</span><span class="si">}</span><span class="s2"> * </span><span class="si">{</span><span class="n">expression</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">constant</span> <span class="o">!=</span> <span class="mf">0.0</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">summands</span><span class="p">:</span>
+        <span class="n">summands</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="nb">repr</span><span class="p">(</span><span class="n">constant</span><span class="p">))</span>
+    <span class="k">return</span> <span class="s2">" + "</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">summands</span><span class="p">)</span></div>
 
 
 

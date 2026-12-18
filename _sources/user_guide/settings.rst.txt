@@ -47,7 +47,7 @@ The following settings are available:
      - Yes
    * - USE_CUSTOM_KERNELS
      - Select a package for the custom kernels. Auto chooses an implementation for each family. See :doc:`/user_guide/ckernels` for the order of preference and how to override it.
-     - auto, true, false, pytorch, numba, cupy, triton
+     - auto, true, false, pytorch, numba, cupy, triton, mps
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - WARN_LOW_DISTANCES
@@ -82,12 +82,12 @@ The following settings are available:
      - yes
    * - USE_ENV_KERNELS
      - Override USE_CUSTOM_KERNELS for envsum, sensesum and featsum. To compute these sums using the indexmul kernel, select indexmul.
-     - auto, true, false, pytorch, pytorch_compile, pytorch_raw, numba, cupy, triton, sparse, indexmul
+     - auto, true, false, pytorch, pytorch_compile, pytorch_raw, numba, cupy, triton, sparse, indexmul, mps_indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_INDEXMUL_KERNELS
      - Override USE_CUSTOM_KERNELS for indexmul, used in HIP-HOP-NN premix and when USE_ENV_KERNELS is set to indexmul.
-     - auto, true, false, pytorch, sparse, numba, triton
+     - auto, true, false, pytorch, sparse, numba, triton, mps
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - INTERACTION_SCHEDULE
@@ -102,11 +102,11 @@ The following settings are available:
      - Call :func:`~hippynn.custom_kernels.clear_caches` after changing this setting.
    * - USE_TENSOR_ENV_KERNELS
      - Override USE_CUSTOM_KERNELS for tensor_envsum in HIP-NN-TS and the postmix calculation in HIP-HOP-NN.
-     - auto, true, false, pytorch, envsum, triton, triton_indexmul
+     - auto, true, false, pytorch, envsum, triton, triton_indexmul, mps_indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_POLYNOMIAL_KERNELS
      - Override USE_CUSTOM_KERNELS for hop_invariants, the calculation of rotational invariants in HIP-HOP-NN.
-     - auto, true, false, pytorch, numba, triton, triton_parallel, triton_codegen
+     - auto, true, false, pytorch, numba, triton, triton_parallel, triton_codegen, mps
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`

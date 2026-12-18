@@ -110,11 +110,28 @@
              
   <h1>Source code for hippynn.custom_kernels.indexmul_operations</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""</span>
-<span class="sd">Implementations of envsum, sensesum, featsum, mixmsg and angsum using indexmul.</span>
+<span class="sd">Implementations of envsum, sensesum, featsum, mixmsg, angsum and angdot using indexmul.</span>
 
 <span class="sd">For envsum, sensesum and featsum we use n_nu sensitivities and n_feat features.</span>
 <span class="sd">For mixmsg and angsum we use the notation of the interaction layer, i.e. n_dist</span>
 <span class="sd">radial sensitivities, nf_out output features and n_tensor tensor components.</span>
+
+<span class="sd">The derivatives of each operation can be written in terms of the others. For pair p</span>
+<span class="sd">with first atom i and second atom j, if G is the gradient of the loss with respect</span>
+<span class="sd">to the output, we have::</span>
+
+<span class="sd">    envsum(S, Z, i, j):    dS = sensesum(G, Z, i, j)    dZ = featsum(G, S, i, j)</span>
+<span class="sd">    sensesum(E, Z, i, j):  dE = envsum(G, Z, i, j)      dZ = featsum(E, G, i, j)</span>
+<span class="sd">    featsum(E, S, i, j):   dE = envsum(S, G, i, j)      dS = sensesum(E, G, i, j)</span>
+
+<span class="sd">    mixmsg(S, Q, j):       dS = mixmsg(G, Q^T, j)       dQ = angsum(S, G, j)</span>
+<span class="sd">    angsum(T, M, i):       dT = angdot(G, M, i)         dM = angdot(G^T, T, i)</span>
+<span class="sd">    angdot(Y, M, i):       dY = angsum(G, M, i)         dM = mixmsg(G, Y, i)</span>
+
+<span class="sd">where ^T interchanges the last two indices of a per-atom tensor, and we omit the</span>
+<span class="sd">number of atoms passed to angsum. The first three operations are closed among</span>
+<span class="sd">themselves. For mixmsg and angsum we need one more, angdot. The backwards pass</span>
+<span class="sd">itself calls indexmul directly; we name angdot so that we can test and time it.</span>
 
 <span class="sd">See the :doc:`/user_guide/ckernels` section of the documentation for more information.</span>
 <span class="sd">"""</span>
@@ -158,7 +175,7 @@
 
 <div class="viewcode-block" id="sensesum">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.indexmul_operations.html#hippynn.custom_kernels.indexmul_operations.sensesum">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">sensesum</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">sensesum</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Computes the inner product of the environment at pair_first with the features</span>
 <span class="sd">    from pair_second, summing over feature indices. There is one result for each</span>
@@ -168,9 +185,12 @@
 <span class="sd">    :param features: (n_atoms, n_feat) floating point tensor</span>
 <span class="sd">    :param pair_first: (n_pairs,) index tensor indicating first atom of pair</span>
 <span class="sd">    :param pair_second: (n_pairs,) index tensor indicating second atom of pair</span>
+<span class="sd">    :param indexmul: indexed bilinear product, by default the active indexmul implementation</span>
 <span class="sd">    :return: sense (n_pairs, n_nu) floating point tensor</span>
 <span class="sd">    """</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span><span class="p">(</span>
+    <span class="k">if</span> <span class="n">indexmul</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">indexmul</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">indexmul</span><span class="p">(</span>
         <span class="n">x</span><span class="o">=</span><span class="n">env</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
         <span class="n">z</span><span class="o">=</span><span class="n">features</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
         <span class="n">alpha</span><span class="o">=</span><span class="n">pair_first</span><span class="p">,</span>
@@ -184,7 +204,7 @@
 
 <div class="viewcode-block" id="featsum">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.indexmul_operations.html#hippynn.custom_kernels.indexmul_operations.featsum">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">featsum</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">featsum</span><span class="p">(</span><span class="n">env</span><span class="p">,</span> <span class="n">sense</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Computes the inner product of the sensitivities with the environment at pair_first,</span>
 <span class="sd">    summing over sensitivity indices and accumulating the result onto pair_second.</span>
@@ -193,9 +213,12 @@
 <span class="sd">    :param sense: (n_pairs, n_nu) floating point tensor</span>
 <span class="sd">    :param pair_first: (n_pairs,) index tensor indicating first atom of pair</span>
 <span class="sd">    :param pair_second: (n_pairs,) index tensor indicating second atom of pair</span>
+<span class="sd">    :param indexmul: indexed bilinear product, by default the active indexmul implementation</span>
 <span class="sd">    :return: feat (n_atoms, n_feat) floating point tensor</span>
 <span class="sd">    """</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span><span class="p">(</span>
+    <span class="k">if</span> <span class="n">indexmul</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">indexmul</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">indexmul</span><span class="p">(</span>
         <span class="n">x</span><span class="o">=</span><span class="n">sense</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
         <span class="n">z</span><span class="o">=</span><span class="n">env</span><span class="o">.</span><span class="n">transpose</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
         <span class="n">alpha</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
@@ -209,7 +232,7 @@
 
 <div class="viewcode-block" id="mixmsg">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.indexmul_operations.html#hippynn.custom_kernels.indexmul_operations.mixmsg">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">mixmsg</span><span class="p">(</span><span class="n">sense</span><span class="p">,</span> <span class="n">premixed</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">mixmsg</span><span class="p">(</span><span class="n">sense</span><span class="p">,</span> <span class="n">premixed</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Computes the inner product of the radial sensitivities with the features from</span>
 <span class="sd">    pair_second, after multiplication of the features by the interaction weights.</span>
@@ -218,9 +241,12 @@
 <span class="sd">    :param sense: (n_pairs, n_dist) floating point tensor</span>
 <span class="sd">    :param premixed: (n_atoms, n_dist, nf_out) floating point tensor</span>
 <span class="sd">    :param pair_second: (n_pairs,) index tensor indicating second atom of pair</span>
+<span class="sd">    :param indexmul: indexed bilinear product, by default the active indexmul implementation</span>
 <span class="sd">    :return: messages (n_pairs, nf_out) floating point tensor</span>
 <span class="sd">    """</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span><span class="p">(</span>
+    <span class="k">if</span> <span class="n">indexmul</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">indexmul</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">indexmul</span><span class="p">(</span>
         <span class="n">x</span><span class="o">=</span><span class="n">sense</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
         <span class="n">z</span><span class="o">=</span><span class="n">premixed</span><span class="o">.</span><span class="n">transpose</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
         <span class="n">alpha</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
@@ -234,7 +260,7 @@
 
 <div class="viewcode-block" id="angsum">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.indexmul_operations.html#hippynn.custom_kernels.indexmul_operations.angsum">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">angsum</span><span class="p">(</span><span class="n">angular</span><span class="p">,</span> <span class="n">messages</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">n_atoms</span><span class="p">):</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">angsum</span><span class="p">(</span><span class="n">angular</span><span class="p">,</span> <span class="n">messages</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">n_atoms</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Computes the outer product of the angular components of each pair with the</span>
 <span class="sd">    message for that pair, accumulating the result onto pair_first.</span>
@@ -243,9 +269,12 @@
 <span class="sd">    :param messages: (n_pairs, nf_out) floating point tensor as computed by mixmsg</span>
 <span class="sd">    :param pair_first: (n_pairs,) index tensor indicating first atom of pair</span>
 <span class="sd">    :param n_atoms: number of atoms, including atoms with no neighbors</span>
+<span class="sd">    :param indexmul: indexed bilinear product, by default the active indexmul implementation</span>
 <span class="sd">    :return: tensor features (n_atoms, n_tensor, nf_out) floating point tensor</span>
 <span class="sd">    """</span>
-    <span class="n">result</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span><span class="p">(</span>
+    <span class="k">if</span> <span class="n">indexmul</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">indexmul</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">indexmul</span><span class="p">(</span>
         <span class="n">x</span><span class="o">=</span><span class="n">angular</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span>
         <span class="n">z</span><span class="o">=</span><span class="n">messages</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">3</span><span class="p">),</span>
         <span class="n">alpha</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
@@ -254,6 +283,38 @@
         <span class="n">output_size</span><span class="o">=</span><span class="n">n_atoms</span><span class="p">,</span>
     <span class="p">)</span>
     <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">squeeze</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="angdot">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.custom_kernels.indexmul_operations.html#hippynn.custom_kernels.indexmul_operations.angdot">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">angdot</span><span class="p">(</span><span class="n">tensor_features</span><span class="p">,</span> <span class="n">pair_values</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="o">*</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="kc">None</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Computes the inner product of the tensor features at pair_first with a quantity</span>
+<span class="sd">    given for each pair, summing over the last index. There is one result for each pair.</span>
+
+<span class="sd">    This is the derivative of angsum: with the messages as the pair values we obtain</span>
+<span class="sd">    the derivative with respect to the angular components, and with the angular components</span>
+<span class="sd">    (interchanging the last two indices of the tensor features) the derivative with</span>
+<span class="sd">    respect to the messages.</span>
+
+<span class="sd">    :param tensor_features: (n_atoms, n_out, n_sum) floating point tensor, e.g. the gradient of the output of angsum</span>
+<span class="sd">    :param pair_values: (n_pairs, n_sum) floating point tensor</span>
+<span class="sd">    :param pair_first: (n_pairs,) index tensor indicating first atom of pair</span>
+<span class="sd">    :param indexmul: indexed bilinear product, by default the active indexmul implementation</span>
+<span class="sd">    :return: (n_pairs, n_out) floating point tensor</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">indexmul</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">indexmul</span> <span class="o">=</span> <span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexmul</span>
+    <span class="n">result</span> <span class="o">=</span> <span class="n">indexmul</span><span class="p">(</span>
+        <span class="n">x</span><span class="o">=</span><span class="n">tensor_features</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
+        <span class="n">z</span><span class="o">=</span><span class="n">pair_values</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">),</span>
+        <span class="n">alpha</span><span class="o">=</span><span class="n">pair_first</span><span class="p">,</span>
+        <span class="n">beta</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">gamma</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+        <span class="n">output_size</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">result</span><span class="o">.</span><span class="n">squeeze</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span><span class="o">.</span><span class="n">squeeze</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span></div>
 
 
 

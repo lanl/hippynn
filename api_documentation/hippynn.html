@@ -1123,11 +1123,11 @@ pass it as the argument <code class="docutils literal notranslate"><span class="
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><p><strong>active</strong> – package name or <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>. True (the default) requires at least one
-recommended implementation from triton, cupy or numba. False is equivalent to <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
+recommended implementation from triton, cupy, mps or numba. False is equivalent to <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>the selected package. With automatic selection we report the first package
-with a recommended implementation, in order of preference: triton, cupy, numba, pytorch.</p>
+with a recommended implementation, in order of preference: triton, cupy, mps, numba, pytorch.</p>
 </dd>
 <dt class="field-odd">Raises<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="hippynn.custom_kernels.html#hippynn.custom_kernels.CustomKernelError" title="hippynn.custom_kernels.CustomKernelError"><strong>CustomKernelError</strong></a> – if a required package or implementation is unavailable</p>

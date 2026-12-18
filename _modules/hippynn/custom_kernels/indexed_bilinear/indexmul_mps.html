@@ -1,0 +1,515 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en" data-content_root="../../../../">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>hippynn.custom_kernels.indexed_bilinear.indexmul_mps &mdash; hippynn 0+unknown documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/custom.css?v=e3456cac" />
+
+  
+      <script src="../../../../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../../../../_static/documentation_options.js?v=c9d3d048"></script>
+      <script src="../../../../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../search.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            hippynn
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Getting Started:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../what_is_hippynn.html">What is hippynn?</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../installation.html">How to install hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../bibliography.html">Research articles using hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../license.html">License</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">User Guide:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/features.html">hippynn Features</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/concepts.html">hippynn Concepts</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/databases.html">Databases</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/units.html">Units in hippynn</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/performance.html">Performance Tips</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/ckernels.html">Custom Kernels</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/loss_graph.html">Model and Loss Graphs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/settings.html">Library Settings</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../user_guide/custom_nodes.html">Creating Custom Node Types</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Examples:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/minimal_workflow.html">Minimal Workflow</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/controller.html">Controller</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/predictor.html">Predictor</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ensembles.html">Ensembling Models</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/periodic.html">Periodic Boundary Conditions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/forces.html">Force Training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/restarting.html">Restarting training</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/ase_calculator.html">ASE Calculators</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/mliap_unified.html">LAMMPS interface</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/excited_states.html">Non-Adiabiatic Excited States</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/cheq.html">Charge Equilibration</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/weighted_loss.html">Weighted/Masked Loss Functions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/lightning.html">Pytorch Lightning module</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../examples/hyperopt.html">Hyperparameter optimization with Ax and Ray</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">API Documentation:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_documentation/hippynn.html">Full API Documentation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../api_summary/hippynn.html">API Summary Pages</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">hippynn</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content style-external-links">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Module code</a></li>
+          <li class="breadcrumb-item"><a href="../../custom_kernels.html">hippynn.custom_kernels</a></li>
+      <li class="breadcrumb-item active">hippynn.custom_kernels.indexed_bilinear.indexmul_mps</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <h1>Source code for hippynn.custom_kernels.indexed_bilinear.indexmul_mps</h1><div class="highlight"><pre>
+<span></span><span class="sd">"""</span>
+<span class="sd">Metal implementation of indexmul for Apple GPUs, using ``torch.mps.compile_shader``.</span>
+
+<span class="sd">We follow the triton implementation in dividing each row of the output among</span>
+<span class="sd">the threads, so that each element is written by one thread and we don't need</span>
+<span class="sd">atomic adds. For sums over neighbors, e.g. envsum, we sort the pairs according</span>
+<span class="sd">to gamma and loop over the neighbors of each atom. For sums such as sensesum we</span>
+<span class="sd">have one result for each pair and no loop over neighbors.</span>
+
+<span class="sd">There are two kernels, which we choose between in python according to the</span>
+<span class="sd">layout of the inputs, much as triton chooses a tile shape::</span>
+
+<span class="sd">    parallel for row, SIMD group in the output grid:</span>
+<span class="sd">        for each block of 32 pairs in order[starts[row]:starts[row + 1]]:</span>
+<span class="sd">            each lane looks up the rows of X and Z for one pair</span>
+<span class="sd">            for each pair in the block:</span>
+<span class="sd">                share its rows with the other lanes using simd_shuffle</span>
+<span class="sd">                indexmul_lanes:   each thread adds the products for BU values of u</span>
+<span class="sd">                                  and one combination of v and c, summing over k</span>
+<span class="sd">                indexmul_split_k: each group of S lanes computes one output,</span>
+<span class="sd">                                  each lane summing over every S-th value of k</span>
+<span class="sd">        indexmul_split_k: add up each group of S lanes using simd_shuffle_xor</span>
+<span class="sd">        store the result</span>
+
+<span class="sd">The first kernel corresponds to a triton tile of BU values of u by one value of</span>
+<span class="sd">v and c, so a thread loads each element of Z once for BU products. The second</span>
+<span class="sd">follows triton's tiles of several outputs by a block of k, for when K is long,</span>
+<span class="sd">as in sensesum and featsum. Sharing the lookups means</span>
+<span class="sd">each lane loads the indices of only one pair in each block of 32, rather than</span>
+<span class="sd">every lane loading the indices of every pair.</span>
+
+<span class="sd">We pass in the strides of the inputs rather than making contiguous copies,</span>
+<span class="sd">since the backwards pass gives us transposed views of the same tensors. As in</span>
+<span class="sd">triton, we use 32-bit offsets unless the inputs are too large. Metal has no</span>
+<span class="sd">double precision, so we support single and half precision and bfloat16,</span>
+<span class="sd">accumulating in single precision.</span>
+<span class="sd">"""</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">functools</span><span class="w"> </span><span class="kn">import</span> <span class="n">partial</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">..indexmul_operations</span><span class="w"> </span><span class="kn">import</span> <span class="n">envsum</span> <span class="k">as</span> <span class="n">indexmul_envsum</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..indexmul_operations</span><span class="w"> </span><span class="kn">import</span> <span class="n">featsum</span> <span class="k">as</span> <span class="n">indexmul_featsum</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..indexmul_operations</span><span class="w"> </span><span class="kn">import</span> <span class="n">sensesum</span> <span class="k">as</span> <span class="n">indexmul_sensesum</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..registry</span><span class="w"> </span><span class="kn">import</span> <span class="n">IndexMulKernels</span><span class="p">,</span> <span class="n">MessagePassingKernels</span><span class="p">,</span> <span class="n">TensorMessagePassingKernels</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..tensor_env.tensor_env_pytorch</span><span class="w"> </span><span class="kn">import</span> <span class="n">tensor_envsum</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">..utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">csr_pointers_cached</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.autograd_wrapper</span><span class="w"> </span><span class="kn">import</span> <span class="n">_empty_output</span><span class="p">,</span> <span class="n">wrap_indexmul</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.indexmul_pytorch</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexmul</span> <span class="k">as</span> <span class="n">pytorch_indexmul</span>
+
+<span class="k">try</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">.indexmul_numba</span><span class="w"> </span><span class="kn">import</span> <span class="n">numba_indexmul</span> <span class="k">as</span> <span class="n">cpu_indexmul</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">.indexmul_sparse</span><span class="w"> </span><span class="kn">import</span> <span class="n">sparse_indexmul</span> <span class="k">as</span> <span class="n">cpu_indexmul</span>
+    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+        <span class="n">cpu_indexmul</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># Use dense pytorch on the CPU.</span>
+
+
+<span class="c1"># Bits of the flags argument saying which index tensors were given.</span>
+<span class="n">_HAS_ALPHA</span><span class="p">,</span> <span class="n">_HAS_BETA</span><span class="p">,</span> <span class="n">_HAS_GAMMA</span> <span class="o">=</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span>
+
+<span class="n">_LANES</span> <span class="o">=</span> <span class="mi">32</span>  <span class="c1"># Threads in a SIMD group on Apple GPUs. We check this after compiling.</span>
+<span class="n">_BLOCK_U</span> <span class="o">=</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">16</span><span class="p">)</span>  <span class="c1"># Values of u per thread in indexmul_lanes.</span>
+<span class="n">_SPLIT_K</span> <span class="o">=</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">16</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>  <span class="c1"># Lanes per output in indexmul_split_k.</span>
+<span class="n">_MAX_GROUP</span> <span class="o">=</span> <span class="mi">256</span>  <span class="c1"># Threads per threadgroup.</span>
+<span class="n">_MAX_ROWS</span> <span class="o">=</span> <span class="mi">2</span><span class="o">**</span><span class="mi">31</span>  <span class="c1"># Rows of the output per launch, within the 32-bit grid.</span>
+
+<span class="n">_SOURCE</span> <span class="o">=</span> <span class="s2">"""</span>
+<span class="s2">#include &lt;metal_stdlib&gt;</span>
+<span class="s2">using namespace metal;</span>
+
+<span class="s2">constant constexpr int LANES = 32;</span>
+
+<span class="s2">// simd_shuffle does not take 64-bit integers, so we move them as pairs of 32-bit integers.</span>
+<span class="s2">inline int share(int value, ushort lane) { return simd_shuffle(value, lane); }</span>
+<span class="s2">inline long share(long value, ushort lane) { return as_type&lt;long&gt;(simd_shuffle(as_type&lt;int2&gt;(value), lane)); }</span>
+
+<span class="s2">template &lt;typename I&gt;</span>
+<span class="s2">inline I smaller(I a, I b) { return a &lt; b ? a : b; }</span>
+
+<span class="s2">// Finds the offsets of the rows of X and Z for one pair. Lanes past the end of the</span>
+<span class="s2">// neighbor list get offset zero, which is always in bounds, but don't use it.</span>
+<span class="s2">template &lt;typename I&gt;</span>
+<span class="s2">inline void lookup_rows(</span>
+<span class="s2">    long edge, long stop, long flags, device const long* alpha, device const long* beta, device const long* order,</span>
+<span class="s2">    I sx, I sz, thread I&amp; x_row, thread I&amp; z_row) {</span>
+<span class="s2">    x_row = z_row = 0;</span>
+<span class="s2">    if (edge &lt; stop) {</span>
+<span class="s2">        const long p = (flags &amp; 4) ? order[edge] : edge;</span>
+<span class="s2">        x_row = I((flags &amp; 1) ? alpha[p] : p) * sx;</span>
+<span class="s2">        z_row = I((flags &amp; 2) ? beta[p] : p) * sz;</span>
+<span class="s2">    }</span>
+<span class="s2">}</span>
+
+<span class="s2">// The pairs contributing to one row of the output. If gamma is None, the row is</span>
+<span class="s2">// the pair number. If an atom has no neighbors, start == stop and we store zero.</span>
+<span class="s2">inline long first_pair(device const long* starts, long row, long flags) { return (flags &amp; 4) ? starts[row] : row; }</span>
+<span class="s2">inline long last_pair(device const long* starts, long row, long flags) { return (flags &amp; 4) ? starts[row + 1] : row + 1; }</span>
+
+<span class="s2">// sizes holds U, W = V * C, C, K and the first row for this launch.</span>
+<span class="s2">// strides holds the four strides of X followed by the four strides of Z.</span>
+<span class="s2">template &lt;typename T, typename I, int BU&gt;</span>
+<span class="s2">kernel void indexmul_lanes(</span>
+<span class="s2">    device T* y [[buffer(0)]],</span>
+<span class="s2">    device const T* x [[buffer(1)]],</span>
+<span class="s2">    device const T* z [[buffer(2)]],</span>
+<span class="s2">    device const long* alpha [[buffer(3)]],</span>
+<span class="s2">    device const long* beta [[buffer(4)]],</span>
+<span class="s2">    device const long* starts [[buffer(5)]],</span>
+<span class="s2">    device const long* order [[buffer(6)]],</span>
+<span class="s2">    constant long* sizes [[buffer(7)]],</span>
+<span class="s2">    constant long* strides [[buffer(8)]],</span>
+<span class="s2">    constant long&amp; flags [[buffer(9)]],</span>
+<span class="s2">    uint2 position [[thread_position_in_grid]],</span>
+<span class="s2">    ushort lane [[thread_index_in_simdgroup]]) {</span>
+<span class="s2">    const I U = I(sizes[0]), W = I(sizes[1]), C = I(sizes[2]), K = I(sizes[3]);</span>
+<span class="s2">    const I SX0 = I(strides[0]), SX1 = I(strides[1]), SX2 = I(strides[2]), SX3 = I(strides[3]);</span>
+<span class="s2">    const I SZ0 = I(strides[4]), SZ1 = I(strides[5]), SZ2 = I(strides[6]), SZ3 = I(strides[7]);</span>
+<span class="s2">    const long row = sizes[4] + position.y;</span>
+
+<span class="s2">    // We number the threads in each row as if they were a (ceil(U/BU), W) array, with</span>
+<span class="s2">    // w varying fastest, so that neighboring lanes read neighboring elements of Z.</span>
+<span class="s2">    // The grid is padded to whole SIMD groups, since every lane takes part in the</span>
+<span class="s2">    // shuffles. Threads past the end read valid elements but store nothing.</span>
+<span class="s2">    const I n_threads = (U + BU - 1) / BU * W;</span>
+<span class="s2">    const bool active = I(position.x) &lt; n_threads;</span>
+<span class="s2">    const I q = smaller(I(position.x), n_threads - 1);</span>
+<span class="s2">    const I w = q % W, u0 = q / W * BU;</span>
+<span class="s2">    const I c = w % C, v = w / C;</span>
+<span class="s2">    I x_offsets[BU];</span>
+<span class="s2">    for (int i = 0; i &lt; BU; ++i) {</span>
+<span class="s2">        x_offsets[i] = smaller(u0 + i, U - 1) * SX1 + c * SX2;</span>
+<span class="s2">    }</span>
+<span class="s2">    const I z_offset = v * SZ1 + c * SZ2;</span>
+
+<span class="s2">    float acc[BU] = </span><span class="si">{}</span><span class="s2">;</span>
+<span class="s2">    const long start = first_pair(starts, row, flags), stop = last_pair(starts, row, flags);</span>
+<span class="s2">    for (long block = start; block &lt; stop; block += LANES) {</span>
+<span class="s2">        I x_row, z_row;</span>
+<span class="s2">        lookup_rows(block + lane, stop, flags, alpha, beta, order, SX0, SZ0, x_row, z_row);</span>
+<span class="s2">        const int count = int(smaller(stop - block, long(LANES)));</span>
+<span class="s2">        for (int j = 0; j &lt; count; ++j) {</span>
+<span class="s2">            device const T* xx = x + share(x_row, j);</span>
+<span class="s2">            device const T* zz = z + share(z_row, j) + z_offset;</span>
+<span class="s2">            for (I k = 0; k &lt; K; ++k) {</span>
+<span class="s2">                const float zk = float(zz[k * SZ3]);</span>
+<span class="s2">                for (int i = 0; i &lt; BU; ++i) {</span>
+<span class="s2">                    acc[i] += float(xx[x_offsets[i] + k * SX3]) * zk;</span>
+<span class="s2">                }</span>
+<span class="s2">            }</span>
+<span class="s2">        }</span>
+<span class="s2">    }</span>
+
+<span class="s2">    // Y is contiguous, with c varying fastest.</span>
+<span class="s2">    if (active) {</span>
+<span class="s2">        device T* out = y + row * long(U) * long(W) + w;</span>
+<span class="s2">        for (int i = 0; i &lt; BU; ++i) {</span>
+<span class="s2">            if (u0 + i &lt; U) {</span>
+<span class="s2">                out[long(u0 + i) * long(W)] = T(acc[i]);</span>
+<span class="s2">            }</span>
+<span class="s2">        }</span>
+<span class="s2">    }</span>
+<span class="s2">}</span>
+
+<span class="s2">template &lt;typename T, typename I, int S&gt;</span>
+<span class="s2">kernel void indexmul_split_k(</span>
+<span class="s2">    device T* y [[buffer(0)]],</span>
+<span class="s2">    device const T* x [[buffer(1)]],</span>
+<span class="s2">    device const T* z [[buffer(2)]],</span>
+<span class="s2">    device const long* alpha [[buffer(3)]],</span>
+<span class="s2">    device const long* beta [[buffer(4)]],</span>
+<span class="s2">    device const long* starts [[buffer(5)]],</span>
+<span class="s2">    device const long* order [[buffer(6)]],</span>
+<span class="s2">    constant long* sizes [[buffer(7)]],</span>
+<span class="s2">    constant long* strides [[buffer(8)]],</span>
+<span class="s2">    constant long&amp; flags [[buffer(9)]],</span>
+<span class="s2">    uint2 position [[thread_position_in_grid]],</span>
+<span class="s2">    ushort lane [[thread_index_in_simdgroup]]) {</span>
+<span class="s2">    const I U = I(sizes[0]), W = I(sizes[1]), C = I(sizes[2]), K = I(sizes[3]);</span>
+<span class="s2">    const I SX0 = I(strides[0]), SX1 = I(strides[1]), SX2 = I(strides[2]), SX3 = I(strides[3]);</span>
+<span class="s2">    const I SZ0 = I(strides[4]), SZ1 = I(strides[5]), SZ2 = I(strides[6]), SZ3 = I(strides[7]);</span>
+<span class="s2">    const long row = sizes[4] + position.y;</span>
+
+<span class="s2">    // Each group of S lanes computes one element (u, w) of the row, so a SIMD group</span>
+<span class="s2">    // computes LANES / S elements, like a triton tile of LANES / S by S values of k.</span>
+<span class="s2">    const I n_outputs = U * W;</span>
+<span class="s2">    const ushort part = lane % S;</span>
+<span class="s2">    const bool active = I(position.x / S) &lt; n_outputs;</span>
+<span class="s2">    const I o = smaller(I(position.x / S), n_outputs - 1);</span>
+<span class="s2">    const I u = o / W, w = o % W;</span>
+<span class="s2">    const I c = w % C, v = w / C;</span>
+<span class="s2">    const I x_offset = u * SX1 + c * SX2, z_offset = v * SZ1 + c * SZ2;</span>
+
+<span class="s2">    float acc = 0;</span>
+<span class="s2">    const long start = first_pair(starts, row, flags), stop = last_pair(starts, row, flags);</span>
+<span class="s2">    for (long block = start; block &lt; stop; block += LANES) {</span>
+<span class="s2">        I x_row, z_row;</span>
+<span class="s2">        lookup_rows(block + lane, stop, flags, alpha, beta, order, SX0, SZ0, x_row, z_row);</span>
+<span class="s2">        const int count = int(smaller(stop - block, long(LANES)));</span>
+<span class="s2">        for (int j = 0; j &lt; count; ++j) {</span>
+<span class="s2">            device const T* xx = x + share(x_row, j) + x_offset;</span>
+<span class="s2">            device const T* zz = z + share(z_row, j) + z_offset;</span>
+<span class="s2">            for (I k = part; k &lt; K; k += S) {</span>
+<span class="s2">                acc += float(xx[k * SX3]) * float(zz[k * SZ3]);</span>
+<span class="s2">            }</span>
+<span class="s2">        }</span>
+<span class="s2">    }</span>
+<span class="s2">    // Add up the S lanes for each element. The exchanges stay within each group of S lanes.</span>
+<span class="s2">    for (ushort offset = S / 2; offset &gt; 0; offset /= 2) {</span>
+<span class="s2">        acc += simd_shuffle_xor(acc, offset);</span>
+<span class="s2">    }</span>
+<span class="s2">    if (active &amp;&amp; part == 0) {</span>
+<span class="s2">        y[row * long(n_outputs) + o] = T(acc);</span>
+<span class="s2">    }</span>
+<span class="s2">}</span>
+<span class="s2">"""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_instantiations</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Explicit instantiations of the kernels for each floating point type, offset type and block size."""</span>
+    <span class="n">lines</span> <span class="o">=</span> <span class="p">[]</span>
+    <span class="k">for</span> <span class="n">value</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"float"</span><span class="p">,</span> <span class="s2">"half"</span><span class="p">,</span> <span class="s2">"bfloat"</span><span class="p">):</span>
+        <span class="n">signature</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"device </span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">*, device const </span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">*, device const </span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">*, device const long*, device const long*, "</span>
+            <span class="s2">"device const long*, device const long*, constant long*, constant long*, constant long&amp;, uint2, ushort"</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="o">==</span> <span class="s2">"bfloat"</span><span class="p">:</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"#if __METAL_VERSION__ &gt;= 310  // bfloat requires Metal 3.1."</span><span class="p">)</span>
+        <span class="k">for</span> <span class="n">offset</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"int"</span><span class="p">,</span> <span class="s2">"long"</span><span class="p">):</span>
+            <span class="k">for</span> <span class="n">bu</span> <span class="ow">in</span> <span class="n">_BLOCK_U</span><span class="p">:</span>
+                <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"indexmul_lanes_</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">offset</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">bu</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'template [[host_name("</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1">")]] kernel void indexmul_lanes&lt;</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s1">, </span><span class="si">{</span><span class="n">offset</span><span class="si">}</span><span class="s1">, </span><span class="si">{</span><span class="n">bu</span><span class="si">}</span><span class="s1">&gt;(</span><span class="si">{</span><span class="n">signature</span><span class="si">}</span><span class="s1">);'</span><span class="p">)</span>
+            <span class="k">for</span> <span class="n">s</span> <span class="ow">in</span> <span class="n">_SPLIT_K</span><span class="p">:</span>
+                <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"indexmul_split_k_</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">offset</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">s</span><span class="si">}</span><span class="s2">"</span>
+                <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="sa">f</span><span class="s1">'template [[host_name("</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s1">")]] kernel void indexmul_split_k&lt;</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s1">, </span><span class="si">{</span><span class="n">offset</span><span class="si">}</span><span class="s1">, </span><span class="si">{</span><span class="n">s</span><span class="si">}</span><span class="s1">&gt;(</span><span class="si">{</span><span class="n">signature</span><span class="si">}</span><span class="s1">);'</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">value</span> <span class="o">==</span> <span class="s2">"bfloat"</span><span class="p">:</span>
+            <span class="n">lines</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"#endif"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">lines</span><span class="p">)</span>
+
+
+<span class="c1"># Compile when the module is imported so that any errors go through the usual import warning.</span>
+<span class="c1"># Without an Apple GPU, e.g. when building the documentation, there is nothing to compile.</span>
+<span class="n">_library</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">mps</span><span class="o">.</span><span class="n">compile_shader</span><span class="p">(</span><span class="n">_SOURCE</span> <span class="o">+</span> <span class="n">_instantiations</span><span class="p">())</span> <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">backends</span><span class="o">.</span><span class="n">mps</span><span class="o">.</span><span class="n">is_available</span><span class="p">()</span> <span class="k">else</span> <span class="kc">None</span>
+
+<span class="n">_VALUE_TYPES</span> <span class="o">=</span> <span class="p">{</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">:</span> <span class="s2">"float"</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">float16</span><span class="p">:</span> <span class="s2">"half"</span><span class="p">,</span> <span class="n">torch</span><span class="o">.</span><span class="n">bfloat16</span><span class="p">:</span> <span class="s2">"bfloat"</span><span class="p">}</span>
+<span class="n">_SUPPORTED</span> <span class="o">=</span> <span class="p">{</span><span class="n">dtype</span> <span class="k">for</span> <span class="n">dtype</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">_VALUE_TYPES</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">_library</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"indexmul_lanes_</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">_int_1"</span><span class="p">)}</span>
+
+<span class="k">if</span> <span class="n">_library</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">_library</span><span class="o">.</span><span class="n">indexmul_lanes_float_int_1</span><span class="o">.</span><span class="n">thread_execution_width</span> <span class="o">!=</span> <span class="n">_LANES</span><span class="p">:</span>
+    <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The mps indexmul kernels require SIMD groups of </span><span class="si">{</span><span class="n">_LANES</span><span class="si">}</span><span class="s2"> threads."</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_choose_kernel</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">w</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Chooses a kernel based on the layout of the inputs, as triton chooses a tile shape.</span>
+
+<span class="sd">    :param x: (Nx, U, C, K) floating point tensor</span>
+<span class="sd">    :param z: (Nz, V, C, K) floating point tensor</span>
+<span class="sd">    :param u: number of values of u in each row of the output</span>
+<span class="sd">    :param w: number of combinations of v and c in each row of the output</span>
+<span class="sd">    :return: kernel name, ``"lanes"`` or ``"split_k"``, and the number of values of u</span>
+<span class="sd">        per thread or the number of lanes per output, respectively</span>
+<span class="sd">    """</span>
+    <span class="c1"># Note (Dec 2026): we chose these rules by timing every kernel for each operation of</span>
+    <span class="c1"># test_speed_indexmul at the large, mega, ultra and giga sizes on an Apple GPU. They</span>
+    <span class="c1"># were within 10% of the fastest kernel in each case. For shorter sums over k, it was</span>
+    <span class="c1"># faster for each thread to sum over k by itself.</span>
+    <span class="n">k</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">k</span> <span class="o">&gt;=</span> <span class="mi">64</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">stride</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span> <span class="ow">and</span> <span class="n">z</span><span class="o">.</span><span class="n">stride</span><span class="p">(</span><span class="mi">3</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="c1"># When k varies fastest in both inputs, as in sensesum, the lanes read consecutive</span>
+            <span class="c1"># elements. There are few outputs in each row, so we use enough lanes for each</span>
+            <span class="c1"># output to fill a SIMD group, but at least one for each 128 values of k.</span>
+            <span class="n">lanes</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="n">_round_down</span><span class="p">(</span><span class="nb">max</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">_LANES</span> <span class="o">//</span> <span class="p">(</span><span class="n">u</span> <span class="o">*</span> <span class="n">w</span><span class="p">))),</span> <span class="n">_round_up</span><span class="p">(</span><span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">k</span> <span class="o">//</span> <span class="mi">128</span><span class="p">)))</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="c1"># Otherwise, as in featsum, leave each lane about 16 values of k.</span>
+            <span class="n">lanes</span> <span class="o">=</span> <span class="n">_round_down</span><span class="p">(</span><span class="n">k</span> <span class="o">//</span> <span class="mi">16</span><span class="p">)</span>
+        <span class="k">return</span> <span class="s2">"split_k"</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">_LANES</span><span class="p">,</span> <span class="n">lanes</span><span class="p">)</span>
+    <span class="c1"># Each thread computes several values of u for each element of Z that it loads. With</span>
+    <span class="c1"># few values of w, as in the gradients of angsum, fewer values of u were faster. We</span>
+    <span class="c1"># use 16 values of u only if that pads u by less than a quarter.</span>
+    <span class="k">if</span> <span class="n">w</span> <span class="o">&lt;</span> <span class="mi">16</span><span class="p">:</span>
+        <span class="n">most</span> <span class="o">=</span> <span class="mi">4</span>
+    <span class="k">elif</span> <span class="n">u</span> <span class="o">%</span> <span class="mi">16</span> <span class="o">==</span> <span class="mi">0</span> <span class="ow">or</span> <span class="n">u</span> <span class="o">&gt;=</span> <span class="mi">64</span><span class="p">:</span>
+        <span class="n">most</span> <span class="o">=</span> <span class="mi">16</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">most</span> <span class="o">=</span> <span class="mi">8</span>
+    <span class="k">return</span> <span class="s2">"lanes"</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">most</span><span class="p">,</span> <span class="n">_round_up</span><span class="p">(</span><span class="n">u</span><span class="p">))</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_round_down</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The largest power of two no greater than n."""</span>
+    <span class="k">return</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="p">(</span><span class="n">n</span><span class="o">.</span><span class="n">bit_length</span><span class="p">()</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_round_up</span><span class="p">(</span><span class="n">n</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The smallest power of two no less than n."""</span>
+    <span class="k">return</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="p">(</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span><span class="o">.</span><span class="n">bit_length</span><span class="p">()</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_offset_type</span><span class="p">(</span><span class="o">*</span><span class="n">tensors</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Use 32-bit offsets if we can reach every element of every tensor with them."""</span>
+    <span class="n">reach</span> <span class="o">=</span> <span class="nb">max</span><span class="p">(</span><span class="nb">sum</span><span class="p">((</span><span class="n">n</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">*</span> <span class="n">s</span> <span class="k">for</span> <span class="n">n</span><span class="p">,</span> <span class="n">s</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">t</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="n">t</span><span class="o">.</span><span class="n">stride</span><span class="p">(),</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span> <span class="k">for</span> <span class="n">t</span> <span class="ow">in</span> <span class="n">tensors</span><span class="p">)</span>
+    <span class="k">return</span> <span class="s2">"int"</span> <span class="k">if</span> <span class="n">reach</span> <span class="o">&lt;</span> <span class="mi">2</span><span class="o">**</span><span class="mi">31</span> <span class="k">else</span> <span class="s2">"long"</span>
+
+
+<div class="viewcode-block" id="mps_indexmul">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.custom_kernels.indexed_bilinear.indexmul_mps.html#hippynn.custom_kernels.indexed_bilinear.indexmul_mps.mps_indexmul">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">mps_indexmul</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">beta</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">output_size</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">x</span><span class="o">.</span><span class="n">dtype</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">_SUPPORTED</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">pytorch_indexmul</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">beta</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+    <span class="n">y</span> <span class="o">=</span> <span class="n">_empty_output</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">alpha</span><span class="p">,</span> <span class="n">beta</span><span class="p">,</span> <span class="n">gamma</span><span class="p">,</span> <span class="n">output_size</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">x</span><span class="o">.</span><span class="n">numel</span><span class="p">()</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">z</span><span class="o">.</span><span class="n">numel</span><span class="p">()</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">y</span><span class="o">.</span><span class="n">numel</span><span class="p">()</span> <span class="ow">or</span> <span class="p">(</span><span class="n">gamma</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">len</span><span class="p">(</span><span class="n">gamma</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="n">y</span><span class="o">.</span><span class="n">zero_</span><span class="p">()</span>
+    <span class="n">rows</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">v</span><span class="p">,</span> <span class="n">c</span> <span class="o">=</span> <span class="n">y</span><span class="o">.</span><span class="n">shape</span>
+    <span class="n">w</span> <span class="o">=</span> <span class="n">v</span> <span class="o">*</span> <span class="n">c</span>
+
+    <span class="c1"># Use a placeholder for any missing index tensor. The flags tell the kernel not to read it.</span>
+    <span class="c1"># We read all indices as 64-bit integers, so convert int32 indices here.</span>
+    <span class="n">placeholder</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">x</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+    <span class="n">flags</span> <span class="o">=</span> <span class="mi">0</span>
+    <span class="k">if</span> <span class="n">alpha</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">alpha</span> <span class="o">=</span> <span class="n">alpha</span><span class="o">.</span><span class="n">long</span><span class="p">()</span>
+        <span class="n">flags</span> <span class="o">|=</span> <span class="n">_HAS_ALPHA</span>
+    <span class="k">if</span> <span class="n">beta</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">beta</span> <span class="o">=</span> <span class="n">beta</span><span class="o">.</span><span class="n">long</span><span class="p">()</span>
+        <span class="n">flags</span> <span class="o">|=</span> <span class="n">_HAS_BETA</span>
+    <span class="k">if</span> <span class="n">gamma</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">order</span><span class="p">,</span> <span class="n">_</span><span class="p">,</span> <span class="n">starts</span> <span class="o">=</span> <span class="n">csr_pointers_cached</span><span class="p">(</span><span class="n">gamma</span><span class="p">,</span> <span class="n">rows</span><span class="p">)</span>
+        <span class="n">flags</span> <span class="o">|=</span> <span class="n">_HAS_GAMMA</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">starts</span> <span class="o">=</span> <span class="n">placeholder</span>
+
+    <span class="n">name</span><span class="p">,</span> <span class="n">block</span> <span class="o">=</span> <span class="n">_choose_kernel</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">u</span><span class="p">,</span> <span class="n">w</span><span class="p">)</span>
+    <span class="n">value</span><span class="p">,</span> <span class="n">offset</span> <span class="o">=</span> <span class="n">_VALUE_TYPES</span><span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">dtype</span><span class="p">],</span> <span class="n">_offset_type</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">y</span><span class="p">)</span>
+    <span class="n">kernel</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">_library</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"indexmul_</span><span class="si">{</span><span class="n">name</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">value</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">offset</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">block</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="n">per_row</span> <span class="o">=</span> <span class="n">u</span> <span class="o">*</span> <span class="n">w</span> <span class="o">*</span> <span class="n">block</span> <span class="k">if</span> <span class="n">name</span> <span class="o">==</span> <span class="s2">"split_k"</span> <span class="k">else</span> <span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">u</span> <span class="o">//</span> <span class="n">block</span><span class="p">)</span> <span class="o">*</span> <span class="n">w</span>
+    <span class="c1"># Each threadgroup works on one row. Pad the row to a whole number of groups.</span>
+    <span class="n">group</span> <span class="o">=</span> <span class="nb">min</span><span class="p">(</span><span class="n">_MAX_GROUP</span><span class="p">,</span> <span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">per_row</span> <span class="o">//</span> <span class="n">_LANES</span><span class="p">)</span> <span class="o">*</span> <span class="n">_LANES</span><span class="p">)</span>
+    <span class="n">width</span> <span class="o">=</span> <span class="o">-</span><span class="p">(</span><span class="o">-</span><span class="n">per_row</span> <span class="o">//</span> <span class="n">group</span><span class="p">)</span> <span class="o">*</span> <span class="n">group</span>
+
+    <span class="c1"># The stride along an axis of length one is immaterial.</span>
+    <span class="n">strides</span> <span class="o">=</span> <span class="p">[</span><span class="n">operand</span><span class="o">.</span><span class="n">stride</span><span class="p">(</span><span class="n">axis</span><span class="p">)</span> <span class="k">if</span> <span class="n">size</span> <span class="o">&gt;</span> <span class="mi">1</span> <span class="k">else</span> <span class="mi">0</span> <span class="k">for</span> <span class="n">operand</span> <span class="ow">in</span> <span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">z</span><span class="p">)</span> <span class="k">for</span> <span class="n">axis</span><span class="p">,</span> <span class="n">size</span> <span class="ow">in</span> <span class="nb">enumerate</span><span class="p">(</span><span class="n">operand</span><span class="o">.</span><span class="n">shape</span><span class="p">)]</span>
+    <span class="k">for</span> <span class="n">first</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">rows</span><span class="p">,</span> <span class="n">_MAX_ROWS</span><span class="p">):</span>
+        <span class="n">kernel</span><span class="p">(</span>
+            <span class="n">y</span><span class="p">,</span>
+            <span class="n">x</span><span class="p">,</span>
+            <span class="n">z</span><span class="p">,</span>
+            <span class="n">placeholder</span> <span class="k">if</span> <span class="n">alpha</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">alpha</span><span class="p">,</span>
+            <span class="n">placeholder</span> <span class="k">if</span> <span class="n">beta</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">beta</span><span class="p">,</span>
+            <span class="n">starts</span><span class="p">,</span>
+            <span class="n">order</span><span class="p">,</span>
+            <span class="p">[</span><span class="n">u</span><span class="p">,</span> <span class="n">w</span><span class="p">,</span> <span class="n">c</span><span class="p">,</span> <span class="n">x</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">first</span><span class="p">],</span>
+            <span class="n">strides</span><span class="p">,</span>
+            <span class="n">flags</span><span class="p">,</span>
+            <span class="n">threads</span><span class="o">=</span><span class="p">(</span><span class="n">width</span><span class="p">,</span> <span class="nb">min</span><span class="p">(</span><span class="n">_MAX_ROWS</span><span class="p">,</span> <span class="n">rows</span> <span class="o">-</span> <span class="n">first</span><span class="p">)),</span>
+            <span class="n">group_size</span><span class="o">=</span><span class="p">(</span><span class="n">group</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="n">y</span></div>
+
+
+
+<span class="n">indexmul</span> <span class="o">=</span> <span class="n">wrap_indexmul</span><span class="p">(</span><span class="s2">"mps"</span><span class="p">,</span> <span class="n">cpu</span><span class="o">=</span><span class="n">cpu_indexmul</span><span class="p">,</span> <span class="n">mps</span><span class="o">=</span><span class="n">mps_indexmul</span><span class="p">)</span>
+<span class="n">mps_indexmul_kernels</span> <span class="o">=</span> <span class="n">IndexMulKernels</span><span class="p">(</span><span class="s2">"mps"</span><span class="p">,</span> <span class="n">indexmul</span><span class="p">)</span>
+
+<span class="c1"># Select the mps implementation here, independently of USE_INDEXMUL_KERNELS.</span>
+<span class="c1"># The numba environment sums assume that any other device is a CUDA GPU, so</span>
+<span class="c1"># these are what we recommend for the environment sums on Apple GPUs.</span>
+<span class="n">mps_envsum</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">indexmul_envsum</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="n">indexmul</span><span class="p">)</span>
+<span class="n">mps_sensesum</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">indexmul_sensesum</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="n">indexmul</span><span class="p">)</span>
+<span class="n">mps_featsum</span> <span class="o">=</span> <span class="n">partial</span><span class="p">(</span><span class="n">indexmul_featsum</span><span class="p">,</span> <span class="n">indexmul</span><span class="o">=</span><span class="n">indexmul</span><span class="p">)</span>
+<span class="n">mps_indexmul_env_kernels</span> <span class="o">=</span> <span class="n">MessagePassingKernels</span><span class="p">(</span><span class="s2">"mps_indexmul"</span><span class="p">,</span> <span class="n">mps_envsum</span><span class="p">,</span> <span class="n">mps_sensesum</span><span class="p">,</span> <span class="n">mps_featsum</span><span class="p">,</span> <span class="n">wrap</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+<span class="n">mps_indexmul_tensor_kernels</span> <span class="o">=</span> <span class="n">TensorMessagePassingKernels</span><span class="p">(</span><span class="s2">"mps_indexmul"</span><span class="p">,</span> <span class="n">partial</span><span class="p">(</span><span class="n">tensor_envsum</span><span class="p">,</span> <span class="n">envsum</span><span class="o">=</span><span class="n">mps_envsum</span><span class="p">))</span>
+</pre></div>
+
+           </div>
+          </div>
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2019, Los Alamos National Laboratory.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(false);
+      });
+  </script> 
+
+</body>
+</html>

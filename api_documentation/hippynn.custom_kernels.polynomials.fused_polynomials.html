@@ -133,10 +133,12 @@
 </ul>
 </li>
 <li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials"><code class="docutils literal notranslate"><span class="pre">fused_polynomials()</span></code></a></li>
+<li class="toctree-l5"><a class="reference internal" href="#hippynn.custom_kernels.polynomials.fused_polynomials.horner_expression"><code class="docutils literal notranslate"><span class="pre">horner_expression()</span></code></a></li>
 </ul>
 </li>
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.polynomials.hop_polynomials.html">hop_polynomials module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.polynomials.polynomials_codegen.html">polynomials_codegen module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.polynomials.polynomials_mps.html">polynomials_mps module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.polynomials.polynomials_numba.html">polynomials_numba module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.polynomials.polynomials_pytorch.html">polynomials_pytorch module</a></li>
 <li class="toctree-l4"><a class="reference internal" href="hippynn.custom_kernels.polynomials.polynomials_triton.html">polynomials_triton module</a></li>
@@ -218,9 +220,9 @@ we can write:</p>
 polynomial for y in those components. We can also use u in other invariants.</p>
 <p><a class="reference internal" href="#hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials" title="hippynn.custom_kernels.polynomials.fused_polynomials.fused_polynomials"><code class="xref py py-func docutils literal notranslate"><span class="pre">fused_polynomials()</span></code></a> chooses which contractions to compute this way.
 It returns a <a class="reference internal" href="#hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials" title="hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedPolynomials</span></code></a> describing the calculation, not the
-values of the invariants. <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_codegen</span></code> writes the code to
-evaluate all the polynomials for one point (one feature of one atom) in a
-single thread. Each component of u is a local variable, so we don’t need a
+values of the invariants. <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_codegen</span></code> and <code class="xref py py-mod docutils literal notranslate"><span class="pre">polynomials_mps</span></code>
+write the code to evaluate all the polynomials for one point (one feature of
+one atom) in a single thread. Each component of u is a local variable, so we don’t need a
 separate kernel to compute u or an array to store it for all the points.</p>
 <dl class="py class">
 <dt class="sig sig-object py" id="hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials">
@@ -322,6 +324,24 @@ separately using Horner’s rule.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>a <a class="reference internal" href="#hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials" title="hippynn.custom_kernels.polynomials.fused_polynomials.FusedPolynomials"><code class="xref py py-class docutils literal notranslate"><span class="pre">FusedPolynomials</span></code></a> with the same output order as <a class="reference internal" href="hippynn.custom_kernels.polynomials.hop_polynomials.html#hippynn.custom_kernels.polynomials.hop_polynomials.hop_polynomials" title="hippynn.custom_kernels.polynomials.hop_polynomials.hop_polynomials"><code class="xref py py-func docutils literal notranslate"><span class="pre">hop_polynomials.hop_polynomials()</span></code></a></p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hippynn.custom_kernels.polynomials.fused_polynomials.horner_expression">
+<span class="sig-name descname"><span class="pre">horner_expression</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">polynomial</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/custom_kernels/polynomials/fused_polynomials.html#horner_expression"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.custom_kernels.polynomials.fused_polynomials.horner_expression" title="Link to this definition"></a></dt>
+<dd><p>Writes a polynomial in Horner form, using x0, x1, etc. for the inputs.
+For example, we would write <code class="docutils literal notranslate"><span class="pre">x0</span> <span class="pre">*</span> <span class="pre">x1</span> <span class="pre">+</span> <span class="pre">x0</span> <span class="pre">*</span> <span class="pre">x2</span></code> as <code class="docutils literal notranslate"><span class="pre">x0</span> <span class="pre">*</span> <span class="pre">(x1</span> <span class="pre">+</span> <span class="pre">x2)</span></code>.
+We factor out the variable common to the most monomials, then repeat this
+procedure for the polynomial in parentheses and for the remaining terms.</p>
+<p>The result is valid both in python and in the Metal shading language.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>polynomial</strong> – dictionary mapping tuples of variable indices to coefficients</p>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>expression for the polynomial as a string</p>
 </dd>
 </dl>
 </dd></dl>
