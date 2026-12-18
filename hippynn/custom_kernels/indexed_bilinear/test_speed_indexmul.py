@@ -21,6 +21,7 @@ from ..env import test_speed_env
 from ..env.test_env import TEST_LARGE_PARAMS, TimerHolder, get_simulated_tensor_data, speed_summary, tensor_sensitivities
 from ..indexmul_operations import angdot, angsum, envsum, featsum, mixmsg, sensesum
 from ..registry import IndexMulKernels
+from ..utils import clear_pair_cache
 
 
 def speed_calls(pair_tensors, pair_sense, features, pair_first, pair_second):
@@ -85,6 +86,9 @@ class IndexMulOpsTester:
                 print(".", end="", flush=True)
                 calls = speed_calls(*get_simulated_tensor_data(**data_size, dtype=torch.float32, device=device))
                 for indexmul, holders in ((comparison, comparison_timers), (self.indexmul, timers)):
+                    # Each implementation sorts the pairs itself. The first call to use each
+                    # index pays for the sort, i.e. envsum for pair_first and featsum for pair_second.
+                    clear_pair_cache()
                     for timer, (op, args) in zip(holders, calls.values(), strict=True):
                         with timer.add():
                             op(*args, indexmul=indexmul)
