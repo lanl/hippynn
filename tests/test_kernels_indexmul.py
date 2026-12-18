@@ -1,5 +1,6 @@
 """Indexed bilinear contractions and the two orders of the interaction sum."""
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -8,7 +9,9 @@ import torch
 
 from hippynn import custom_kernels, settings
 from hippynn.custom_kernels import interaction_sums
-from hippynn.custom_kernels.env.test_env import TEST_TINY_PARAMS, get_simulated_tensor_data
+from hippynn.custom_kernels.env import test_speed_env
+from hippynn.custom_kernels.env.test_env import TEST_PARAMS, TEST_TINY_PARAMS, EnvOpsTester, get_simulated_tensor_data
+from hippynn.custom_kernels.indexed_bilinear.test_speed_indexmul import IndexMulOpsTester
 from hippynn.custom_kernels.indexmul_operations import angdot, angsum, envsum, featsum, mixmsg, sensesum
 from hippynn.custom_kernels.registry import IndexMulKernels
 from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
@@ -108,6 +111,29 @@ def test_indexmul_operation_derivatives():
         (tensor_features, messages),
         (lambda g: angsum(g, messages, i, n_atoms), lambda g: mixmsg(g, tensor_features, i)),
     )
+
+
+@pytest.mark.parametrize("tester_class,implementation", [(EnvOpsTester, "indexmul"), (IndexMulOpsTester, "pytorch")])
+def test_speed_test_main(tester_class, implementation, tmp_path):
+    """The envsum speed tests and the indexmul speed tests run through the same driver."""
+    args = SimpleNamespace(
+        implementations=[implementation],
+        seed=0,
+        all_hidden=False,
+        all_impl=False,
+        all_gpu=False,
+        all_cpu=False,
+        test_all_count=0,
+        accelerator="cpu",
+        file=str(tmp_path / "speed_tests.json"),
+        overwrite=False,
+        **{k: 0 for k in TEST_PARAMS},
+    )
+    args.tiny = 2
+    results = test_speed_env.main(args, tester_class=tester_class)
+    tested, comparison = results[implementation]["tiny"]["tested"], results[implementation]["tiny"]["comparison"]
+    assert len(tested) == len(comparison) and all(t["count"] == 2 for t in tested)
+    assert (tmp_path / "speed_tests.json").exists()
 
 
 @pytest.fixture

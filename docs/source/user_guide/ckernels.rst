@@ -364,6 +364,13 @@ store the products for all pairs before summing. For small systems it can take l
 to set up the sparse matrix than to do the sum directly. Set ``USE_INDEXMUL_KERNELS``
 to ``"pytorch"`` to use the dense implementation instead.
 
+To compare the speed of the indexmul implementations in each of these operations, including
+the derivatives of ``mixmsg`` and ``angsum``, run for example::
+
+    python -m hippynn.custom_kernels.indexed_bilinear.test_speed_indexmul --all-cpu --accelerator cpu --medium 10
+
+The options are the same as for ``hippynn.custom_kernels.env.test_speed_env``.
+
 
 Polynomial Invariants
 ---------------------

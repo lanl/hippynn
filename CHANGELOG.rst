@@ -144,6 +144,10 @@ Improvements:
 - ``environment.yml`` replaces ``conda_requirements.txt``, creating a conda environment with all dependencies
   from conda-forge. ``requirements.txt`` is removed, as ``pyproject.toml`` lists the dependencies.
   ``MDAnalysis`` is added to the ``full`` optional dependencies.
+- Added ``hippynn.custom_kernels.indexed_bilinear.test_speed_indexmul`` to compare the speed of the
+  indexmul implementations for each indexmul operation and the derivatives of ``mixmsg`` and ``angsum``,
+  which use the new ``angdot``. The speed test configurations in ``test_env`` now specify
+  the number of tensor components, ``n_alpha``, separately from the number of sensitivities.
 
 
 
