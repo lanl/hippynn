@@ -35,7 +35,7 @@ def _setup_context(ctx, inputs, output):
     ctx.save_for_backward(x, z, alpha, beta, gamma)
 
 
-def wrap_indexmul(name, *, cpu=None, cuda=None):
+def wrap_indexmul(name, *, cpu=None, cuda=None, mps=None):
     """
     Registers a separate pytorch operation for each implementation. For example,
     if we select numba and pass in tensors on the GPU, we use sparse pytorch
@@ -44,6 +44,7 @@ def wrap_indexmul(name, *, cpu=None, cuda=None):
     :param name: name of the implementation in IndexMulKernels
     :param cpu: non-autograd implementation of indexmul for CPU, or None to use pytorch
     :param cuda: non-autograd implementation of indexmul for GPU, or None to use pytorch
+    :param mps: non-autograd implementation of indexmul for Apple GPUs, or None to use pytorch
     :return: indexmul wrapped for use with pytorch autograd
     """
 
@@ -62,6 +63,8 @@ def wrap_indexmul(name, *, cpu=None, cuda=None):
         _indexmul.register_kernel("cpu", cpu)
     if cuda is not None:
         _indexmul.register_kernel("cuda", cuda)
+    if mps is not None:
+        _indexmul.register_kernel("mps", mps)
     _indexmul.register_fake(_empty_output)
 
     def _backward(ctx, grad_output):

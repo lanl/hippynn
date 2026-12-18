@@ -56,11 +56,13 @@ def clear_polynomial_cache():
 
     _POLYNOMIAL_CACHE.clear()
     # Clear the padded lookup tables and the generated kernels without
-    # importing either optional implementation if it isn't available.
+    # importing any optional implementation that isn't available.
     if hasattr(polynomials, "polynomials_triton"):
         polynomials.polynomials_triton._gather_table.cache_clear()
     if hasattr(polynomials, "polynomials_codegen"):
         polynomials.polynomials_codegen._GENERATED_LEVELS.clear()
+    if hasattr(polynomials, "polynomials_mps"):
+        polynomials.polynomials_mps._GENERATED_LEVELS.clear()
 
 
 def get_polynomial_levels(l_max, n_max, tensor_features, C):

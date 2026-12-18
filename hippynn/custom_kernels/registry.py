@@ -107,7 +107,7 @@ class KernelRegistry:
 class MessagePassingKernels(KernelRegistry):
     ops = ("envsum", "sensesum", "featsum")
     setting = "USE_ENV_KERNELS"
-    recommended = ("triton", "cupy", "numba", "pytorch_compile", "pytorch_raw")
+    recommended = ("triton", "cupy", "mps_indexmul", "numba", "pytorch_compile", "pytorch_raw")
 
     def __init__(self, impl_name: str, envsum_impl, sensesum_impl, featsum_impl, wrap=True):
         """
@@ -136,7 +136,7 @@ class TensorMessagePassingKernels(KernelRegistry):
 
     ops = ("tensor_envsum",)
     setting = "USE_TENSOR_ENV_KERNELS"
-    recommended = ("triton_indexmul", "triton", "pytorch")
+    recommended = ("triton_indexmul", "triton", "mps_indexmul", "pytorch")
 
 
 class IndexMulKernels(KernelRegistry):
@@ -144,7 +144,7 @@ class IndexMulKernels(KernelRegistry):
 
     ops = ("indexmul",)
     setting = "USE_INDEXMUL_KERNELS"
-    recommended = ("triton", "numba", "sparse", "pytorch")
+    recommended = ("triton", "mps", "numba", "sparse", "pytorch")
 
 
 class PolynomialKernels(KernelRegistry):
@@ -152,4 +152,4 @@ class PolynomialKernels(KernelRegistry):
 
     ops = ("hop_invariants",)
     setting = "USE_POLYNOMIAL_KERNELS"
-    recommended = ("triton_codegen", "triton", "numba", "pytorch")
+    recommended = ("triton_codegen", "triton", "mps", "numba", "pytorch")
