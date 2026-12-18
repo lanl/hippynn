@@ -152,4 +152,4 @@ class PolynomialKernels(KernelRegistry):
 
     ops = ("hop_invariants",)
     setting = "USE_POLYNOMIAL_KERNELS"
-    recommended = ("triton_codegen", "triton", "numba", "pytorch")
+    recommended = ("triton_codegen", "triton", "mps", "numba", "pytorch")

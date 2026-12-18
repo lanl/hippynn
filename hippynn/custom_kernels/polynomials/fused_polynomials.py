@@ -18,9 +18,9 @@ polynomial for y in those components. We can also use u in other invariants.
 
 :func:`fused_polynomials` chooses which contractions to compute this way.
 It returns a :class:`FusedPolynomials` describing the calculation, not the
-values of the invariants. :mod:`.polynomials_codegen` writes the code to
-evaluate all the polynomials for one point (one feature of one atom) in a
-single thread. Each component of u is a local variable, so we don't need a
+values of the invariants. :mod:`.polynomials_codegen` and :mod:`.polynomials_mps`
+write the code to evaluate all the polynomials for one point (one feature of
+one atom) in a single thread. Each component of u is a local variable, so we don't need a
 separate kernel to compute u or an array to store it for all the points.
 """
 

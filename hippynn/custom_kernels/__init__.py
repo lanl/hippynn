@@ -2,7 +2,7 @@
 Custom kernels for the HIP-NN interaction sum and HIP-HOP-NN invariants.
 
 This module provides implementations in pytorch, numba, cupy, and triton,
-and of indexmul in Metal (``"mps"``) for Apple GPUs.
+and of indexmul and the polynomials in Metal (``"mps"``) for Apple GPUs.
 
 Pytorch implementations take extra memory, but launch faster than numba kernels.
 Numba kernels use far less memory, but do come with some launching overhead on GPUs.
@@ -135,6 +135,8 @@ def populate_custom_kernel_availability():
         available.append("mps")
         with _try_kernel_import("PyTorch MPS", "indexmul_mps"):
             from .indexed_bilinear import indexmul_mps
+        with _try_kernel_import("PyTorch MPS", "polynomials_mps"):
+            from .polynomials import polynomials_mps
 
     CUSTOM_KERNELS_AVAILABLE[:] = available
     return CUSTOM_KERNELS_AVAILABLE

@@ -116,6 +116,10 @@ New Features:
   using ``torch.mps.compile_shader``. With automatic selection we prefer it to numba,
   and ``custom_kernels.tensor_envsum`` uses it through ``"mps_indexmul"``. It supports
   single and half precision and bfloat16, and uses numba on the CPU if it is available.
+- Added a Metal implementation of ``custom_kernels.hop_invariants`` for Apple GPUs (``"mps"``),
+  which generates the same code as ``"triton_codegen"`` in the Metal shading language.
+  With automatic selection we prefer it to numba. It supports the same floating point types
+  as the Metal indexmul.
 - In scalar HIP-NN and HIP-HOP-NN we can now multiply the features by the interaction
   weights before summing over neighbors (``INTERACTION_SCHEDULE="premix"``) or afterwards
   (``"postmix"``, the default). Use ``"heuristic"`` or ``"auto"`` to choose the order for each layer.

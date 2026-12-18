@@ -10,7 +10,7 @@ from hippynn.layers.hiplayers.tensors import TensorExtractor, cmaps
 
 POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
-TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton", "triton_parallel", "triton_codegen", "numba"]) - {"pytorch"})
+TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton", "triton_parallel", "triton_codegen", "mps", "numba"]) - {"pytorch"})
 
 LAYER_ORDERS = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
 TOLERANCES = {torch.float32: dict(rtol=1e-4, atol=1e-4), torch.float64: {}}
@@ -39,6 +39,7 @@ INVARIANT_CASES = [
     for dtype in (torch.float32, torch.float64)
     for l_max, n_max in LAYER_ORDERS
     for name in TEST_KERNELS
+    if not (name == "mps" and dtype == torch.float64)  # Metal has no double precision.
 ]
 
 
@@ -52,13 +53,25 @@ def kernel_at_all_l_max(monkeypatch):
 
 def device_for_implementation(implementation):
     # Each implementation defers to pytorch on the devices it does not support, so it is only tested on its own.
-    return torch.device("cpu" if implementation in ("numba", "pytorch") else "cuda")
+    if implementation in ("numba", "pytorch"):
+        return torch.device("cpu")
+    return torch.device("mps" if implementation == "mps" else "cuda")
 
 
 def make_features(l_max, implementation, dtype=torch.float64):
     gen = torch.Generator().manual_seed(0)
     x = torch.randn(3, (l_max + 1) ** 2, generator=gen, dtype=dtype)
     return x.to(device_for_implementation(implementation)).requires_grad_(True)
+
+
+def derivatives(hop_invariants, l_max, n_max, x, C):
+    """The invariants and their first and second derivatives, contracted with fixed weights."""
+    result = hop_invariants(l_max, n_max, x, C)
+    weights = torch.linspace(-1, 1, result.numel(), dtype=x.dtype).view_as(result).to(x.device)
+    (grad,) = torch.autograd.grad((result * weights).sum(), x, create_graph=True)
+    # Gradients of linear invariants (l_max=0) may be constant.
+    second = torch.autograd.grad(grad.square().sum(), x)[0] if grad.requires_grad else torch.zeros_like(x)
+    return result, grad, second
 
 
 @pytest.mark.parametrize("dtype,l_max,n_max,implementation", INVARIANT_CASES, ids=str)
@@ -73,6 +86,10 @@ def test_hop_invariants(implementation, l_max, n_max, dtype, kernel_at_all_l_max
         fn = lambda x: hop_invariants(l_max, n_max, x, C)
         assert torch.autograd.gradcheck(fn, (x,))
         assert torch.autograd.gradgradcheck(fn, (x,))
+    else:
+        # gradcheck needs double precision, so compare the derivatives with pytorch instead.
+        actual = derivatives(hop_invariants, l_max, n_max, x, C)
+        torch.testing.assert_close(actual, derivatives(calc_invariants, l_max, n_max, x, C), **TOLERANCES[dtype])
 
 
 @pytest.mark.slow
@@ -113,9 +130,10 @@ def test_hop_invariants_rotation(implementation):
         rotation = -rotation  # Make it proper; in 3D this flips the sign of the determinant.
 
     device = device_for_implementation(implementation)
+    dtype = torch.float32 if device.type == "mps" else torch.float64
     extractor = TensorExtractor(l_max=3).to(torch.float64)
-    features = lambda r: torch.cat(extractor(r), dim=1).to(device)
-    C = [c.to(device, torch.float64) for c in cmaps.values()]
+    features = lambda r: torch.cat(extractor(r), dim=1).to(device, dtype)
+    C = [c.to(device, dtype) for c in cmaps.values()]
     hop_invariants = PolynomialKernels.get_implementation(implementation).hop_invariants
     invariants, rotated = (hop_invariants(3, 4, features(r), C) for r in (rhats, rhats @ rotation))
     # The projections in TensorExtractor are computed in float32, so the features are only accurate to float32.

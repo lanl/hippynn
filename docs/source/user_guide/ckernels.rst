@@ -86,7 +86,7 @@ Comparison Table
      - no
      - Apple
      - pytorch
-     - Currently indexmul only. No double precision.
+     - Currently indexmul and the polynomials only. No double precision.
 
 .. note::
    For the ordinary environment sums, the triton implementation uses numba on the CPU
@@ -440,7 +440,7 @@ accepted by the network layers.
 
 Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same ``l_max``
 and ``n_max`` on the same device and with the same floating point type share the polynomials
-and their derivatives. To clear these tables and the triton evaluators built from them, call
+and their derivatives. To clear these tables and the triton and Metal evaluators built from them, call
 ``hippynn.custom_kernels.clear_caches()``.
 
 If you use ``torch.compile`` with ``fullgraph=True``, run the calculation once without
@@ -448,7 +448,7 @@ compilation so we can construct the polynomials before pytorch traces the calcul
 If you clear the caches, repeat this step and recompile, since the compiled calculation
 may refer to the old polynomials.
 
-On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL_KERNELS``:
+On the CPU we use numba. On NVIDIA and AMD GPUs there are three options for ``USE_POLYNOMIAL_KERNELS``:
 
 * ``"triton"`` computes all the invariants for a group of tensor features in one triton program.
 * ``"triton_parallel"`` uses a separate program for each polynomial in the group. This gives
@@ -461,9 +461,16 @@ On the CPU we use numba. On the GPU there are three options for ``USE_POLYNOMIAL
   With automatic selection we use this implementation whenever it is available.
 
 The first two implementations use ``tl.gather``, which requires ``triton>=3.3``.
-All three revert to numba on the CPU if it is available, and otherwise to pytorch. For
+
+On Apple GPUs, ``"mps"`` generates the same code as ``"triton_codegen"``, this time in the
+Metal shading language, and compiles it with ``torch.mps.compile_shader``. Metal compiles
+even the double-backwards pass in a fraction of a second. Metal has no double precision,
+so this implementation supports single and half precision and bfloat16, computing in single
+precision. For other types we use pytorch.
+
+All of these implementations revert to numba on the CPU if it is available, and otherwise to pytorch. For
 ``l_max <= 1`` there are so few invariants that it is faster to use pytorch directly.
-The numba and triton implementations share this cutoff (see
+The numba, triton and mps implementations share this cutoff (see
 ``hippynn.custom_kernels.polynomials.PYTORCH_L_MAX``).
 
 To compare the speed with pytorch for each value of ``l_max``, with ``n_max=4``, run::

@@ -159,7 +159,8 @@ def _polynomial_table(polynomials, n_input):
 
 
 def _invariant_basis(l_max, n_max, bases):
-    bases = {l: b.detach().to("cpu", torch.float64) for l, b in bases.items()}
+    # Move to the CPU before converting, since MPS has no double precision.
+    bases = {l: b.detach().cpu().to(torch.float64) for l, b in bases.items()}
     bases[0] = bases[0].reshape(1)  # The order 0 basis is stored with shape (1, 1).
     invariants = []
     for invariant in HOP_INVARIANTS:
