@@ -1,12 +1,13 @@
 """
 Custom kernels for the HIP-NN interaction sum and HIP-HOP-NN invariants.
 
-This module provides implementations in pytorch, numba, cupy, and triton.
+This module provides implementations in pytorch, numba, cupy, and triton,
+and of indexmul in Metal (``"mps"``) for Apple GPUs.
 
 Pytorch implementations take extra memory, but launch faster than numba kernels.
 Numba kernels use far less memory, but do come with some launching overhead on GPUs.
 For the ordinary environment sums, we recommend triton on the GPU and numba on
-the CPU. The triton implementation uses numba on the CPU if it is available,
+the CPU. The triton and mps implementations use numba on the CPU if it is available,
 and pytorch otherwise. We need numba to import the cupy implementation.
 
 On import, this module attempts to set the custom kernels as specified by the
@@ -129,6 +130,12 @@ def populate_custom_kernel_availability():
                     with _try_kernel_import("Triton", "polynomials_codegen"):
                         from .polynomials import polynomials_codegen
 
+    # Apple GPUs. PyTorch compiles the Metal shaders, so there is no extra package to import.
+    if torch.backends.mps.is_available():
+        available.append("mps")
+        with _try_kernel_import("PyTorch MPS", "indexmul_mps"):
+            from .indexed_bilinear import indexmul_mps
+
     CUSTOM_KERNELS_AVAILABLE[:] = available
     return CUSTOM_KERNELS_AVAILABLE
 
@@ -156,9 +163,9 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
     pass it as the argument ``active``. See :doc:`/user_guide/settings`.
 
     :param active: package name or ``"auto"``. True (the default) requires at least one
-        recommended implementation from triton, cupy or numba. False is equivalent to ``"pytorch"``.
+        recommended implementation from triton, cupy, mps or numba. False is equivalent to ``"pytorch"``.
     :return: the selected package. With automatic selection we report the first package
-        with a recommended implementation, in order of preference: triton, cupy, numba, pytorch.
+        with a recommended implementation, in order of preference: triton, cupy, mps, numba, pytorch.
     :raises CustomKernelError: if a required package or implementation is unavailable
     """
     populate_custom_kernel_availability()
@@ -179,7 +186,9 @@ def set_custom_kernels(active: Union[bool, str] = True) -> str:
         recommended = {
             name.partition("_")[0] for family in families for name in family.get_available_implementations() if name in family.recommended
         }
-        backend = next(pkg for pkg in ("triton", "cupy", "numba", "pytorch") if pkg in recommended and pkg in CUSTOM_KERNELS_AVAILABLE)
+        backend = next(
+            pkg for pkg in ("triton", "cupy", "mps", "numba", "pytorch") if pkg in recommended and pkg in CUSTOM_KERNELS_AVAILABLE
+        )
         if backend == "pytorch":
             if active is True:
                 raise CustomKernelError("Custom kernels were required, but no recommended acceleration is available.")

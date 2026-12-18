@@ -79,6 +79,14 @@ Comparison Table
      - Yes
      - pytorch
      - Select separately for the environment sums or indexmul.
+   * - mps
+     - CSR-dense with Metal shaders compiled by pytorch.
+     - Yes
+     - Great
+     - no
+     - Apple
+     - pytorch
+     - Currently indexmul only. No double precision.
 
 .. note::
    For the ordinary environment sums, the triton implementation uses numba on the CPU
@@ -104,7 +112,7 @@ cupy, numba and pytorch, in that order. If we can use triton for envsum but not 
 polynomials, we can still use numba for the polynomials. We don't need to time any
 calculations to make this choice.
 
-If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"`` or ``"pytorch"``),
+If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"``, ``"mps"`` or ``"pytorch"``),
 it must be available. We use its recommended implementations, reverting to pytorch for
 operations for which it doesn't provide one. For example, with ``USE_CUSTOM_KERNELS = "triton"``
 we try ``"triton_codegen"`` for the polynomials, followed by ``"triton"`` and then ``"pytorch"``.
@@ -125,8 +133,9 @@ sums, you could do the following::
     hippynn.custom_kernels.set_custom_kernels("auto")
 
 For HIP-NN-TS and the postmix calculation in HIP-HOP-NN, with automatic selection we try ``"triton_indexmul"``
-first, then the fused tensor kernel (``"triton"``) and finally ``"pytorch"``. The first
-uses the triton implementation of indexmul independently of ``USE_INDEXMUL_KERNELS``.
+first, then the fused tensor kernel (``"triton"``), then ``"mps_indexmul"`` and finally ``"pytorch"``.
+``"triton_indexmul"`` and ``"mps_indexmul"`` use the triton and mps implementations of indexmul,
+respectively, independently of ``USE_INDEXMUL_KERNELS``.
 Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` (or equivalently ``"pytorch"``) to use
 the ordinary ``envsum`` selected by ``USE_ENV_KERNELS``.
 
@@ -352,10 +361,17 @@ written in terms of the same operation.
 
 We use indexmul for ``mixmsg`` and ``angsum`` in HIP-HOP-NN. You can also use it for
 ``envsum``, ``sensesum`` and ``featsum`` by setting ``USE_ENV_KERNELS`` to ``"indexmul"``.
-With automatic selection we try triton, numba, sparse and finally dense pytorch.
-For CPU tensors the triton implementation tries numba, sparse and dense pytorch, in
+With automatic selection we try triton, mps, numba, sparse and finally dense pytorch.
+For CPU tensors the triton and mps implementations try numba, sparse and dense pytorch, in
 that order. For GPU tensors the numba implementation uses sparse pytorch if available,
 and dense pytorch otherwise.
+
+On Apple GPUs, ``"mps"`` uses Metal shaders compiled at import time by ``torch.mps.compile_shader``,
+so no other package is needed. As in the triton implementation, we divide each row of the result among
+the threads, so that only one thread writes each element and we don't need atomic adds. The lanes of each
+SIMD group share the lookups of the pairs. Depending on the layout of the inputs, each thread computes
+several elements of the result, or several lanes share the sum for one element. Metal has no double
+precision. We support single and half precision and bfloat16, accumulating in single precision.
 
 With ``"sparse"`` we use sparse matrix multiplication in pytorch so we don't need to
 store the products for all pairs before summing. For small systems it can take longer

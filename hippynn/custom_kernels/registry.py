@@ -136,7 +136,7 @@ class TensorMessagePassingKernels(KernelRegistry):
 
     ops = ("tensor_envsum",)
     setting = "USE_TENSOR_ENV_KERNELS"
-    recommended = ("triton_indexmul", "triton", "pytorch")
+    recommended = ("triton_indexmul", "triton", "mps_indexmul", "pytorch")
 
 
 class IndexMulKernels(KernelRegistry):
@@ -144,7 +144,7 @@ class IndexMulKernels(KernelRegistry):
 
     ops = ("indexmul",)
     setting = "USE_INDEXMUL_KERNELS"
-    recommended = ("triton", "numba", "sparse", "pytorch")
+    recommended = ("triton", "mps", "numba", "sparse", "pytorch")
 
 
 class PolynomialKernels(KernelRegistry):
