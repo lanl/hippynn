@@ -24,8 +24,8 @@ layout of the inputs, much as triton chooses a tile shape::
 
 The first kernel corresponds to a triton tile of BU values of u by one value of
 v and c, so a thread loads each element of Z once for BU products. The second
-follows triton's tiles of several outputs by a block of k, for when K is long
-and varies fastest in both inputs, as in sensesum. Sharing the lookups means
+follows triton's tiles of several outputs by a block of k, for when K is long,
+as in sensesum and featsum. Sharing the lookups means
 each lane loads the indices of only one pair in each block of 32, rather than
 every lane loading the indices of every pair.
 
@@ -262,20 +262,41 @@ def _choose_kernel(x, z, u, w):
     :return: kernel name, ``"lanes"`` or ``"split_k"``, and the number of values of u
         per thread or the number of lanes per output, respectively
     """
-    # Note (Dec 2026): we chose these rules by timing the env sums at the medium and
-    # large sizes of the speed test (n_feat 20 and 80, n_nu 20) on an Apple GPU.
-    # When K is long and varies fastest in both inputs, as in sensesum, the lanes
-    # read consecutive elements if they divide up the sum over k. For n_feat 20 it
-    # was faster for each thread to sum over k by itself. Leave each lane at least
-    # 16 values of k.
+    # Note (Dec 2026): we chose these rules by timing every kernel for each operation of
+    # test_speed_indexmul at the large, mega, ultra and giga sizes on an Apple GPU. They
+    # were within 10% of the fastest kernel in each case. For shorter sums over k, it was
+    # faster for each thread to sum over k by itself.
     k = x.shape[3]
-    if k >= 64 and x.stride(3) == 1 and z.stride(3) == 1:
-        return "split_k", min(_LANES, 1 << ((k // 16).bit_length() - 1))
-    # If there are enough values of w to fill a SIMD group, as in envsum, each
-    # thread computes several values of u for each element of Z that it loads.
-    if w >= _LANES:
-        return "lanes", min(8, 1 << (u - 1).bit_length())
-    return "lanes", 1
+    if k >= 64:
+        if x.stride(3) == 1 and z.stride(3) == 1:
+            # When k varies fastest in both inputs, as in sensesum, the lanes read consecutive
+            # elements. There are few outputs in each row, so we use enough lanes for each
+            # output to fill a SIMD group, but at least one for each 128 values of k.
+            lanes = max(2, _round_down(max(1, _LANES // (u * w))), _round_up(-(-k // 128)))
+        else:
+            # Otherwise, as in featsum, leave each lane about 16 values of k.
+            lanes = _round_down(k // 16)
+        return "split_k", min(_LANES, lanes)
+    # Each thread computes several values of u for each element of Z that it loads. With
+    # few values of w, as in the gradients of angsum, fewer values of u were faster. We
+    # use 16 values of u only if that pads u by less than a quarter.
+    if w < 16:
+        most = 4
+    elif u % 16 == 0 or u >= 64:
+        most = 16
+    else:
+        most = 8
+    return "lanes", min(most, _round_up(u))
+
+
+def _round_down(n):
+    """The largest power of two no greater than n."""
+    return 1 << (n.bit_length() - 1)
+
+
+def _round_up(n):
+    """The smallest power of two no less than n."""
+    return 1 << (n - 1).bit_length()
 
 
 def _offset_type(*tensors):

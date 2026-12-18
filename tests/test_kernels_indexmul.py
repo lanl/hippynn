@@ -78,6 +78,19 @@ for backend, dtypes, choices in (
         SHAPE_CASES.append(pytest.param(backend, dtype, choice, marks=marks, id=f"{name}-{dtype}"))
 
 
+@pytest.mark.parametrize("k", [1, 20, 64, 100, 512])
+@pytest.mark.parametrize("u,w", [(1, 1), (5, 1), (1, 20), (100, 1), (20, 80), (320, 512)])
+@pytest.mark.parametrize("contiguous", [True, False])
+def test_mps_kernel_choice(u, w, k, contiguous):
+    """The mps kernel is chosen from those we compile, for any sizes and layout."""
+    from hippynn.custom_kernels.indexed_bilinear import indexmul_mps
+
+    x = torch.empty(2, u, 1, k)
+    # As in featsum, k need not vary fastest.
+    z = torch.empty(2, w, 1, k) if contiguous else torch.empty(2, k, 1, w).transpose(1, 3)
+    assert indexmul_mps._choose_kernel(x, z, u, w) in MPS_KERNEL_CHOICES
+
+
 @pytest.mark.parametrize("u,v,c,k", [(17, 11, 13, 37), (11, 37, 17, 13), (13, 11, 17, 131)])
 @pytest.mark.parametrize("owner", ["atom", "pair"])
 @pytest.mark.parametrize("backend,dtype,choice", SHAPE_CASES)
