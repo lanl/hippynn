@@ -64,6 +64,8 @@ def _time_schedules(args, device):
                 schedule(*args)
                 if device.type == "cuda":
                     torch.cuda.synchronize(device)
+                elif device.type == "mps":
+                    torch.mps.synchronize()
             except torch.OutOfMemoryError as error:
                 # As of Dec 2026, triton 3.9 only releases arguments on success.
                 # Free the failed launch's buffers before trying the other order.

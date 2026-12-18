@@ -394,6 +394,8 @@ class EnvOpsTester:
 def safe_synchronize():
     if torch.cuda.is_available():
         torch.cuda.synchronize()
+    if torch.backends.mps.is_available():
+        torch.mps.synchronize()
     return
 
 
