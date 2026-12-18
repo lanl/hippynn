@@ -369,11 +369,8 @@ that order. For GPU tensors the numba implementation uses sparse pytorch if avai
 and dense pytorch otherwise.
 
 On Apple GPUs, ``"mps"`` uses Metal shaders compiled at import time by ``torch.mps.compile_shader``,
-so no other package is needed. As in the triton implementation, we divide each row of the result among
-the threads, so that only one thread writes each element and we don't need atomic adds. The lanes of each
-SIMD group share the lookups of the pairs. Depending on the layout of the inputs, each thread computes
-several elements of the result, or several lanes share the sum for one element. Metal has no double
-precision. We support single and half precision and bfloat16, accumulating in single precision.
+so no other package is needed. This uses similar tiling to the triton implementation. The lanes of each
+SIMD group share the lookups of the pairs. Metal has no double precision support.
 
 With ``"sparse"`` we use sparse matrix multiplication in pytorch so we don't need to
 store the products for all pairs before summing. For small systems it can take longer
@@ -465,10 +462,7 @@ On the CPU we use numba. On NVIDIA and AMD GPUs there are three options for ``US
 The first two implementations use ``tl.gather``, which requires ``triton>=3.3``.
 
 On Apple GPUs, ``"mps"`` generates the same code as ``"triton_codegen"``, this time in the
-Metal shading language, and compiles it with ``torch.mps.compile_shader``. Metal compiles
-even the double-backwards pass in a fraction of a second. Metal has no double precision,
-so this implementation supports single and half precision and bfloat16, computing in single
-precision. For other types we use pytorch.
+Metal shading language, and compiles it with ``torch.mps.compile_shader``.
 
 All of these implementations revert to numba on the CPU if it is available, and otherwise to pytorch. For
 ``l_max <= 1`` there are so few invariants that it is faster to use pytorch directly.
