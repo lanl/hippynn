@@ -6,9 +6,11 @@ from hippynn.custom_kernels.registry import TensorMessagePassingKernels
 
 from conftest import requires_cuda
 
-CUDA_STATUSES = [False]
+DEVICES = ["cpu"]
 if torch.cuda.is_available():
-    CUDA_STATUSES.append(True)
+    DEVICES.append("cuda")
+if torch.backends.mps.is_available():
+    DEVICES.append("mps")
 
 TENSOR_KERNELS_AVAILABLE = TensorMessagePassingKernels.get_available_implementations()
 # The pytorch and envsum names refer to the same reference implementation.
@@ -39,13 +41,29 @@ def outer_product_envsum(tensors, sense, features, pair_first, pair_second):
     return envsum(pair_sense, features, pair_first, pair_second)
 
 
-@pytest.mark.parametrize("cuda_status", CUDA_STATUSES)
+@pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
 @pytest.mark.parametrize("sizes", [(30, 400, 25, 9, 130), (5, 0, 4, 3, 5)])
-def test_tensor_envsum_correct(implementation, cuda_status, sizes):
+def test_tensor_envsum_correct(implementation, device, sizes):
     tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
-    inputs = make_inputs(*sizes, cuda_status)
-    torch.testing.assert_close(tensor_envsum(*inputs), outer_product_envsum(*inputs))
+    if device != "mps":
+        inputs = make_inputs(*sizes, cuda_status=device == "cuda")
+        torch.testing.assert_close(tensor_envsum(*inputs), outer_product_envsum(*inputs))
+        return
+
+    # Metal has no double precision, so compare values and gradients with the CPU in single precision.
+    *values, pair_first, pair_second = make_inputs(*sizes, cuda_status=False, dtype=torch.float32)
+    # Use the signs of the inputs, so that the sums are exact regardless of reduction order.
+    values = [t.detach().sign() for t in values]
+
+    def evaluate(fn, device):
+        tensors, sense, features, i, j = (t.to(device) for t in (*values, pair_first, pair_second))
+        args = [t.requires_grad_() for t in (tensors, sense, features)]
+        result = fn(*args, i, j)
+        grads = torch.autograd.grad(result.square().sum(), args)
+        return [t.cpu() for t in (result, *grads)]
+
+    torch.testing.assert_close(evaluate(tensor_envsum, "mps"), evaluate(outer_product_envsum, "cpu"))
 
 
 @pytest.mark.slow

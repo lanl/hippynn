@@ -3,12 +3,11 @@ import pathlib
 
 import numpy as np
 import torch
-from ..registry import MessagePassingKernels
 
 from .test_env import TEST_PARAMS, EnvOpsTester
 
 
-def parse_args():
+def parse_args(file="speed_tests.json"):
     import argparse
 
     parser = argparse.ArgumentParser()
@@ -26,16 +25,23 @@ def parse_args():
     parser.add_argument(f"--test-all-count", type=int, default=0, help=f"Apply m inimumcount for all param types.")
 
     parser.add_argument("--accelerator", type=str, default="cuda", help="Device to use.")
-    parser.add_argument("--file", type=str, default="speed_tests.json", help="Where to store results.")
+    parser.add_argument("--file", type=str, default=file, help="Where to store results.")
     parser.add_argument("--overwrite", default=False, action="store_true", help="Whether to overwrite.")
 
     args = parser.parse_args()
     return args
 
 
-def main(args=None):
+def main(args=None, tester_class=EnvOpsTester):
+    """
+    :param args: parsed command line arguments, by default from parse_args
+    :param tester_class: class with the check_speed method of EnvOpsTester, the registry
+        of implementations, and the implementations to use with --all-gpu and --all-cpu
+    :return: dictionary of timings for each implementation and configuration
+    """
     if args is None:
         args = parse_args()
+    registry = tester_class.registry
 
     default = args.test_all_count
     if default > 0:
@@ -53,22 +59,22 @@ def main(args=None):
     path = pathlib.Path(args.file)
 
     if args.all_gpu:
-        implementations = ["sparse", "numba", "cupy", "triton"]
+        implementations = list(tester_class.gpu_implementations)
     if args.all_cpu:
-        available = MessagePassingKernels.get_available_implementations()
-        implementations = [name for name in ("sparse", "pytorch_compile", "pytorch_raw", "numba") if name in available]
+        available = registry.get_available_implementations()
+        implementations = [name for name in tester_class.cpu_implementations if name in available]
 
     if args.all_impl:
-        implementations = MessagePassingKernels.get_available_implementations()
+        implementations = registry.get_available_implementations()
     if args.all_hidden:
-        implementations = MessagePassingKernels.get_available_implementations(hidden=True)
+        implementations = registry.get_available_implementations(hidden=True)
 
     print("Testing implementations:")
     print(implementations)
 
     # Error if implementation does not exist.
     for impl in implementations:
-        MessagePassingKernels.get_implementation(impl)
+        registry.get_implementation(impl)
 
     if path.suffix != ".json":
         raise AssertionError(f"File extension not allowed! Suffix: '{path.suffix}'")
@@ -82,7 +88,7 @@ def main(args=None):
     print("Testing implementations:", implementations)
     for impl in implementations:
         print("Testing implementation:", impl)
-        tester = EnvOpsTester(impl)
+        tester = tester_class(impl)
         results[impl] = impl_results = {}
         for k, count in test_spec.items():
             print(f"Testing {k} {count} times:")

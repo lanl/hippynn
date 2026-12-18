@@ -20,7 +20,6 @@ output. For an intermediate we simply assign the result to another variable
 instead of storing it to memory.
 """
 
-import collections
 import hashlib
 import linecache
 
@@ -32,7 +31,7 @@ from triton.experimental.gluon import language as gl
 from .. import polynomials
 from ..registry import PolynomialKernels
 from .autograd_wrapper import PolynomialLevels, wrap_polynomial_evaluation
-from .fused_polynomials import fused_polynomials
+from .fused_polynomials import fused_polynomials, horner_expression
 
 try:
     from .polynomials_numba import hop_invariants as hop_invariants_alternative
@@ -40,49 +39,6 @@ except ImportError:
     from .polynomials_pytorch import calc_invariants as hop_invariants_alternative
 
 _GENERATED_LEVELS = {}
-
-
-def horner_expression(polynomial):
-    """
-    Writes a polynomial in Horner form, using x0, x1, etc. for the inputs.
-    For example, we would write ``x0 * x1 + x0 * x2`` as ``x0 * (x1 + x2)``.
-    We factor out the variable common to the most monomials, then repeat this
-    procedure for the polynomial in parentheses and for the remaining terms.
-
-    :param polynomial: dictionary mapping tuples of variable indices to coefficients
-    :return: python expression for the polynomial as a string
-    """
-    # The empty tuple denotes the constant term. There is nothing to factor out of it.
-    remaining = polynomial.copy()
-    constant = remaining.pop((), 0.0)
-    summands = []
-
-    while remaining:
-        # Count each variable only once per monomial, even in e.g. x0 * x0 * x1.
-        counts = collections.Counter(index for monomial in remaining for index in set(monomial))
-        variable, _ = counts.most_common(1)[0]
-
-        # Write the remaining polynomial as x[variable] * quotient + remainder.
-        # Remove just one factor from each of the monomials in the first part.
-        divisible = [monomial for monomial in remaining if variable in monomial]
-        quotient = {}
-        for monomial in divisible:
-            factors = list(monomial)
-            factors.remove(variable)
-            quotient[tuple(factors)] = remaining.pop(monomial)
-
-        expression = horner_expression(quotient)
-        if expression == "1.0":
-            summands.append(f"x{variable}")
-        elif " + " in expression:
-            summands.append(f"x{variable} * ({expression})")
-        else:
-            summands.append(f"x{variable} * {expression}")
-
-    if constant != 0.0 or not summands:
-        summands.append(repr(constant))
-    return " + ".join(summands)
-
 
 UNSPECIALIZED_ARGUMENTS = ("x_row_stride", "x_col_stride", "output_row_stride", "output_col_stride", "num_points")
 

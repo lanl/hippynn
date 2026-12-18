@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 import torch
 
+from hippynn import custom_kernels
 from hippynn.custom_kernels.env.env_pytorch import envsum, sensesum, featsum
 from hippynn.custom_kernels.registry import MessagePassingKernels
 from hippynn.custom_kernels.utils import clear_pair_cache, resort_pairs_cached
@@ -116,3 +117,24 @@ def test_envsum_kernel(implementation, cuda_status, default_envtest_args):
     import hippynn.custom_kernels.env.test_env as test_env
 
     test_env.main(args)
+
+
+@pytest.mark.skipif(not torch.backends.mps.is_available(), reason="MPS not available")
+@pytest.mark.parametrize("implementation", ["active", "mps_indexmul", "indexmul", "pytorch_raw"])
+def test_envsum_kernel_mps(implementation):
+    """
+    The test_env checks need double precision, which Metal lacks, so compare with pytorch on the CPU.
+    The active kernels are the ones selected automatically, which must also work on Apple GPUs.
+    """
+    kernels = custom_kernels if implementation == "active" else MessagePassingKernels.get_implementation(implementation)
+    gen = torch.Generator().manual_seed(0)
+    # Repeated pairs and atoms with no neighbors. Signs keep the sums exact regardless of reduction order.
+    pair_first, pair_second = torch.randint(0, 7, (2, 20), generator=gen)
+    sense, feat, env = (torch.randn(shape, generator=gen).sign() for shape in ((20, 3), (9, 5), (9, 3, 5)))
+    for name, reference, inputs in (
+        ("envsum", envsum, (sense, feat)),
+        ("sensesum", sensesum, (env, feat)),
+        ("featsum", featsum, (env, sense)),
+    ):
+        result = getattr(kernels, name)(*(t.to("mps") for t in (*inputs, pair_first, pair_second)))
+        torch.testing.assert_close(result.cpu(), reference(*inputs, pair_first, pair_second), msg=lambda m: f"{name}: {m}")

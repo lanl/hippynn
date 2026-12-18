@@ -1,5 +1,7 @@
 """Indexed bilinear contractions and the two orders of the interaction sum."""
 
+import contextlib
+import itertools
 from unittest.mock import patch
 
 import pytest
@@ -12,18 +14,41 @@ from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractL
 from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule
 from hippynn.layers.hiplayers.tensors import TensorExtractor
 
+INDEXMUL_DEVICES = ["cpu"]
+if torch.cuda.is_available():
+    INDEXMUL_DEVICES.append("cuda")
+if torch.backends.mps.is_available():
+    INDEXMUL_DEVICES.append("mps")
+
 
 @pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
-@pytest.mark.parametrize("device", ["cpu", "cuda"] if torch.cuda.is_available() else ["cpu"])
+@pytest.mark.parametrize("device", INDEXMUL_DEVICES)
 @pytest.mark.parametrize("empty", [False, True])
 def test_indexmul(implementation, device, empty):
     # Exercise each implementation's device fallback through double backward too.
     indexmul = IndexMulKernels.get_implementation(implementation).indexmul
     gen = torch.Generator().manual_seed(0)
-    x = torch.randn(3, 2, 2, 3, generator=gen, dtype=torch.float64).to(device).requires_grad_()
-    z = torch.randn(2, 3, 2, 3, generator=gen, dtype=torch.float64).to(device).requires_grad_()
+    x = torch.randn(3, 2, 2, 3, generator=gen, dtype=torch.float64)
+    z = torch.randn(2, 3, 2, 3, generator=gen, dtype=torch.float64)
     # Repeated pairs and both interior and trailing empty output rows.
-    alpha, beta, gamma = torch.tensor([[0, 2, 1, 0], [1, 0, 1, 1], [2, 0, 0, 2]], device=device)[:, : 0 if empty else 4]
+    indices = torch.tensor([[0, 2, 1, 0], [1, 0, 1, 1], [2, 0, 0, 2]])[:, : 0 if empty else 4]
+
+    if device == "mps":
+        # Metal has no double precision, so compare with the CPU instead of using gradcheck.
+        def derivatives(device):
+            a, b = (t.to(device, torch.float32).requires_grad_() for t in (x, z))
+            alpha, beta, gamma = indices.to(device)
+            result = indexmul(a, b, alpha, beta, gamma, 4)
+            weights = torch.linspace(-1, 1, result.numel(), device=device).view_as(result)
+            grads = torch.autograd.grad((result * weights).sum(), (a, b), create_graph=True)
+            second = torch.autograd.grad(sum(g.square().sum() for g in grads), (a, b))
+            return [t.cpu() for t in (result, *grads, *second)]
+
+        torch.testing.assert_close(derivatives("mps"), derivatives("cpu"))
+        return
+
+    x, z = x.to(device).requires_grad_(), z.to(device).requires_grad_()
+    alpha, beta, gamma = indices.to(device)
     expected = torch.einsum("puck,pvck->puvc", x[alpha], z[beta])
     fn = lambda a, b: indexmul(a, b, alpha, beta, gamma, 4)
     with torch.sparse.check_sparse_tensor_invariants():
@@ -32,28 +57,71 @@ def test_indexmul(implementation, device, empty):
         assert torch.autograd.gradgradcheck(fn, (x, z), fast_mode=True)
 
 
-@pytest.mark.skipif("triton" not in IndexMulKernels.get_available_implementations(), reason="Triton indexmul unavailable")
+# Check every mps kernel, since the choice between them depends on the sizes.
+MPS_KERNEL_CHOICES = [*(("split_k", s) for s in (2, 4, 8, 16, 32)), *(("lanes", bu) for bu in (1, 2, 4, 8, 16))]
+
+SHAPE_CASES = []
+for backend, dtypes, choices in (
+    ("triton", (torch.float32, torch.float64), [None]),
+    ("mps", (torch.float32, torch.float16, torch.bfloat16), MPS_KERNEL_CHOICES),
+):
+    skip = backend not in IndexMulKernels.get_available_implementations()
+    marks = pytest.mark.skipif(skip, reason=f"{backend} indexmul unavailable")
+    for dtype, choice in itertools.product(dtypes, choices):
+        name = backend if choice is None else "{}-{}-{}".format(backend, *choice)
+        SHAPE_CASES.append(pytest.param(backend, dtype, choice, marks=marks, id=f"{name}-{dtype}"))
+
+
+@pytest.mark.parametrize("k", [1, 20, 64, 100, 512])
+@pytest.mark.parametrize("u,w", [(1, 1), (5, 1), (1, 20), (100, 1), (20, 80), (320, 512)])
+@pytest.mark.parametrize("contiguous", [True, False])
+def test_mps_kernel_choice(u, w, k, contiguous):
+    """The mps kernel is chosen from those we compile, for any sizes and layout."""
+    from hippynn.custom_kernels.indexed_bilinear import indexmul_mps
+
+    x = torch.empty(2, u, 1, k)
+    # As in featsum, k need not vary fastest.
+    z = torch.empty(2, w, 1, k) if contiguous else torch.empty(2, k, 1, w).transpose(1, 3)
+    assert indexmul_mps._choose_kernel(x, z, u, w) in MPS_KERNEL_CHOICES
+
+
 @pytest.mark.parametrize("u,v,c,k", [(17, 11, 13, 37), (11, 37, 17, 13), (13, 11, 17, 131)])
-@pytest.mark.parametrize("dtype", [torch.float32, torch.float64], ids=str)
-def test_triton_indexmul_shapes(kernel_settings, u, v, c, k, dtype):
+@pytest.mark.parametrize("owner", ["atom", "pair"])
+@pytest.mark.parametrize("backend,dtype,choice", SHAPE_CASES)
+def test_indexmul_shapes(kernel_settings, u, v, c, k, owner, backend, dtype, choice):
     """Check partial tiles in the forward calculation and both input gradients."""
-    kernel_settings.TRITON_AUTOTUNE = "off"
-    custom_kernels.clear_caches()
-    indexmul = IndexMulKernels.get_implementation("triton").indexmul
+    if backend == "triton":
+        kernel_settings.TRITON_AUTOTUNE = "off"
+        custom_kernels.clear_caches()
+        device, launches = "cuda", contextlib.nullcontext()
+    else:
+        from hippynn.custom_kernels.indexed_bilinear import indexmul_mps
+
+        # Use a number of rows per launch that does not divide the output.
+        device, launches = "mps", patch.multiple(indexmul_mps, _MAX_ROWS=2, _choose_kernel=lambda *args: choice)
+    indexmul = IndexMulKernels.get_implementation(backend).indexmul
     # Small integers keep the sums exact regardless of reduction order.
     gen = torch.Generator().manual_seed(0)
-    x = torch.randint(-1, 2, (3, u, c, k), generator=gen).to("cuda", dtype).requires_grad_()
-    z = torch.randint(-1, 2, (2, v, c, k), generator=gen).to("cuda", dtype).requires_grad_()
+    x = torch.randint(-1, 2, (3, u, c, k), generator=gen).to(device, dtype).requires_grad_()
+    z = torch.randint(-1, 2, (2, v, c, k), generator=gen).to(device, dtype).requires_grad_()
     # Use distinct primes for all independent axes so a misplaced axis can't broadcast.
     alpha, beta, gamma = torch.tensor(
-        [[0, 2, 1, 0, 2, 1, 0], [1, 0, 1, 1, 1, 0, 0], [2, 0, 0, 2, 3, 2, 0]], device="cuda", dtype=torch.int32
+        [[0, 2, 1, 0, 2, 1, 0], [1, 0, 1, 1, 1, 0, 0], [2, 0, 0, 2, 3, 2, 0]], device=device, dtype=torch.int32
     )
-    result = indexmul(x, z, alpha, beta, gamma, 5)
-    pairs = torch.einsum("puck,pvck->puvc", x[alpha], z[beta])
-    expected = x.new_zeros(5, u, v, c).index_add_(0, gamma, pairs)
-    torch.testing.assert_close(result, expected)
-    # Summing supplies an expanded (zero-stride) gradient to indexmul.
-    torch.testing.assert_close(torch.autograd.grad(result.sum(), (x, z)), torch.autograd.grad(expected.sum(), (x, z)))
+    output_size = 5
+    if owner == "pair":
+        gamma = output_size = None
+    with launches:
+        result = indexmul(x, z, alpha, beta, gamma, output_size)
+        # Summing supplies an expanded (zero-stride) gradient to indexmul.
+        grads = torch.autograd.grad(result.sum(), (x, z))
+    # Compute the reference in double precision on the CPU, since mps supports neither.
+    xx, zz = (t.detach().cpu().double().requires_grad_() for t in (x, z))
+    pairs = torch.einsum("puck,pvck->puvc", xx[alpha.cpu()], zz[beta.cpu()])
+    expected = pairs if gamma is None else xx.new_zeros(5, u, v, c).index_add_(0, gamma.cpu(), pairs)
+    expected_grads = torch.autograd.grad(expected.sum(), (xx, zz))
+    torch.testing.assert_close(result.cpu(), expected.to(dtype))
+    torch.testing.assert_close([g.cpu() for g in grads], [g.to(dtype) for g in expected_grads])
 
 
 @pytest.fixture
