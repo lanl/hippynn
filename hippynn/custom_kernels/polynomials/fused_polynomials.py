@@ -24,7 +24,7 @@ single thread. Each component of u is a local variable, so we don't need a
 separate kernel to compute u or an array to store it for all the points.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 
 import torch
@@ -155,6 +155,50 @@ class FusedPolynomials:
                 propagate(intermediates[i], n_input + len(intermediates) - 1)
 
         return FusedPolynomials(n_input, intermediates, [gradient(i) for i in range(self.n_input)])
+
+
+def horner_expression(polynomial):
+    """
+    Writes a polynomial in Horner form, using x0, x1, etc. for the inputs.
+    For example, we would write ``x0 * x1 + x0 * x2`` as ``x0 * (x1 + x2)``.
+    We factor out the variable common to the most monomials, then repeat this
+    procedure for the polynomial in parentheses and for the remaining terms.
+
+    The result is valid both in python and in the Metal shading language.
+
+    :param polynomial: dictionary mapping tuples of variable indices to coefficients
+    :return: expression for the polynomial as a string
+    """
+    # The empty tuple denotes the constant term. There is nothing to factor out of it.
+    remaining = polynomial.copy()
+    constant = remaining.pop((), 0.0)
+    summands = []
+
+    while remaining:
+        # Count each variable only once per monomial, even in e.g. x0 * x0 * x1.
+        counts = Counter(index for monomial in remaining for index in set(monomial))
+        variable, _ = counts.most_common(1)[0]
+
+        # Write the remaining polynomial as x[variable] * quotient + remainder.
+        # Remove just one factor from each of the monomials in the first part.
+        divisible = [monomial for monomial in remaining if variable in monomial]
+        quotient = {}
+        for monomial in divisible:
+            factors = list(monomial)
+            factors.remove(variable)
+            quotient[tuple(factors)] = remaining.pop(monomial)
+
+        expression = horner_expression(quotient)
+        if expression == "1.0":
+            summands.append(f"x{variable}")
+        elif " + " in expression:
+            summands.append(f"x{variable} * ({expression})")
+        else:
+            summands.append(f"x{variable} * {expression}")
+
+    if constant != 0.0 or not summands:
+        summands.append(repr(constant))
+    return " + ".join(summands)
 
 
 def fused_polynomials(l_max, n_max, bases):
