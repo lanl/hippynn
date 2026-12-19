@@ -344,6 +344,9 @@ only the multiplications and additions for each pair. These depend on the number
 and tensor components, but not on the batch. To use the order that is faster for your system, time
 the network with ``"postmix"`` and ``"premix"`` and set ``INTERACTION_SCHEDULE`` yourself.
 
+HIP-NN-TS layers saved before ``cusp_reg`` was a parameter use a value of 1e-30. The forces of these
+models can be sensitive to roundoff for symmetric structures, so both options keep ``"postmix"`` for them.
+
 
 The indexmul Kernel
 -------------------

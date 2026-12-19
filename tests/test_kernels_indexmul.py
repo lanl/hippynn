@@ -229,3 +229,20 @@ def test_force_training_across_mixing_orders(kernel_settings, layer_class):
     expected = evaluate("postmix")
     for order in ("premix", "heuristic", "auto"):
         torch.testing.assert_close(evaluate(order), expected)
+
+
+@pytest.mark.parametrize("layer_class", [InteractLayerVec, InteractLayerQuad])
+@pytest.mark.parametrize("cusp_reg", [1e-30, 1e-6])
+def test_deprecated_cusp_reg_keeps_postmix(kernel_settings, layer_class, cusp_reg):
+    """Layers from before cusp_reg was a parameter use premix only if we ask for it."""
+    custom_kernels.set_custom_kernels("pytorch")
+    # With many input features and few output features, the estimate favors premix.
+    layer = layer_class(40, 2, 2, 0.5, 3.0, 4.0, GaussianSensitivityModule, cusp_reg=cusp_reg)
+    vectors = torch.tensor([[1.1, 0, 0], [-1.1, 0, 0]])
+    args = torch.randn(2, 40), torch.tensor([0, 1]), torch.tensor([1, 0]), vectors.norm(dim=1), vectors
+    for order in ("postmix", "heuristic", "premix"):
+        kernel_settings.INTERACTION_SCHEDULE = order
+        custom_kernels.clear_caches()
+        with patch.object(interaction_sums, "premix", wraps=interaction_sums.premix) as premix:
+            layer(*args)
+        assert premix.called == (order == "premix" or (order == "heuristic" and cusp_reg > 1e-30))
