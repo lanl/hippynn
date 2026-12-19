@@ -165,6 +165,18 @@ def test_compiled_interaction_sum(kernel_settings, order, angular):
         check(41)
 
 
+def test_angular_premix_autocast(kernel_settings):
+    """Autocast can change the dtype of the matrix product alone."""
+    kernel_settings.USE_INDEXMUL_KERNELS = "sparse"
+    custom_kernels.set_custom_kernels("pytorch")
+    i, j = torch.tensor([[0, 0, 1], [1, 2, 0]])
+    weights = torch.arange(12, dtype=torch.float32).reshape(2, 2, 3)
+    args = torch.ones(3, 2), torch.eye(3), weights, i, j, torch.ones(3, 4)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        actual = interaction_sums.premix(*args)
+    torch.testing.assert_close(actual, interaction_sums.postmix(*args))
+
+
 def test_interaction_sum_fallback(kernel_settings):
     """If postmix runs out of memory during timing, premix gives the same values and gradients."""
     kernel_settings.INTERACTION_SCHEDULE = "auto"

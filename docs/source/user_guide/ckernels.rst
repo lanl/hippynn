@@ -334,7 +334,7 @@ changing ``INTERACTION_SCHEDULE``, call ``hippynn.custom_kernels.clear_caches()`
 With ``"auto"``, if one order runs out of memory during timing, we issue a warning and
 select the other. We do not switch orders if the forward pass itself fails.
 
-Both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
+In eager mode both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
 pass into account. With ``"heuristic"`` we only run one of the two calculations, but there
 may still be some start-up time associated with compilation and autotuning of the kernels.
 

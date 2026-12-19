@@ -46,8 +46,14 @@ def premix(sense, features, weights, pair_first, pair_second, angular=None):
     if angular is None:
         # featsum gathers from its first atom and accumulates onto its second.
         return custom_kernels.featsum(premixed, sense, pair_second, pair_first)
-    messages = mixmsg(sense, premixed, pair_second)
-    return angsum(angular, messages, pair_first, features.shape[0])
+    # Autocast may change the dtype of the matrix product. The indexmul kernels need matching dtypes.
+    if sense.dtype != premixed.dtype or angular.dtype != premixed.dtype:
+        dtype = torch.promote_types(torch.promote_types(sense.dtype, angular.dtype), premixed.dtype)
+        sense, angular, premixed = sense.to(dtype), angular.to(dtype), premixed.to(dtype)
+    # Keep the sparse matrix multiply inside indexmul in the same dtype.
+    with torch.autocast(features.device.type, enabled=False):
+        messages = mixmsg(sense, premixed, pair_second)
+        return angsum(angular, messages, pair_first, features.shape[0])
 
 
 _schedule_cache = {}
