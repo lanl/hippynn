@@ -63,6 +63,11 @@ Breaking changes:
 - ``AtomizationEnergy`` no longer decays its initial weights when constructed, and no longer accepts a
   ``decay_factor`` argument. Call ``hierarchical_energy_initialization`` on it instead, which applies the decay
   without an E0 fit (no database is needed).
+- ``HChargeNode`` computes all the hierarchicality forms of ``HEnergyNode``: it gains the ``hierarchicality``
+  (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now requires the system index and number
+  of systems as inputs. Models with ``HChargeNode`` saved before this change cannot be loaded.
+  The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
+  deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
 
 New Features:
 -------------
@@ -152,6 +157,14 @@ New Features:
 - ``AtomizationEnergy`` takes ``n_target`` for multiple targets, like ``HEnergy``; pass it through
   ``module_kwargs`` on ``AtomizationEnergyNode``. ``create_henergy_equivalent`` keeps the number of targets.
 - ``VecMag`` takes a ``keepdim`` keyword, which can be passed to the node.
+- Added ``AtomizationChargeNode`` (module ``AtomizationCharge``), which predicts charges that are exactly zero
+  for isolated atoms, in the same way as ``AtomizationEnergyNode``. It has the same outputs as ``HChargeNode``.
+- Added ``hierarchical_charge_initialization``, the charge counterpart of ``hierarchical_energy_initialization``.
+  It sets the non-interacting charge of each species to its mean in the training data, and decays the
+  interacting layers by ``df**N``. Without a database, or for ``AtomizationCharge``, only the decay is applied.
+- ``QM9_example.py`` regularizes the charges with their batch hierarchicality (``--charge_hier_weight``) when
+  training to charges or dipoles, initializes them with ``hierarchical_charge_initialization``, and uses
+  ``AtomizationChargeNode`` with ``--atomization_consistent``.
 
 
 

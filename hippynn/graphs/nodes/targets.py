@@ -46,22 +46,24 @@ class HEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode
         super().__init__(name, parents, first_is_interacting=first_is_interacting, **kwargs)
 
 
-class HChargeNode(Charges, HAtomRegressor,  ExpandParents, AutoModule, MultiNode):
+class HChargeNode(Charges, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
     """
     Predict an atom-level scalar such as charge from local features.
     """
+    _DEPRECATED_NAMES = {"charge_hierarchality": "atom_hier"}
 
-    input_names = ("hier_features",)
-    output_names = "atom_charges", "partial_sums", "charge_hierarchality"
+    input_names = "hier_features", "system_index", "n_systems"
+    output_names = "atom_charges", "partial_sums", "atom_hier", "hierarchicality", "mol_hier", "batch_hier"
     main_output_name = "atom_charges"
-    output_index_states = IdxType.Atoms, None, IdxType.Atoms
+    output_index_states = IdxType.Atoms, None, IdxType.Atoms, IdxType.Systems, IdxType.Systems, IdxType.Scalar
     auto_module_class = target_modules.HCharge
 
     @parent_expander.match(Network)
     def expansion0(self, net, **kwargs):
         if "feature_sizes" not in self.module_kwargs:
             self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
-        return (net.main_output,)
+        pdindexer = find_unique_relative(net, AtomIndexer)
+        return net.main_output, pdindexer.system_index, pdindexer.n_systems
 
     def __init__(self, name, parents, module="auto", module_kwargs=None, **kwargs):
         self.module_kwargs = module_kwargs or {}
@@ -122,18 +124,15 @@ class HBondNode(ExpandParents, AutoModule, MultiNode):
         super().__init__(name, parents, **kwargs)
 
 
-class AtomizationEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
-    _DEPRECATED_NAMES = {"mol_energy": "system_energy"}
+class _AtomizationParents(ExpandParents):
+    """
+    Parent expansion for targets built from the network features minus the vacuum features of each species.
+    """
+
     input_names = "hier_features", "vac_features", "encoding", "system_index", "n_systems"
-    # New outputs are appended so that the indices of the original three outputs are unchanged.
-    output_names = "system_energy", "partial_energies", "hierarchicality", "atom_energies", "atom_hier", "mol_hier", "batch_hier"
-    output_index_states = IdxType.Systems, None, IdxType.Systems, IdxType.Atoms, IdxType.Atoms, IdxType.Systems, IdxType.Scalar
-    main_output_name = "system_energy"
-    auto_module_class = target_modules.AtomizationEnergy
-    auto_module_kwargs = "feature_sizes",
 
     @parent_expander.match(Network)
-    def expansion1(self, net, **kwargs):
+    def expansion0(self, net, **kwargs):
         from ..gops import vacuum_outputs
         encoder = find_unique_relative(net, Encoder)
         if "feature_sizes" not in self.module_kwargs:
@@ -144,7 +143,7 @@ class AtomizationEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule,
         return net, vac_net, encoder, pdindexer
 
     @parent_expander.match(Network, Network, Encoder, AtomIndexer)
-    def expansion0(self, net, vacuum_net, encoding, pdindexer, **kwargs):
+    def expansion1(self, net, vacuum_net, encoding, pdindexer, **kwargs):
         # Used to be built explicitly because of introduction of multiple encoders.
         # Now fixed by using constants when encoding on the vacuum side.
         # encatom = AtomReIndexer('Encoding[atoms]', (encoding.encoding, pdindexer))
@@ -157,6 +156,28 @@ class AtomizationEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule,
     def __init__(self, name, parents, module_kwargs=None, **kwargs):
         self.module_kwargs = module_kwargs or {}
         super().__init__(name, parents, **kwargs)
+
+
+class AtomizationChargeNode(Charges, HAtomRegressor, _AtomizationParents, AutoModule, MultiNode):
+    """
+    Predict an atom-level scalar such as charge which is exactly zero for isolated atoms.
+    """
+
+    output_names = "atom_charges", "partial_sums", "atom_hier", "hierarchicality", "mol_hier", "batch_hier"
+    output_index_states = IdxType.Atoms, None, IdxType.Atoms, IdxType.Systems, IdxType.Systems, IdxType.Scalar
+    main_output_name = "atom_charges"
+    auto_module_class = target_modules.AtomizationCharge
+    auto_module_kwargs = ("feature_sizes",)
+
+
+class AtomizationEnergyNode(Energies, HAtomRegressor, _AtomizationParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
+    _DEPRECATED_NAMES = {"mol_energy": "system_energy"}
+
+    output_names = "system_energy", "partial_energies", "hierarchicality", "atom_energies", "atom_hier", "mol_hier", "batch_hier"
+    output_index_states = IdxType.Systems, None, IdxType.Systems, IdxType.Atoms, IdxType.Atoms, IdxType.Systems, IdxType.Scalar
+    main_output_name = "system_energy"
+    auto_module_class = target_modules.AtomizationEnergy
+    auto_module_kwargs = ("feature_sizes",)
 
     def create_henergy_equivalent(self):
         from .. import copy_subgraph, Predictor

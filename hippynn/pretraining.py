@@ -15,8 +15,8 @@ from .graphs.nodes.inputs import SpeciesNode, PositionsNode, CellNode, ForceNode
 from .graphs.nodes.pairs import OpenPairIndexer, DynamicPeriodicPairs, MinDistNode
 from .graphs.nodes.indexers import acquire_encoding_padding, SysMaxOfAtomsNode
 from .graphs.nodes.physics import VecMag
-from .layers.targets import AtomizationEnergy
-from .networks.hipnn import compute_hipnn_e0
+from .layers.targets import AtomizationEnergy, AtomizationCharge
+from .networks.hipnn import compute_hipnn_e0, compute_hipnn_q0
 from .tools import device_fallback
 
 
@@ -91,12 +91,95 @@ def hierarchical_energy_initialization(
         eo_layer.weight.requires_grad_(trainable_after)
     
     # Decay layers E1, E2, etc... by decay_factor**N for layer N.
+    _decay_layers(decay_layers, decay_factor)
+
+
+def hierarchical_charge_initialization(
+    charge_module,
+    database=None,
+    trainable_after=False,
+    decay_factor=1e-2,
+    encoder=None,
+    charge_name=None,
+    species_name=None,
+):
+    """
+    Computes values for the non-interacting charge of each species using the training data,
+    and scales down the initial weights of the interacting charge layers.
+
+    The non-interacting charge of a species is its mean charge in the training data.
+    If no database is given, the non-interacting charge layer is left unchanged and only the decay is applied.
+    This is useful when the charges are trained only through derived quantities such as the dipole.
+
+    For an ``AtomizationCharge`` module there is no non-interacting charge, so no fit is performed
+    and only the decay is applied.
+
+    :param charge_module:   HChargeNode, AtomizationChargeNode, or torch module for charge prediction
+    :param database:        InterfaceDB object to get training data for the non-interacting charges
+    :param trainable_after: Determines if it should change .requires_grad attribute for the fitted parameters
+    :param decay_factor:    multiply the initial weights of the charge layer for interaction level N by ``df**N``
+    :param encoder:         species encoder, can be auto-identified from charge node
+    :param charge_name:     name for the charge variable, can be auto-identified from charge node
+    :param species_name:    name for the species variable, can be auto-identified from charge node
+    :return: None
+    """
+
+    if isinstance(charge_module, Node):
+        if encoder is None:
+            encoder = find_unique_relative(charge_module, Encoder, "Constructing Q0 Values")
+        if species_name is None:
+            species_name = find_unique_relative(charge_module, SpeciesNode, "Constructing Q0 Values").db_name
+        if charge_name is None:
+            charge_name = charge_module.main_output.db_name
+
+        charge_module = charge_module.torch_module
+
+    if isinstance(encoder, Node):
+        encoder = encoder.torch_module
+
+    if isinstance(charge_module, AtomizationCharge):
+        # No Q0 term: the charge of an isolated atom is zero by construction.
+        # layers[0] belongs to the first interaction level.
+        decay_layers = charge_module.layers
+    else:
+        # layers[0] acts on the non-interacting (one-hot species) features.
+        decay_layers = charge_module.layers[1:]
+
+    if not isinstance(charge_module, AtomizationCharge) and database is not None:
+        train_data = database.splits["train"]
+
+        z_vals = train_data[species_name]
+        q_vals = train_data[charge_name]
+
+        encoder.to(q_vals.device)
+        qovals = compute_hipnn_q0(encoder, z_vals, q_vals)
+        qo_layer = charge_module.layers[0]
+
+        if not qo_layer.weight.data.shape == qovals.shape:
+            raise ValueError("The shape of the computed Q0 values does not match the shape expected by the model.")
+
+        print("Computed Q0 charges:", qovals)
+        qo_layer.weight.data = qovals
+        qo_layer.weight.requires_grad_(trainable_after)
+        if qo_layer.bias is not None:
+            qo_layer.bias.data.zero_()
+            qo_layer.bias.requires_grad_(trainable_after)
+
+    # Decay layers Q1, Q2, etc... by decay_factor**N for layer N.
+    _decay_layers(decay_layers, decay_factor)
+
+
+def _decay_layers(layers, decay_factor):
+    """
+    Multiply the weights and biases of the N-th layer (starting from 1) by ``decay_factor**N``.
+    """
     scale = decay_factor
-    for layer in decay_layers:
+    for layer in layers:
         layer.weight.data *= scale
         if layer.bias is not None:
             layer.bias.data *= scale
         scale *= decay_factor
+
 
 def set_e0_values(*args, **kwargs):
     warnings.warn("The function set_e0_values is depreciated. Please use the hierarchical_energy_initialization function instead.")

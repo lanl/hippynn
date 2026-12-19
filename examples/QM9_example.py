@@ -35,8 +35,9 @@ def make_model(network_params, tensor_model, tensor_order, tensor_factors, atomi
     """
     Build the model graph for energy, force, charge, and dipole prediction.
 
-    If `atomization_consistent`, use `AtomizationEnergyNode` instead of `HEnergyNode`.
-    This produces an energy that is exactly zero for isolated atoms, consistent with atomization energies.
+    If `atomization_consistent`, use `AtomizationEnergyNode` and `AtomizationChargeNode` instead of
+    `HEnergyNode` and `HChargeNode`. These produce an energy and charges that are exactly zero for isolated atoms,
+    consistent with atomization energies.
 
     Only the parts of the graph that are needed for the loss are kept when assembling the model for training.
     """
@@ -67,7 +68,10 @@ def make_model(network_params, tensor_model, tensor_order, tensor_factors, atomi
     force = physics.GradientNode("forces", (henergy, positions), sign=-1)
     force.db_name = "F"
 
-    charges = targets.HChargeNode("HCharge", network)
+    if atomization_consistent:
+        charges = targets.AtomizationChargeNode("HCharge", network)
+    else:
+        charges = targets.HChargeNode("HCharge", network)
     charges.atom_charges.db_name = "c"
 
     dipole = physics.DipoleNode("dipole", (charges, positions))
@@ -90,6 +94,7 @@ def make_loss(
     hier_weight,
     charge_weight,
     dipole_weight,
+    charge_hier_weight,
     l2_weight,
 ):
     """
@@ -100,6 +105,7 @@ def make_loss(
 
     The energy is regularized with the batch hierarchicality, which is computed over the whole batch.
     It is smaller than the per-system hierarchicality, so it needs a larger weight (roughly 30 times larger).
+    The charges are regularized the same way whenever they are trained, directly or through the dipole.
     """
     from hippynn.graphs.nodes.loss import MSELoss, MAELoss, Rsq, l2reg
 
@@ -109,43 +115,47 @@ def make_loss(
         raise ValueError("Force training requires energy training (--energy).")
 
     losses = {}
+    weighted = {} # we add these at the end os they log next to each other.
 
     if energy:
         losses["T-RMSE"] = MSELoss.of_node(henergy) ** (1 / 2)
         losses["T-MAE"] = MAELoss.of_node(henergy)
         losses["T-RSQ"] = Rsq.of_node(henergy)
         losses["T-Hier"] = henergy.batch_hier.pred
-        losses["WeightedEnergy"] = losses["T-RMSE"] + losses["T-MAE"]  # Weight 1: other weights are relative to energy.
-        losses["WeightedHier"] = hier_weight * losses["T-Hier"]
+        weighted["WeightedT"] = losses["T-RMSE"] + losses["T-MAE"]  # Weight 1: other weights are relative to energy.
+        weighted["WeightedT-Hier"] = hier_weight * losses["T-Hier"]
 
     if forces:
         # No R^2 here: the force targets are all zero, so they have no variance.
         losses["F-RMSE"] = MSELoss.of_node(force) ** (1 / 2)
         losses["F-MAE"] = MAELoss.of_node(force)
-        losses["WeightedForce"] = losses["F-RMSE"] + losses["F-MAE"]  # Weight 1, as for energy.
+        weighted["WeightedF"] = losses["F-RMSE"] + losses["F-MAE"]  # Weight 1, as for energy.
 
     if charge:
         losses["Q-RMSE"] = MSELoss.of_node(charges) ** (1 / 2)
         losses["Q-MAE"] = MAELoss.of_node(charges)
         losses["Q-RSQ"] = Rsq.of_node(charges)
-        losses["WeightedCharge"] = charge_weight * (losses["Q-RMSE"] + losses["Q-MAE"])
+        weighted["WeightedQ"] = charge_weight * (losses["Q-RMSE"] + losses["Q-MAE"])
 
     if dipole:
         losses["D-RMSE"] = MSELoss.of_node(dipole_magnitude) ** (1 / 2)
         losses["D-MAE"] = MAELoss.of_node(dipole_magnitude)
         losses["D-RSQ"] = Rsq.of_node(dipole_magnitude)
-        losses["WeightedDipole"] = dipole_weight * (losses["D-RMSE"] + losses["D-MAE"])
+        weighted["WeightedD"] = dipole_weight * (losses["D-RMSE"] + losses["D-MAE"])
+
+    if charge or dipole:
+        losses["Q-Hier"] = charges.batch_hier.pred
+        weighted["WeightedQ-Hier"] = charge_hier_weight * losses["Q-Hier"]
 
     losses["L2Reg"] = l2reg(network)
-    losses["WeightedL2Reg"] = l2_weight * losses["L2Reg"]
+    weighted["WeightedL2Reg"] = l2_weight * losses["L2Reg"]
 
-    weighted_terms = [v for k, v in losses.items() if k.startswith("Weighted")]
-    loss_total = weighted_terms[0]
-    for term in weighted_terms[1:]:
+    terms = list(weighted.values())
+    loss_total = terms[0]
+    for term in terms[1:]:
         loss_total = loss_total + term
-    losses["LossTotal"] = loss_total
 
-    return losses
+    return {**losses, **weighted, "LossTotal": loss_total}
 
 
 def load_db(db_info, qm9_location, seed, n_workers, subsample_fraction):
@@ -261,6 +271,7 @@ def main(args):
                 hier_weight=args.hier_weight,
                 charge_weight=args.charge_weight,
                 dipole_weight=args.dipole_weight,
+                charge_hier_weight=args.charge_hier_weight,
                 l2_weight=args.l2_weight,
             )
             train_loss = validation_losses["LossTotal"]
@@ -282,6 +293,13 @@ def main(args):
                 from hippynn.pretraining import hierarchical_energy_initialization
 
                 hierarchical_energy_initialization(henergy, database, trainable_after=False)
+
+            if args.charges or args.dipole:
+                # The non-interacting charges are fit only when charge data is loaded.
+                # For AtomizationChargeNode there is no such fit; only the layer decay is applied.
+                from hippynn.pretraining import hierarchical_charge_initialization
+
+                hierarchical_charge_initialization(charges, database if args.charges else None, trainable_after=False)
 
             setup_params = setup_experiment(
                 training_modules,
@@ -349,7 +367,7 @@ if __name__ == "__main__":
         "--atomization_consistent",
         action=BooleanOptionalAction,
         default=False,
-        help="Use AtomizationEnergyNode instead of HEnergyNode for the energy.",
+        help="Use AtomizationEnergyNode and AtomizationChargeNode instead of HEnergyNode and HChargeNode.",
     )
 
     parser.add_argument("--qm9_location", type=str, default="../../datasets/qm9_data_files/qm9_for_hippynn.npz")
@@ -365,10 +383,16 @@ if __name__ == "__main__":
         "--hier_weight", type=float, default=100.0, help="Loss weight for the batch hierarchicality of the energy."
     )
     parser.add_argument(
-        "--charge_weight", type=float, default=100.0, help="Loss weight for charges (e) relative to energy (kcal/mol)."
+        "--charge_weight", type=float, default=1.0, help="Loss weight for charges (e) relative to energy (kcal/mol)."
     )
     parser.add_argument(
         "--dipole_weight", type=float, default=10.0, help="Loss weight for dipole (e*Angstrom) relative to energy (kcal/mol)."
+    )
+    parser.add_argument(
+        "--charge_hier_weight",
+        type=float,
+        default=10.0,
+        help="Loss weight for the batch hierarchicality of the charges, used when training charges or dipole.",
     )
     parser.add_argument("--l2_weight", type=float, default=1e-6, help="Loss weight for L2 regularization of the network.")
 
