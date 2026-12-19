@@ -58,6 +58,28 @@ def compute_hipnn_e0(encoder, Z_Data, en_data, peratom=False, fit_dtype=torch.fl
     return e_per_species
 
 
+def compute_hipnn_q0(encoder, Z_Data, q_data, fit_dtype=torch.float64):
+    """
+    Mean atom-level target, such as charge, for each species. This is the least-squares fit of a constant per species.
+
+    :param encoder: encoder of species to features (one-hot representation, probably)
+    :param Z_Data: species data, shape (n_systems, n_atoms)
+    :param q_data: atom-level data, shape (n_systems, n_atoms) or (n_systems, n_atoms, n_targets)
+    :return: value per species as shape (n_targets, n_features_encoded); species absent from the data get zero.
+    """
+    original_dtype = q_data.dtype
+    x, nonblank = encoder(Z_Data)
+    x = x.to(fit_dtype)
+    q_data = q_data.to(fit_dtype).reshape(*nonblank.shape, -1)
+
+    # Blank atoms have all-zero encodings, so they do not contribute.
+    counts = x.sum(dim=(0, 1))
+    sums = torch.einsum("san,sat->tn", x, q_data)
+    q_per_species = sums / counts.clamp(min=1)
+
+    return q_per_species.to(original_dtype)
+
+
 class Hipnn(torch.nn.Module):
     """
     Hipnn Main Module

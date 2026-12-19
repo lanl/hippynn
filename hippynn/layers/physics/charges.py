@@ -15,7 +15,7 @@ class Dipole(torch.nn.Module):
             charges = charges.unsqueeze(2)
             positions = positions.unsqueeze(1)
 
-        # shape is (n_atoms, 3, n_targets) in multi-target mode
+        # shape is (n_atoms, n_targets, 3) in multi-target mode
         # shape is (n_atoms, 3) in single target mode
         dipole_elements = charges * positions
         dipoles = self.summer(dipole_elements, system_index, n_systems)

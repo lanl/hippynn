@@ -23,6 +23,9 @@ check out the jupyter notebooks ``graph_exploration.ipynb``.
  library as well as demonstrating how they interact together.
  It has many optional features included. 
 
+- If you want to train charges or dipoles, see ``QM9_example.py``.  
+ Prepare the data first from the raw download with ``process_QM9_data.py``.
+
 - If you want to see how to use a model with ase or lammps,
 first train a model with ``ani_aluminum_example.py``. 
 Then check out ``ase_example.py`` or the ``examples/lammps/``

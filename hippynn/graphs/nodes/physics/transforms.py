@@ -23,8 +23,13 @@ from ...._deprecations import _DeprecatedNamesMixin
 
 
 class VecMag(ExpandParents, AutoModule, SingleNode):
+    """
+    Magnitude of vectors along dimension 1.
+    """
+
     input_names = ("vector",)
     auto_module_class = physics_layers.VecMag
+    auto_module_kwargs = ("keepdim",)
     index_state = IdxType.Unlabeled
 
     @parent_expander.match(Node, Node)

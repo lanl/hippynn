@@ -51,20 +51,21 @@ def make_model(network_params, tensor_model, tensor_order, tensor_factors, atomi
 
     force = physics.GradientNode("forces", (henergy, positions), sign=-1)
 
-    return henergy, force
+    return network, henergy, force
 
 
-def make_loss(henergy, force, force_training):
+def make_loss(network, henergy, force, force_training, l2_weight):
     """
     Build the loss graph for energy and force error.
     """
-    from hippynn.graphs.nodes.loss import MSELoss, MAELoss, Rsq, Mean
+    from hippynn.graphs.nodes.loss import MSELoss, MAELoss, Rsq, Mean, l2reg
 
     losses = {
         "T-RMSE": MSELoss.of_node(henergy) ** (1 / 2),
         "T-MAE": MAELoss.of_node(henergy),
         "T-RSQ": Rsq.of_node(henergy),
         "T-Hier": Mean.of_node(henergy.hierarchicality),
+        "L2Reg": l2reg(network),
     }
 
     force_losses = {
@@ -74,7 +75,7 @@ def make_loss(henergy, force, force_training):
     }
 
     losses["EnergyTotal"] = losses["T-RMSE"] + losses["T-MAE"]
-    losses["LossTotal"] = losses["EnergyTotal"] + losses["T-Hier"]
+    losses["LossTotal"] = losses["EnergyTotal"] + losses["T-Hier"] + l2_weight * losses["L2Reg"]
     if force_training:
         losses.update(force_losses)
         losses["ForceTotal"] = losses["F-RMSE"] + losses["F-MAE"]
@@ -245,7 +246,15 @@ def get_data_names(dataset, qm_method, basis_set, force_training):
 def main(args):
     torch.manual_seed(args.seed)
     if args.use_gpu:
-        torch.cuda.set_device(args.gpu)
+        if torch.cuda.is_available():
+            torch.cuda.set_device(args.gpu)
+            device = args.gpu
+        elif torch.mps.is_available():
+            device = "mps"
+        else:
+            device = None
+    else:
+        device = None
     torch.set_default_dtype(torch.float32)
 
     hippynn.settings.WARN_LOW_DISTANCES = False
@@ -270,7 +279,7 @@ def main(args):
 
     with hippynn.tools.active_directory(netname):
         with hippynn.tools.log_terminal("training_log.txt", "wt"):
-            henergy, force = make_model(
+            network, henergy, force = make_model(
                 network_parameters,
                 tensor_model=args.tensor_model,
                 tensor_order=args.tensor_order,
@@ -284,7 +293,9 @@ def main(args):
             henergy.mol_energy.db_name = en_name
             force.db_name = force_name
 
-            validation_losses = make_loss(henergy, force, force_training=args.force_training)
+            validation_losses = make_loss(
+                network, henergy, force, force_training=args.force_training, l2_weight=args.l2_weight
+            )
 
             train_loss = validation_losses["LossTotal"]
 
@@ -314,7 +325,7 @@ def main(args):
 
             setup_params = setup_experiment(
                 training_modules,
-                device=args.gpu,
+                device=device,
                 batch_size=args.batch_size,
                 init_lr=args.init_lr,
                 patience=patience,
@@ -350,8 +361,8 @@ if __name__ == "__main__":
     parser.add_argument(
         "--use-gpu",
         action=BooleanOptionalAction,
-        default=torch.cuda.is_available(),
-        help="Whether to use GPU. Defaults to torch.cuda.is_available()",
+        default=torch.cuda.is_available() or torch.mps.is_available(),
+        help="Whether to use a GPU (CUDA or MPS). Defaults to whether one is available.",
     )
 
     parser.add_argument("--seed", type=int, default=0, help="random seed for init and split")
@@ -372,9 +383,14 @@ if __name__ == "__main__":
         "If tensor_order==0 then vanilla HIP-NN will "
         "be used regardless.",
     )
-    parser.add_argument("--tensor_order", type=int, default=0, help="tensor order $\\ell$")
+    parser.add_argument("--tensor_order", type=int, default=3, help="tensor order $\\ell$")
     parser.add_argument("--tensor_factors", type=int, default=4, help="number of factors used (in HIP-HOP-NN only)")
-    parser.add_argument("--atomization_consistent", type=bool, default=False)
+    parser.add_argument(
+        "--atomization_consistent",
+        action=BooleanOptionalAction,
+        default=False,
+        help="Use AtomizationEnergyNode instead of HEnergyNode for the energy.",
+    )
 
     parser.add_argument(
         "--dataset",
@@ -390,7 +406,8 @@ if __name__ == "__main__":
     parser.add_argument("--force_training", action=BooleanOptionalAction, default=True, help="Use force training.")
 
     parser.add_argument("--batch_size", type=int, default=256)
-    parser.add_argument("--init_lr", type=float, default=1e-3)
+    parser.add_argument("--init_lr", type=float, default=1e-4)
+    parser.add_argument("--l2_weight", type=float, default=1e-6, help="Loss weight for L2 regularization of the network.")
     parser.add_argument("--patience", type=int, default=5)
     parser.add_argument("--max_epochs", type=int, default=500)
     parser.add_argument("--stopping_key", type=str, default="T-RMSE")
