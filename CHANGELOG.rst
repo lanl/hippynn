@@ -122,9 +122,10 @@ New Features:
   which generates the same code as ``"triton_codegen"`` in the Metal shading language.
   With automatic selection we prefer it to numba. It supports the same floating point types
   as the Metal indexmul.
-- In scalar HIP-NN and HIP-HOP-NN we can now multiply the features by the interaction
+- In HIP-NN, HIP-NN-TS and HIP-HOP-NN we can now multiply the features by the interaction
   weights before summing over neighbors (``INTERACTION_SCHEDULE="premix"``) or afterwards
-  (``"postmix"``, the default). Use ``"heuristic"`` or ``"auto"`` to choose the order for each layer.
+  (``"postmix"``). Use ``"heuristic"`` or ``"auto"`` (the default) to choose the order for each layer.
+  Inside ``torch.compile``, these two compare the cost for each pair rather than timing both orders.
 - Added ``TRITON_AUTOTUNE`` to control how many configurations to try for the triton
   interaction kernels (``"off"``, ``"fast"``, ``"moderate"`` or ``"full"``). The default is ``"fast"``.
 - Use ``custom_kernels.clear_caches()`` to clear the cached pair orderings, interaction
