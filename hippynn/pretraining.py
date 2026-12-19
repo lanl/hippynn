@@ -15,6 +15,7 @@ from .graphs.nodes.inputs import SpeciesNode, PositionsNode, CellNode, ForceNode
 from .graphs.nodes.pairs import OpenPairIndexer, DynamicPeriodicPairs, MinDistNode
 from .graphs.nodes.indexers import acquire_encoding_padding, SysMaxOfAtomsNode
 from .graphs.nodes.physics import VecMag
+from .layers.targets import AtomizationEnergy
 from .networks.hipnn import compute_hipnn_e0
 from .tools import device_fallback
 
@@ -30,12 +31,16 @@ def hierarchical_energy_initialization(
     peratom=False,
 ):
     """
-    Computes values for the non-interacting energy using the training data.
+    Computes values for the non-interacting energy using the training data,
+    and scales down the initial weights of the interacting energy layers.
 
-    :param energy_module:   HEnergyNode or torch module for energy prediction
+    For an ``AtomizationEnergy`` module there is no non-interacting energy, so no E0 fit is performed
+    and only the decay is applied.
+
+    :param energy_module:   HEnergyNode, AtomizationEnergyNode, or torch module for energy prediction
     :param database:        InterfaceDB object to get training data, required if model contains E0 term
     :param trainable_after: Determines if it should change .requires_grad attribute for the E0 parameters
-    :param decay_factor:    change initialized weights of further energy layers by ``df**N`` for layer N
+    :param decay_factor:    multiply the initial weights of the energy layer for interaction level N by ``df**N``
     :param encoder:         species encoder, can be auto-identified from energy node
     :param energy_name:     name for the energy variable, can be auto-identified from energy node
     :param species_name:    name for the species variable, can be auto-identified from energy node
@@ -56,8 +61,15 @@ def hierarchical_energy_initialization(
     if isinstance(encoder, Node):
         encoder = encoder.torch_module
 
+    if isinstance(energy_module, AtomizationEnergy):
+        # No E0 term: the energy of an isolated atom is zero by construction.
+        # layers[0] belongs to the first interaction level.
+        decay_layers = energy_module.layers
+    else:
+        decay_layers = energy_module.layers[1:]
+
     # If model has E0 term, set its initial value using the database provided
-    if not energy_module.first_is_interacting:
+    if not isinstance(energy_module, AtomizationEnergy) and not energy_module.first_is_interacting:
         if database is None:
             raise ValueError("Database must be provided if model includes E0 energy term.")
     
@@ -78,12 +90,13 @@ def hierarchical_energy_initialization(
         eo_layer.weight.data = eovals.expand_as(eo_layer.weight.data)
         eo_layer.weight.requires_grad_(trainable_after)
     
-    # Decay layers E1, E2, etc... according to decay_factor
-    for layer in energy_module.layers[1:]:
-        layer.weight.data *= decay_factor
+    # Decay layers E1, E2, etc... by decay_factor**N for layer N.
+    scale = decay_factor
+    for layer in decay_layers:
+        layer.weight.data *= scale
         if layer.bias is not None:
-            layer.bias.data *= decay_factor
-        decay_factor *= decay_factor
+            layer.bias.data *= scale
+        scale *= decay_factor
 
 def set_e0_values(*args, **kwargs):
     warnings.warn("The function set_e0_values is depreciated. Please use the hierarchical_energy_initialization function instead.")

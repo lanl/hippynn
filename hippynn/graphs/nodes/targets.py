@@ -125,8 +125,9 @@ class HBondNode(ExpandParents, AutoModule, MultiNode):
 class AtomizationEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
     _DEPRECATED_NAMES = {"mol_energy": "system_energy"}
     input_names = "hier_features", "vac_features", "encoding", "system_index", "n_systems"
-    output_names = "system_energy", "partial_energies", "hierarchicality"
-    output_index_states = IdxType.Systems, None, IdxType.Systems
+    # New outputs are appended so that the indices of the original three outputs are unchanged.
+    output_names = "system_energy", "partial_energies", "hierarchicality", "atom_energies", "atom_hier", "mol_hier", "batch_hier"
+    output_index_states = IdxType.Systems, None, IdxType.Systems, IdxType.Atoms, IdxType.Atoms, IdxType.Systems, IdxType.Scalar
     main_output_name = "system_energy"
     auto_module_class = target_modules.AtomizationEnergy
     auto_module_kwargs = "feature_sizes",
@@ -202,7 +203,8 @@ class AtomizationEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule,
         # Build HEnergyNode which matches the AtomizationEnergy module.
         feature_sizes = self.torch_module.feature_sizes
         feature_sizes = (total_e0.shape[1], *feature_sizes)
-        henergy_mod = target_modules.HEnergy(feature_sizes=feature_sizes, first_is_interacting=False, n_target=1)
+        n_target = self.torch_module.layers[0].out_features
+        henergy_mod = target_modules.HEnergy(feature_sizes=feature_sizes, first_is_interacting=False, n_target=n_target)
 
         en_0_layer = henergy_mod.layers[0]
         en_0_layer.weight = torch.nn.Parameter(total_e0)

@@ -1,6 +1,7 @@
 """
 Layers for target prediction such as Energy and Charge
 """
+
 import torch
 
 from . import indexers
@@ -58,24 +59,46 @@ class HEnergy(torch.nn.Module):
         total_atomen = sum(partial_energies)
         total_energies = self.summer(total_atomen, system_index, n_systems)
 
-        if self.n_terms > 1:
-            partial_esq = [torch.square(x) for x in partial_energies]
-            partial_atom_hier = [x / (x + y) for x, y in zip(partial_esq[1:], partial_esq[:-1], strict=True)]
-            mol_hier = [self.summer(x, system_index, n_systems)/self.summer(x+y, system_index, n_systems)
-                        for x,y in zip(partial_esq[1:], partial_esq[:-1], strict=True)]
-            mol_hier = sum(mol_hier)
-            partial_batch_hier = [x.sum() / (x.sum() + y.sum()) for x, y in zip(partial_esq[1:], partial_esq[:-1], strict=True)]
-            batch_hier = sum(partial_batch_hier)
-            total_atom_hier = sum(partial_atom_hier)
-            total_hier = self.summer(total_atom_hier, system_index, n_systems)
-
-        else:
-            total_hier = torch.zeros_like(total_energies)
-            mol_hier = torch.zeros_like(total_energies)
-            total_atom_hier = torch.zeros_like(total_atomen)
-            batch_hier = torch.zeros(1,dtype=total_energies.dtype,device=total_energies.device)
+        total_hier, total_atom_hier, mol_hier, batch_hier = _hierarchicality(
+            partial_energies, total_atomen, total_energies, self.summer, system_index, n_systems
+        )
 
         return total_energies, total_atomen, partial_sums, total_hier, total_atom_hier, mol_hier, batch_hier
+
+
+def _hierarchicality(partial_energies, total_atomen, total_energies, summer, system_index, n_systems):
+    """
+    Hierarchicality measures for a hierarchical sum of atom-level energy terms.
+
+    Each term compares the squared contribution of a level to the squared contribution of the previous level.
+
+    :param partial_energies: list of atom-level energy contributions, one per hierarchical level
+    :param total_atomen: total atom energies, used for shape when there is only one level
+    :param total_energies: total system energies, used for shape when there is only one level
+    :param summer: module summing atom quantities into systems
+    :param system_index: system index for each atom
+    :param n_systems: number of systems in the batch
+    :return: system hierarchicality (sum of atom ratios), atom hierarchicality,
+       system hierarchicality (ratio of system sums), and batch hierarchicality (ratio of batch sums)
+    """
+    if len(partial_energies) > 1:
+        partial_esq = [torch.square(x) for x in partial_energies]
+        pairs = list(zip(partial_esq[1:], partial_esq[:-1], strict=True))
+        partial_atom_hier = [x / (x + y) for x, y in pairs]
+        mol_hier = [summer(x, system_index, n_systems) / summer(x + y, system_index, n_systems) for x, y in pairs]
+        mol_hier = sum(mol_hier)
+        partial_batch_hier = [x.sum() / (x.sum() + y.sum()) for x, y in pairs]
+        batch_hier = sum(partial_batch_hier)
+        total_atom_hier = sum(partial_atom_hier)
+        total_hier = summer(total_atom_hier, system_index, n_systems)
+    else:
+        total_hier = torch.zeros_like(total_energies)
+        mol_hier = torch.zeros_like(total_energies)
+        total_atom_hier = torch.zeros_like(total_atomen)
+        # 0-dim, matching the shape of the multi-level case.
+        batch_hier = torch.zeros((), dtype=total_energies.dtype, device=total_energies.device)
+
+    return total_hier, total_atom_hier, mol_hier, batch_hier
 
 
 class HCharge(torch.nn.Module):
@@ -245,23 +268,27 @@ class HBondSymmetric(torch.nn.Module):
 
 
 class AtomizationEnergy(torch.nn.Module):
-    def __init__(self, feature_sizes, decay_factor=0.01):
-        super().__init__()
+    """
+    Predict an energy which is exactly zero for isolated atoms, by subtracting the
+    vacuum features of each atom's species at every interaction level.
 
-        # TODO: Add n_targets and alternative hierarchicality definitions
-        # to this layer and node.
+    Initial weights are not decayed here; use ``hippynn.pretraining.hierarchical_energy_initialization``.
+    """
+
+    def __init__(self, feature_sizes, n_target=1):
+        """
+        :param feature_sizes: size of features at each level
+        :param n_target: number of items to regress to.
+        """
+        super().__init__()
+        
         feature_sizes = feature_sizes[1:]
         self.feature_sizes = feature_sizes
 
-
         self.summer = indexers.MolSummer()
         self.n_terms = len(feature_sizes)
-        self.layers = torch.nn.ModuleList(torch.nn.Linear(nf, 1, bias=False)
+        self.layers = torch.nn.ModuleList(torch.nn.Linear(nf, n_target, bias=False)
                                           for nf in feature_sizes)
-
-        for layer in self.layers:
-            layer.weight.data *= decay_factor
-            decay_factor *= decay_factor
 
         # This is hard-coded for this module, for compatibility with HEnergy
         # see how this operates in the `forward` method.
@@ -276,7 +303,6 @@ class AtomizationEnergy(torch.nn.Module):
         all_features = all_features[1:]
 
         # get vacuum features for each atom and subtract them
-        vacuum_energies = sum([lay(x) for x, lay in zip(vacuum_features, self.layers, strict=True)])
         encoding = encoding.to(all_features[0].dtype)
         vacuum_features_eachatom = [encoding @ f for f in vacuum_features]
         renorm_features = [x - v for x, v in zip(all_features, vacuum_features_eachatom, strict=True)]
@@ -286,13 +312,8 @@ class AtomizationEnergy(torch.nn.Module):
         total_atomen = sum(en_terms)
         total_energies = self.summer(total_atomen, system_index, n_systems)
 
-        e0 = encoding @ vacuum_energies
-        if self.n_terms > 1:
-            partial_esq = [x ** 2 for x in en_terms]
-            partial_atom_hier = [x / (x + y) for x, y in zip(partial_esq[1:], partial_esq[:-1], strict=True)]
-            total_atom_hier = sum(x for x in partial_atom_hier)
-            total_hier = self.summer(total_atom_hier, system_index, n_systems)
-        else:
-            total_hier = torch.zeros_like(total_energies)
+        total_hier, total_atom_hier, mol_hier, batch_hier = _hierarchicality(
+            en_terms, total_atomen, total_energies, self.summer, system_index, n_systems
+        )
 
-        return total_energies, en_terms, total_hier
+        return total_energies, en_terms, total_hier, total_atomen, total_atom_hier, mol_hier, batch_hier
