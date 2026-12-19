@@ -55,6 +55,9 @@ Breaking changes:
 - ``log_terminal`` only logs output from the current context, not from other threads.
 - ``load_model_from_cwd`` and ``load_checkpoint_from_cwd`` are renamed to ``load_model_from_active_directory``
   and ``load_checkpoint_from_active_directory``. The old names still work with a deprecation warning.
+- ``MLIAPInterface`` now applies ``distance_unit`` as documented, as the model's distance unit in
+  LAMMPS units, and to the cutoff as well. Results with a ``distance_unit`` other than 1 change;
+  saved interfaces are converted when loaded.
 
 New Features:
 -------------
@@ -163,6 +166,18 @@ Improvements:
 
 Bug Fixes:
 ----------
+- Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
+- Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
+  are on different devices, and failing to pickle after an error.
+- Fix ``MLIAPInterface`` forces disagreeing with the energy when ``distance_unit`` is set.
+  Invalid values of ``distance_unit`` are now errors.
+- Fix ``MLIAPInterface`` not moving its model to ``model_device`` when built directly, and
+  saving it moving the model to the CPU.
+- Fix ``MLIAPInterface`` on MPI ranks without local atoms reporting the previous step's
+  energy and, in kokkos mode, hanging multilayer models.
+- Fix ``MLIAPInterface`` failing to pickle after LAMMPS has loaded it.
+- Fix LAMMPS feature communication hooks staying on the model after ``MLIAPInterface``
+  evaluations.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.
