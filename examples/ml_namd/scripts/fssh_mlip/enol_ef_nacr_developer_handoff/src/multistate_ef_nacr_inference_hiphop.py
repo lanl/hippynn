@@ -107,7 +107,10 @@ if _wants_float64(sys.argv):
 import torch  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(Path(__file__).resolve().parent))  # handoff: head modules sit beside this script
+# The direct_nacr_head* heads now live ONLY in the canonical scripts/training (de-duplicated), so put
+# that dir first on sys.path; this script's own dir stays on the path for sibling modules.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "training"))
 import direct_nacr_head_v2  # noqa: F401,E402  MUST precede the unpickle
 
 from hippynn.experiment.serialization import load_model_from_cwd  # noqa: E402
