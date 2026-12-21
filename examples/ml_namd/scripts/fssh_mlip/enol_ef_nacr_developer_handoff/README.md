@@ -13,17 +13,16 @@ here verbatim from the cluster driver directory so `hippynn_fssh.py` resolves it
   `multistate_ef_nacr_inference_hiphop.py`, plus data/test utilities (`generate_gdv_data.py`,
   `iid_nact_rval.py`, `ood_nact_bvj.py`, `smoke_v3_joint.py`).
 
-## Duplication note (important)
-This bundle also carries its OWN copies of `unified_training.py`, `direct_nacr_head.py`,
-`direct_nacr_head_v2.py`, and `direct_nacr_head_v3.py`. These are older, pre-refactor copies retained
-so the FSSH runtime imports resolve exactly as they did on the cluster (the pooled/joint model pickle
-references training symbols via `__main__`). The CANONICAL, refactored versions of those training
-modules live in `../../training/`. They are functionally equivalent (the refactor was
-documentation-only, AST-verified), so behavior is identical.
-
-Follow-up cleanup (deferred): de-duplicate by pointing the driver's `sys.path` at `../../training/`
-instead of vendoring copies here, then remove the duplicated training modules from this bundle. Until
-then, treat `../../training/` as canonical and this bundle as a runtime vendoring.
+## De-duplicated (2026-12-20)
+This bundle no longer carries its own copies of `unified_training.py`, `direct_nacr_head.py`,
+`direct_nacr_head_v2.py`, or `direct_nacr_head_v3.py`. Those were older, pre-refactor duplicates of the
+training modules and have been REMOVED. The single canonical copy now lives in `../../training/`, and
+the FSSH drivers (`../hippynn_fssh.py`, `../hippynn_fssh_composed.py`) put `../../training/` first on
+`sys.path` and pass it as the predictor `head_dir`, so `unified_training` and the `direct_nacr_head*`
+heads resolve there for BOTH training and FSSH. Behavior is unchanged (verified: all 20 deployed enol
+checkpoints still load with bit-identical outputs, and a composed FSSH smoke runs through the driver).
+Standalone dev tools in this dir that import those modules need `--head-dir ../../training` (or that
+directory on `PYTHONPATH`).
 
 Provenance: `enol_ef_nacr_developer_handoff/src/`,
 pulled 2026-08-30 (13 .py files).

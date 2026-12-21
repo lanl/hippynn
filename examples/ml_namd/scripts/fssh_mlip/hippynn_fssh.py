@@ -44,10 +44,15 @@ from pathlib import Path
 import numpy as np
 import torch
 
-# Path assumptions (documented above): repo ROOT two levels up, and the developer-handoff src dir.
+# Path assumptions: repo ROOT two levels up; the developer-handoff src dir (the predictor bundle);
+# and the canonical training dir (the SINGLE copy of unified_training + the direct_nacr_head* heads,
+# after de-duplication -- the src bundle no longer vendors its own copies).
 ROOT = Path(__file__).resolve().parents[2]
 HANDOFF = Path(__file__).resolve().parent / "enol_ef_nacr_developer_handoff"
-sys.path[:0] = [str(ROOT), str(HANDOFF / "src")]
+TRAINER = Path(__file__).resolve().parents[1] / "training"
+# TRAINER first so `unified_training` + the heads resolve to the one canonical copy under
+# scripts/training; HANDOFF/src still supplies the predictor modules (hiphop_predictor_v3, ...).
+sys.path[:0] = [str(TRAINER), str(ROOT), str(HANDOFF / "src")]
 
 # The pooled/joint-model pickle carries DataDumper etc. referenced via __main__; inject
 # unified_training's symbols there BEFORE the unpickle (mirrors phase2_ood_nact.py / smoke_v3_joint.py).

@@ -28,7 +28,7 @@ __place__ = "LANL/Sergei Lab"
 __date__ = "Sep-01-2026"
 __project__ = "ml_namd"
 
-from hippynn_fssh import HiphopSurfaceHopping, HANDOFF, pairs
+from hippynn_fssh import HiphopSurfaceHopping, HANDOFF, TRAINER, pairs
 from seqm.api import SurfaceHoppingDynamics
 from modelb_composed_predictor import ModelBComposedPredictor
 
@@ -101,7 +101,7 @@ class ComposedSurfaceHopping(HiphopSurfaceHopping):
         self.predictor = _ComposedAdapter(
             modelA_dir,
             modelB_dir,
-            HANDOFF / "src",
+            TRAINER,  # canonical training heads (single copy); src/ no longer vendors them
             pairs=self.model_pairs,
             device=device,
             dtype="float64",
