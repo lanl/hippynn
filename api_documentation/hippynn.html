@@ -167,6 +167,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#hippynn.SetupParams.stopping_key"><code class="docutils literal notranslate"><span class="pre">SetupParams.stopping_key</span></code></a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#hippynn.hierarchical_charge_initialization"><code class="docutils literal notranslate"><span class="pre">hierarchical_charge_initialization()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#hippynn.hierarchical_energy_initialization"><code class="docutils literal notranslate"><span class="pre">hierarchical_energy_initialization()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#hippynn.load_checkpoint"><code class="docutils literal notranslate"><span class="pre">load_checkpoint()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="#hippynn.load_checkpoint_from_active_directory"><code class="docutils literal notranslate"><span class="pre">load_checkpoint_from_active_directory()</span></code></a></li>
@@ -881,16 +882,47 @@ Mandatory if controller not provided.</p></li>
 </dd></dl>
 
 <dl class="py function">
-<dt class="sig sig-object py" id="hippynn.hierarchical_energy_initialization">
-<span class="sig-name descname"><span class="pre">hierarchical_energy_initialization</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">energy_module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">database</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trainable_after</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decay_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">encoder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">peratom</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/pretraining.html#hierarchical_energy_initialization"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.hierarchical_energy_initialization" title="Link to this definition"></a></dt>
-<dd><p>Computes values for the non-interacting energy using the training data.</p>
+<dt class="sig sig-object py" id="hippynn.hierarchical_charge_initialization">
+<span class="sig-name descname"><span class="pre">hierarchical_charge_initialization</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">charge_module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">database</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trainable_after</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decay_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">encoder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">charge_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/pretraining.html#hierarchical_charge_initialization"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.hierarchical_charge_initialization" title="Link to this definition"></a></dt>
+<dd><p>Computes values for the non-interacting charge of each species using the training data,
+and scales down the initial weights of the interacting charge layers.</p>
+<p>The non-interacting charge of a species is its mean charge in the training data.
+If no database is given, the non-interacting charge layer is left unchanged and only the decay is applied.
+This is useful when the charges are trained only through derived quantities such as the dipole.</p>
+<p>For an <code class="docutils literal notranslate"><span class="pre">AtomizationCharge</span></code> module there is no non-interacting charge, so no fit is performed
+and only the decay is applied.</p>
 <dl class="field-list simple">
 <dt class="field-odd">Parameters<span class="colon">:</span></dt>
 <dd class="field-odd"><ul class="simple">
-<li><p><strong>energy_module</strong> – HEnergyNode or torch module for energy prediction</p></li>
+<li><p><strong>charge_module</strong> – HChargeNode, AtomizationChargeNode, or torch module for charge prediction</p></li>
+<li><p><strong>database</strong> – InterfaceDB object to get training data for the non-interacting charges</p></li>
+<li><p><strong>trainable_after</strong> – Determines if it should change .requires_grad attribute for the fitted parameters</p></li>
+<li><p><strong>decay_factor</strong> – multiply the initial weights of the charge layer for interaction level N by <code class="docutils literal notranslate"><span class="pre">df**N</span></code></p></li>
+<li><p><strong>encoder</strong> – species encoder, can be auto-identified from charge node</p></li>
+<li><p><strong>charge_name</strong> – name for the charge variable, can be auto-identified from charge node</p></li>
+<li><p><strong>species_name</strong> – name for the species variable, can be auto-identified from charge node</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>None</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hippynn.hierarchical_energy_initialization">
+<span class="sig-name descname"><span class="pre">hierarchical_energy_initialization</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">energy_module</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">database</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">trainable_after</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">decay_factor</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">0.01</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">encoder</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">energy_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">species_name</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">peratom</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">False</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/pretraining.html#hierarchical_energy_initialization"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.hierarchical_energy_initialization" title="Link to this definition"></a></dt>
+<dd><p>Computes values for the non-interacting energy using the training data,
+and scales down the initial weights of the interacting energy layers.</p>
+<p>For an <code class="docutils literal notranslate"><span class="pre">AtomizationEnergy</span></code> module there is no non-interacting energy, so no E0 fit is performed
+and only the decay is applied.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>energy_module</strong> – HEnergyNode, AtomizationEnergyNode, or torch module for energy prediction</p></li>
 <li><p><strong>database</strong> – InterfaceDB object to get training data, required if model contains E0 term</p></li>
 <li><p><strong>trainable_after</strong> – Determines if it should change .requires_grad attribute for the E0 parameters</p></li>
-<li><p><strong>decay_factor</strong> – change initialized weights of further energy layers by <code class="docutils literal notranslate"><span class="pre">df**N</span></code> for layer N</p></li>
+<li><p><strong>decay_factor</strong> – multiply the initial weights of the energy layer for interaction level N by <code class="docutils literal notranslate"><span class="pre">df**N</span></code></p></li>
 <li><p><strong>encoder</strong> – species encoder, can be auto-identified from energy node</p></li>
 <li><p><strong>energy_name</strong> – name for the energy variable, can be auto-identified from energy node</p></li>
 <li><p><strong>species_name</strong> – name for the species variable, can be auto-identified from energy node</p></li>

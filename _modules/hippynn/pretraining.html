@@ -125,7 +125,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.graphs.nodes.pairs</span><span class="w"> </span><span class="kn">import</span> <span class="n">OpenPairIndexer</span><span class="p">,</span> <span class="n">DynamicPeriodicPairs</span><span class="p">,</span> <span class="n">MinDistNode</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.graphs.nodes.indexers</span><span class="w"> </span><span class="kn">import</span> <span class="n">acquire_encoding_padding</span><span class="p">,</span> <span class="n">SysMaxOfAtomsNode</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.graphs.nodes.physics</span><span class="w"> </span><span class="kn">import</span> <span class="n">VecMag</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">.networks.hipnn</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_hipnn_e0</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.layers.targets</span><span class="w"> </span><span class="kn">import</span> <span class="n">AtomizationEnergy</span><span class="p">,</span> <span class="n">AtomizationCharge</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">.networks.hipnn</span><span class="w"> </span><span class="kn">import</span> <span class="n">compute_hipnn_e0</span><span class="p">,</span> <span class="n">compute_hipnn_q0</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">device_fallback</span>
 
 
@@ -142,12 +143,16 @@
     <span class="n">peratom</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
 <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
-<span class="sd">    Computes values for the non-interacting energy using the training data.</span>
+<span class="sd">    Computes values for the non-interacting energy using the training data,</span>
+<span class="sd">    and scales down the initial weights of the interacting energy layers.</span>
 
-<span class="sd">    :param energy_module:   HEnergyNode or torch module for energy prediction</span>
+<span class="sd">    For an ``AtomizationEnergy`` module there is no non-interacting energy, so no E0 fit is performed</span>
+<span class="sd">    and only the decay is applied.</span>
+
+<span class="sd">    :param energy_module:   HEnergyNode, AtomizationEnergyNode, or torch module for energy prediction</span>
 <span class="sd">    :param database:        InterfaceDB object to get training data, required if model contains E0 term</span>
 <span class="sd">    :param trainable_after: Determines if it should change .requires_grad attribute for the E0 parameters</span>
-<span class="sd">    :param decay_factor:    change initialized weights of further energy layers by ``df**N`` for layer N</span>
+<span class="sd">    :param decay_factor:    multiply the initial weights of the energy layer for interaction level N by ``df**N``</span>
 <span class="sd">    :param encoder:         species encoder, can be auto-identified from energy node</span>
 <span class="sd">    :param energy_name:     name for the energy variable, can be auto-identified from energy node</span>
 <span class="sd">    :param species_name:    name for the species variable, can be auto-identified from energy node</span>
@@ -168,8 +173,15 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">encoder</span><span class="p">,</span> <span class="n">Node</span><span class="p">):</span>
         <span class="n">encoder</span> <span class="o">=</span> <span class="n">encoder</span><span class="o">.</span><span class="n">torch_module</span>
 
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">energy_module</span><span class="p">,</span> <span class="n">AtomizationEnergy</span><span class="p">):</span>
+        <span class="c1"># No E0 term: the energy of an isolated atom is zero by construction.</span>
+        <span class="c1"># layers[0] belongs to the first interaction level.</span>
+        <span class="n">decay_layers</span> <span class="o">=</span> <span class="n">energy_module</span><span class="o">.</span><span class="n">layers</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">decay_layers</span> <span class="o">=</span> <span class="n">energy_module</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+
     <span class="c1"># If model has E0 term, set its initial value using the database provided</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">energy_module</span><span class="o">.</span><span class="n">first_is_interacting</span><span class="p">:</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">energy_module</span><span class="p">,</span> <span class="n">AtomizationEnergy</span><span class="p">)</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">energy_module</span><span class="o">.</span><span class="n">first_is_interacting</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">database</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"Database must be provided if model includes E0 energy term."</span><span class="p">)</span>
     
@@ -190,12 +202,99 @@
         <span class="n">eo_layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">data</span> <span class="o">=</span> <span class="n">eovals</span><span class="o">.</span><span class="n">expand_as</span><span class="p">(</span><span class="n">eo_layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">data</span><span class="p">)</span>
         <span class="n">eo_layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">requires_grad_</span><span class="p">(</span><span class="n">trainable_after</span><span class="p">)</span>
     
-    <span class="c1"># Decay layers E1, E2, etc... according to decay_factor</span>
-    <span class="k">for</span> <span class="n">layer</span> <span class="ow">in</span> <span class="n">energy_module</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
-        <span class="n">layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">data</span> <span class="o">*=</span> <span class="n">decay_factor</span>
+    <span class="c1"># Decay layers E1, E2, etc... by decay_factor**N for layer N.</span>
+    <span class="n">_decay_layers</span><span class="p">(</span><span class="n">decay_layers</span><span class="p">,</span> <span class="n">decay_factor</span><span class="p">)</span></div>
+
+
+
+<div class="viewcode-block" id="hierarchical_charge_initialization">
+<a class="viewcode-back" href="../../api_documentation/hippynn.pretraining.html#hippynn.hierarchical_charge_initialization">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">hierarchical_charge_initialization</span><span class="p">(</span>
+    <span class="n">charge_module</span><span class="p">,</span>
+    <span class="n">database</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">trainable_after</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+    <span class="n">decay_factor</span><span class="o">=</span><span class="mf">1e-2</span><span class="p">,</span>
+    <span class="n">encoder</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">charge_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">species_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Computes values for the non-interacting charge of each species using the training data,</span>
+<span class="sd">    and scales down the initial weights of the interacting charge layers.</span>
+
+<span class="sd">    The non-interacting charge of a species is its mean charge in the training data.</span>
+<span class="sd">    If no database is given, the non-interacting charge layer is left unchanged and only the decay is applied.</span>
+<span class="sd">    This is useful when the charges are trained only through derived quantities such as the dipole.</span>
+
+<span class="sd">    For an ``AtomizationCharge`` module there is no non-interacting charge, so no fit is performed</span>
+<span class="sd">    and only the decay is applied.</span>
+
+<span class="sd">    :param charge_module:   HChargeNode, AtomizationChargeNode, or torch module for charge prediction</span>
+<span class="sd">    :param database:        InterfaceDB object to get training data for the non-interacting charges</span>
+<span class="sd">    :param trainable_after: Determines if it should change .requires_grad attribute for the fitted parameters</span>
+<span class="sd">    :param decay_factor:    multiply the initial weights of the charge layer for interaction level N by ``df**N``</span>
+<span class="sd">    :param encoder:         species encoder, can be auto-identified from charge node</span>
+<span class="sd">    :param charge_name:     name for the charge variable, can be auto-identified from charge node</span>
+<span class="sd">    :param species_name:    name for the species variable, can be auto-identified from charge node</span>
+<span class="sd">    :return: None</span>
+<span class="sd">    """</span>
+
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">charge_module</span><span class="p">,</span> <span class="n">Node</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">encoder</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">encoder</span> <span class="o">=</span> <span class="n">find_unique_relative</span><span class="p">(</span><span class="n">charge_module</span><span class="p">,</span> <span class="n">Encoder</span><span class="p">,</span> <span class="s2">"Constructing Q0 Values"</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">species_name</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">species_name</span> <span class="o">=</span> <span class="n">find_unique_relative</span><span class="p">(</span><span class="n">charge_module</span><span class="p">,</span> <span class="n">SpeciesNode</span><span class="p">,</span> <span class="s2">"Constructing Q0 Values"</span><span class="p">)</span><span class="o">.</span><span class="n">db_name</span>
+        <span class="k">if</span> <span class="n">charge_name</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">charge_name</span> <span class="o">=</span> <span class="n">charge_module</span><span class="o">.</span><span class="n">main_output</span><span class="o">.</span><span class="n">db_name</span>
+
+        <span class="n">charge_module</span> <span class="o">=</span> <span class="n">charge_module</span><span class="o">.</span><span class="n">torch_module</span>
+
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">encoder</span><span class="p">,</span> <span class="n">Node</span><span class="p">):</span>
+        <span class="n">encoder</span> <span class="o">=</span> <span class="n">encoder</span><span class="o">.</span><span class="n">torch_module</span>
+
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">charge_module</span><span class="p">,</span> <span class="n">AtomizationCharge</span><span class="p">):</span>
+        <span class="c1"># No Q0 term: the charge of an isolated atom is zero by construction.</span>
+        <span class="c1"># layers[0] belongs to the first interaction level.</span>
+        <span class="n">decay_layers</span> <span class="o">=</span> <span class="n">charge_module</span><span class="o">.</span><span class="n">layers</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="c1"># layers[0] acts on the non-interacting (one-hot species) features.</span>
+        <span class="n">decay_layers</span> <span class="o">=</span> <span class="n">charge_module</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">charge_module</span><span class="p">,</span> <span class="n">AtomizationCharge</span><span class="p">)</span> <span class="ow">and</span> <span class="n">database</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">train_data</span> <span class="o">=</span> <span class="n">database</span><span class="o">.</span><span class="n">splits</span><span class="p">[</span><span class="s2">"train"</span><span class="p">]</span>
+
+        <span class="n">z_vals</span> <span class="o">=</span> <span class="n">train_data</span><span class="p">[</span><span class="n">species_name</span><span class="p">]</span>
+        <span class="n">q_vals</span> <span class="o">=</span> <span class="n">train_data</span><span class="p">[</span><span class="n">charge_name</span><span class="p">]</span>
+
+        <span class="n">encoder</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">q_vals</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">qovals</span> <span class="o">=</span> <span class="n">compute_hipnn_q0</span><span class="p">(</span><span class="n">encoder</span><span class="p">,</span> <span class="n">z_vals</span><span class="p">,</span> <span class="n">q_vals</span><span class="p">)</span>
+        <span class="n">qo_layer</span> <span class="o">=</span> <span class="n">charge_module</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">qo_layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">shape</span> <span class="o">==</span> <span class="n">qovals</span><span class="o">.</span><span class="n">shape</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"The shape of the computed Q0 values does not match the shape expected by the model."</span><span class="p">)</span>
+
+        <span class="nb">print</span><span class="p">(</span><span class="s2">"Computed Q0 charges:"</span><span class="p">,</span> <span class="n">qovals</span><span class="p">)</span>
+        <span class="n">qo_layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">data</span> <span class="o">=</span> <span class="n">qovals</span>
+        <span class="n">qo_layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">requires_grad_</span><span class="p">(</span><span class="n">trainable_after</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">qo_layer</span><span class="o">.</span><span class="n">bias</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="n">qo_layer</span><span class="o">.</span><span class="n">bias</span><span class="o">.</span><span class="n">data</span><span class="o">.</span><span class="n">zero_</span><span class="p">()</span>
+            <span class="n">qo_layer</span><span class="o">.</span><span class="n">bias</span><span class="o">.</span><span class="n">requires_grad_</span><span class="p">(</span><span class="n">trainable_after</span><span class="p">)</span>
+
+    <span class="c1"># Decay layers Q1, Q2, etc... by decay_factor**N for layer N.</span>
+    <span class="n">_decay_layers</span><span class="p">(</span><span class="n">decay_layers</span><span class="p">,</span> <span class="n">decay_factor</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_decay_layers</span><span class="p">(</span><span class="n">layers</span><span class="p">,</span> <span class="n">decay_factor</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Multiply the weights and biases of the N-th layer (starting from 1) by ``decay_factor**N``.</span>
+<span class="sd">    """</span>
+    <span class="n">scale</span> <span class="o">=</span> <span class="n">decay_factor</span>
+    <span class="k">for</span> <span class="n">layer</span> <span class="ow">in</span> <span class="n">layers</span><span class="p">:</span>
+        <span class="n">layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">data</span> <span class="o">*=</span> <span class="n">scale</span>
         <span class="k">if</span> <span class="n">layer</span><span class="o">.</span><span class="n">bias</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">layer</span><span class="o">.</span><span class="n">bias</span><span class="o">.</span><span class="n">data</span> <span class="o">*=</span> <span class="n">decay_factor</span>
-        <span class="n">decay_factor</span> <span class="o">*=</span> <span class="n">decay_factor</span></div>
+            <span class="n">layer</span><span class="o">.</span><span class="n">bias</span><span class="o">.</span><span class="n">data</span> <span class="o">*=</span> <span class="n">scale</span>
+        <span class="n">scale</span> <span class="o">*=</span> <span class="n">decay_factor</span>
 
 
 <div class="viewcode-block" id="set_e0_values">

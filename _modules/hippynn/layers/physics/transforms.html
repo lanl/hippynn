@@ -130,10 +130,43 @@
 <div class="viewcode-block" id="VecMag">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.layers.physics.transforms.html#hippynn.layers.physics.transforms.VecMag">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">VecMag</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Magnitude of vectors along the last dimension, e.g. xyz components of forces or dipoles.</span>
+<span class="sd">    """</span>
+
+    <span class="c1"># Modules saved before `keepdim` existed have no instance attribute and fall back</span>
+    <span class="c1"># to this class-level value, which reproduces their original behavior.</span>
+    <span class="n">keepdim</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">keepdim</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        :param keepdim: If True, keep the last dimension with size 1, e.g. shape (n_systems, 1) for system-level targets.</span>
+<span class="sd">           If False, drop it, e.g. shape (n_pairs,) for pair distances.</span>
+<span class="sd">        """</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">keepdim</span> <span class="o">=</span> <span class="n">keepdim</span>
+
+<div class="viewcode-block" id="VecMag.get_extra_state">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.layers.physics.transforms.html#hippynn.layers.physics.transforms.VecMag.get_extra_state">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">get_extra_state</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"keepdim"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">keepdim</span><span class="p">}</span></div>
+
+
+<div class="viewcode-block" id="VecMag.set_extra_state">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.layers.physics.transforms.html#hippynn.layers.physics.transforms.VecMag.set_extra_state">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">set_extra_state</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">keepdim</span> <span class="o">=</span> <span class="n">state</span><span class="p">[</span><span class="s2">"keepdim"</span><span class="p">]</span></div>
+
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_load_from_state_dict</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state_dict</span><span class="p">,</span> <span class="n">prefix</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+        <span class="c1"># State saved before `keepdim` existed (e.g. old savegraph records) has no extra state; it was 1-d.</span>
+        <span class="n">state_dict</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">prefix</span> <span class="o">+</span> <span class="s2">"_extra_state"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"keepdim"</span><span class="p">:</span> <span class="kc">False</span><span class="p">})</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">_load_from_state_dict</span><span class="p">(</span><span class="n">state_dict</span><span class="p">,</span> <span class="n">prefix</span><span class="p">,</span> <span class="o">*</span><span class="n">args</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+
 <div class="viewcode-block" id="VecMag.forward">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.layers.physics.transforms.html#hippynn.layers.physics.transforms.VecMag.forward">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">vector_feature</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">vector_feature</span><span class="p">,</span> <span class="n">dim</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span></div>
+        <span class="k">return</span> <span class="n">torch</span><span class="o">.</span><span class="n">norm</span><span class="p">(</span><span class="n">vector_feature</span><span class="p">,</span> <span class="n">dim</span><span class="o">=-</span><span class="mi">1</span><span class="p">,</span> <span class="n">keepdim</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">keepdim</span><span class="p">)</span></div>
 </div>
 
 

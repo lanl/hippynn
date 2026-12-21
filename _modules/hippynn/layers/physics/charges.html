@@ -129,7 +129,7 @@
             <span class="n">charges</span> <span class="o">=</span> <span class="n">charges</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">2</span><span class="p">)</span>
             <span class="n">positions</span> <span class="o">=</span> <span class="n">positions</span><span class="o">.</span><span class="n">unsqueeze</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 
-        <span class="c1"># shape is (n_atoms, 3, n_targets) in multi-target mode</span>
+        <span class="c1"># shape is (n_atoms, n_targets, 3) in multi-target mode</span>
         <span class="c1"># shape is (n_atoms, 3) in single target mode</span>
         <span class="n">dipole_elements</span> <span class="o">=</span> <span class="n">charges</span> <span class="o">*</span> <span class="n">positions</span>
         <span class="n">dipoles</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">dipole_elements</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>

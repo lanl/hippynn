@@ -111,6 +111,7 @@
 <span></span><span class="sd">"""</span>
 <span class="sd">Layers for target prediction such as Energy and Charge</span>
 <span class="sd">"""</span>
+
 <span class="kn">import</span><span class="w"> </span><span class="nn">torch</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">.</span><span class="w"> </span><span class="kn">import</span> <span class="n">indexers</span>
@@ -163,35 +164,83 @@
 
         <span class="n">partial_energies</span> <span class="o">=</span> <span class="p">[</span><span class="n">lay</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">lay</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">all_features</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
         <span class="n">partial_terms</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_energies</span><span class="p">]</span>
-        <span class="n">partial_sums</span> <span class="o">=</span> <span class="p">[</span><span class="n">partial_terms</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
-        <span class="n">z</span> <span class="o">=</span> <span class="n">partial_terms</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_terms</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
-            <span class="n">z</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="n">z</span>
-            <span class="n">partial_sums</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
+        <span class="n">partial_sums</span> <span class="o">=</span> <span class="n">_partial_sums</span><span class="p">(</span><span class="n">partial_terms</span><span class="p">)</span>
 
         <span class="n">total_atomen</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">partial_energies</span><span class="p">)</span>
         <span class="n">total_energies</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">total_atomen</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_terms</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="n">partial_esq</span> <span class="o">=</span> <span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">square</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_energies</span><span class="p">]</span>
-            <span class="n">partial_atom_hier</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">/</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">partial_esq</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">partial_esq</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
-            <span class="n">mol_hier</span> <span class="o">=</span> <span class="p">[</span><span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span><span class="o">/</span><span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">x</span><span class="o">+</span><span class="n">y</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
-                        <span class="k">for</span> <span class="n">x</span><span class="p">,</span><span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">partial_esq</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">partial_esq</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
-            <span class="n">mol_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">mol_hier</span><span class="p">)</span>
-            <span class="n">partial_batch_hier</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">/</span> <span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">+</span> <span class="n">y</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">partial_esq</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">partial_esq</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
-            <span class="n">batch_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">partial_batch_hier</span><span class="p">)</span>
-            <span class="n">total_atom_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">partial_atom_hier</span><span class="p">)</span>
-            <span class="n">total_hier</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
-
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">total_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">total_energies</span><span class="p">)</span>
-            <span class="n">mol_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">total_energies</span><span class="p">)</span>
-            <span class="n">total_atom_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">total_atomen</span><span class="p">)</span>
-            <span class="n">batch_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span><span class="n">dtype</span><span class="o">=</span><span class="n">total_energies</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span><span class="n">device</span><span class="o">=</span><span class="n">total_energies</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="n">total_hier</span><span class="p">,</span> <span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span> <span class="o">=</span> <span class="n">_hierarchicality</span><span class="p">(</span>
+            <span class="n">partial_energies</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span>
+        <span class="p">)</span>
 
         <span class="k">return</span> <span class="n">total_energies</span><span class="p">,</span> <span class="n">total_atomen</span><span class="p">,</span> <span class="n">partial_sums</span><span class="p">,</span> <span class="n">total_hier</span><span class="p">,</span> <span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span></div>
 </div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_partial_sums</span><span class="p">(</span><span class="n">terms</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Running sums of a list of hierarchical terms.</span>
+
+<span class="sd">    :param terms: list of contributions, one per hierarchical level</span>
+<span class="sd">    :return: list of the sums of the terms up to and including each level</span>
+<span class="sd">    """</span>
+    <span class="n">partial_sums</span> <span class="o">=</span> <span class="p">[</span><span class="n">terms</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
+    <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">terms</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
+        <span class="n">partial_sums</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">partial_sums</span><span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">])</span>
+    <span class="k">return</span> <span class="n">partial_sums</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_hierarchicality</span><span class="p">(</span><span class="n">partial_terms</span><span class="p">,</span> <span class="n">summer</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Hierarchicality measures for a hierarchical sum of atom-level terms, such as energies or charges.</span>
+
+<span class="sd">    Each term compares the squared contribution of a level to the squared contribution of the previous level.</span>
+
+<span class="sd">    :param partial_terms: list of atom-level contributions, one per hierarchical level</span>
+<span class="sd">    :param summer: module summing atom quantities into systems</span>
+<span class="sd">    :param system_index: system index for each atom</span>
+<span class="sd">    :param n_systems: number of systems in the batch</span>
+<span class="sd">    :return: system hierarchicality (sum of atom ratios), atom hierarchicality,</span>
+<span class="sd">       system hierarchicality (ratio of system sums), and batch hierarchicality (ratio of batch sums)</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">partial_terms</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">partial_sq</span> <span class="o">=</span> <span class="p">[</span><span class="n">torch</span><span class="o">.</span><span class="n">square</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_terms</span><span class="p">]</span>
+        <span class="n">pairs</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="nb">zip</span><span class="p">(</span><span class="n">partial_sq</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">partial_sq</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span>
+        <span class="n">partial_atom_hier</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">/</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">]</span>
+        <span class="n">mol_hier</span> <span class="o">=</span> <span class="p">[</span><span class="n">summer</span><span class="p">(</span><span class="n">x</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span> <span class="o">/</span> <span class="n">summer</span><span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">]</span>
+        <span class="n">mol_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">mol_hier</span><span class="p">)</span>
+        <span class="n">partial_batch_hier</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">/</span> <span class="p">(</span><span class="n">x</span><span class="o">.</span><span class="n">sum</span><span class="p">()</span> <span class="o">+</span> <span class="n">y</span><span class="o">.</span><span class="n">sum</span><span class="p">())</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="n">pairs</span><span class="p">]</span>
+        <span class="n">batch_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">partial_batch_hier</span><span class="p">)</span>
+        <span class="n">total_atom_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">partial_atom_hier</span><span class="p">)</span>
+        <span class="n">total_hier</span> <span class="o">=</span> <span class="n">summer</span><span class="p">(</span><span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">total_atom_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">partial_terms</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span>
+        <span class="n">total_hier</span> <span class="o">=</span> <span class="n">summer</span><span class="p">(</span><span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
+        <span class="n">mol_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">total_hier</span><span class="p">)</span>
+        <span class="c1"># 0-dim, matching the shape of the multi-level case.</span>
+        <span class="n">batch_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros</span><span class="p">((),</span> <span class="n">dtype</span><span class="o">=</span><span class="n">total_atom_hier</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">total_atom_hier</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">total_hier</span><span class="p">,</span> <span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_subtract_vacuum_features</span><span class="p">(</span><span class="n">all_features</span><span class="p">,</span> <span class="n">vacuum_features</span><span class="p">,</span> <span class="n">encoding</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Subtract the vacuum features of each atom's species from the interacting features.</span>
+
+<span class="sd">    The non-interacting features are dropped: any contribution from them would cancel exactly.</span>
+
+<span class="sd">    :param all_features: list of feature tensors, one per hierarchical level</span>
+<span class="sd">    :param vacuum_features: list of feature tensors for an isolated atom of each species</span>
+<span class="sd">    :param encoding: one-hot species encoding of each atom</span>
+<span class="sd">    :return: list of renormalized features for the interacting levels</span>
+<span class="sd">    """</span>
+    <span class="n">vacuum_features</span> <span class="o">=</span> <span class="n">vacuum_features</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+    <span class="n">all_features</span> <span class="o">=</span> <span class="n">all_features</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+
+    <span class="n">encoding</span> <span class="o">=</span> <span class="n">encoding</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">all_features</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+    <span class="n">vacuum_features_eachatom</span> <span class="o">=</span> <span class="p">[</span><span class="n">encoding</span> <span class="o">@</span> <span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">vacuum_features</span><span class="p">]</span>
+    <span class="k">return</span> <span class="p">[</span><span class="n">x</span> <span class="o">-</span> <span class="n">v</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">all_features</span><span class="p">,</span> <span class="n">vacuum_features_eachatom</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
 
 
 <div class="viewcode-block" id="HCharge">
@@ -205,6 +254,7 @@
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">feature_sizes</span> <span class="o">=</span> <span class="n">feature_sizes</span>
 
+        <span class="bp">self</span><span class="o">.</span><span class="n">summer</span> <span class="o">=</span> <span class="n">indexers</span><span class="o">.</span><span class="n">MolSummer</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">n_terms</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">feature_sizes</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">n_target</span> <span class="o">=</span> <span class="n">n_target</span>
         <span class="n">biases</span> <span class="o">=</span> <span class="p">(</span><span class="n">first_is_interacting</span><span class="p">,</span> <span class="o">*</span><span class="p">(</span><span class="kc">True</span> <span class="k">for</span> <span class="n">_</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">n_terms</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)))</span>
@@ -214,28 +264,22 @@
 
 <div class="viewcode-block" id="HCharge.forward">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.layers.targets.html#hippynn.layers.targets.HCharge.forward">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">all_features</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">all_features</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
-<span class="sd">        :param all_features a list of feature tensors:</span>
-<span class="sd">        :return: charges, predicted charges summed at each layer, and charge hierarchcality</span>
+<span class="sd">        :param all_features: a list of feature tensors</span>
+<span class="sd">        :param system_index: system index for each atom</span>
+<span class="sd">        :param n_systems: number of systems in the batch</span>
+<span class="sd">        :return: charges, predicted charges summed at each layer, atom hierarchicality, system hierarchicality</span>
+<span class="sd">           (sum of atom ratios), system hierarchicality (ratio of system sums), and batch hierarchicality</span>
+<span class="sd">           (ratio of batch sums).</span>
 <span class="sd">        """</span>
         <span class="n">partial_charges</span> <span class="o">=</span> <span class="p">[</span><span class="n">lay</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">lay</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">all_features</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
-        <span class="n">partial_sums</span> <span class="o">=</span> <span class="p">[</span><span class="n">partial_charges</span><span class="p">[</span><span class="mi">0</span><span class="p">]]</span>
-        <span class="n">z</span> <span class="o">=</span> <span class="n">partial_charges</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-        <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_charges</span><span class="p">[</span><span class="mi">1</span><span class="p">:]:</span>
-            <span class="n">z</span> <span class="o">=</span> <span class="n">x</span> <span class="o">+</span> <span class="n">z</span>
-            <span class="n">partial_sums</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">z</span><span class="p">)</span>
-
+        <span class="n">partial_sums</span> <span class="o">=</span> <span class="n">_partial_sums</span><span class="p">(</span><span class="n">partial_charges</span><span class="p">)</span>
         <span class="n">total_charges</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">partial_charges</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_terms</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="n">partial_esq</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_charges</span><span class="p">]</span>
-            <span class="n">partial_atom_hier</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">/</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">partial_esq</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">partial_esq</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
-            <span class="n">charge_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_atom_hier</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">charge_hier</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="n">total_hier</span><span class="p">,</span> <span class="n">atom_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span> <span class="o">=</span> <span class="n">_hierarchicality</span><span class="p">(</span><span class="n">partial_charges</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">total_charges</span><span class="p">,</span> <span class="n">partial_sums</span><span class="p">,</span> <span class="n">charge_hier</span></div>
+        <span class="k">return</span> <span class="n">total_charges</span><span class="p">,</span> <span class="n">partial_sums</span><span class="p">,</span> <span class="n">atom_hier</span><span class="p">,</span> <span class="n">total_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span></div>
 </div>
 
 
@@ -381,23 +425,27 @@
 <div class="viewcode-block" id="AtomizationEnergy">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.layers.targets.html#hippynn.layers.targets.AtomizationEnergy">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">AtomizationEnergy</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
-    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">feature_sizes</span><span class="p">,</span> <span class="n">decay_factor</span><span class="o">=</span><span class="mf">0.01</span><span class="p">):</span>
-        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Predict an energy which is exactly zero for isolated atoms, by subtracting the</span>
+<span class="sd">    vacuum features of each atom's species at every interaction level.</span>
 
-        <span class="c1"># TODO: Add n_targets and alternative hierarchicality definitions</span>
-        <span class="c1"># to this layer and node.</span>
+<span class="sd">    Initial weights are not decayed here; use ``hippynn.pretraining.hierarchical_energy_initialization``.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">feature_sizes</span><span class="p">,</span> <span class="n">n_target</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        :param feature_sizes: size of features at each level</span>
+<span class="sd">        :param n_target: number of items to regress to.</span>
+<span class="sd">        """</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+        
         <span class="n">feature_sizes</span> <span class="o">=</span> <span class="n">feature_sizes</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">feature_sizes</span> <span class="o">=</span> <span class="n">feature_sizes</span>
 
-
         <span class="bp">self</span><span class="o">.</span><span class="n">summer</span> <span class="o">=</span> <span class="n">indexers</span><span class="o">.</span><span class="n">MolSummer</span><span class="p">()</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">n_terms</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">feature_sizes</span><span class="p">)</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">layers</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">ModuleList</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">nf</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="n">bias</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">layers</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">ModuleList</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">nf</span><span class="p">,</span> <span class="n">n_target</span><span class="p">,</span> <span class="n">bias</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
                                           <span class="k">for</span> <span class="n">nf</span> <span class="ow">in</span> <span class="n">feature_sizes</span><span class="p">)</span>
-
-        <span class="k">for</span> <span class="n">layer</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="p">:</span>
-            <span class="n">layer</span><span class="o">.</span><span class="n">weight</span><span class="o">.</span><span class="n">data</span> <span class="o">*=</span> <span class="n">decay_factor</span>
-            <span class="n">decay_factor</span> <span class="o">*=</span> <span class="n">decay_factor</span>
 
         <span class="c1"># This is hard-coded for this module, for compatibility with HEnergy</span>
         <span class="c1"># see how this operates in the `forward` method.</span>
@@ -407,33 +455,67 @@
 <a class="viewcode-back" href="../../../api_documentation/hippynn.layers.targets.html#hippynn.layers.targets.AtomizationEnergy.forward">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">all_features</span><span class="p">,</span> <span class="n">vacuum_features</span><span class="p">,</span> <span class="n">encoding</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">):</span>
 
-        <span class="c1"># Don't need the non-interacting features,</span>
-        <span class="c1"># they contribute zero total for this layer, by definition the any component would cancel.</span>
+        <span class="c1"># The non-interacting features are dropped here,</span>
         <span class="c1"># this is why we hardcode first_is_interacting in the `__init__` method.</span>
-        <span class="n">vacuum_features</span> <span class="o">=</span> <span class="n">vacuum_features</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
-        <span class="n">all_features</span> <span class="o">=</span> <span class="n">all_features</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
-
-        <span class="c1"># get vacuum features for each atom and subtract them</span>
-        <span class="n">vacuum_energies</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">([</span><span class="n">lay</span><span class="p">(</span><span class="n">x</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">lay</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">vacuum_features</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)])</span>
-        <span class="n">encoding</span> <span class="o">=</span> <span class="n">encoding</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">all_features</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
-        <span class="n">vacuum_features_eachatom</span> <span class="o">=</span> <span class="p">[</span><span class="n">encoding</span> <span class="o">@</span> <span class="n">f</span> <span class="k">for</span> <span class="n">f</span> <span class="ow">in</span> <span class="n">vacuum_features</span><span class="p">]</span>
-        <span class="n">renorm_features</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">-</span> <span class="n">v</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">all_features</span><span class="p">,</span> <span class="n">vacuum_features_eachatom</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+        <span class="n">renorm_features</span> <span class="o">=</span> <span class="n">_subtract_vacuum_features</span><span class="p">(</span><span class="n">all_features</span><span class="p">,</span> <span class="n">vacuum_features</span><span class="p">,</span> <span class="n">encoding</span><span class="p">)</span>
 
         <span class="c1"># Compute!</span>
         <span class="n">en_terms</span> <span class="o">=</span> <span class="p">[</span><span class="n">lay</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">lay</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">renorm_features</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
         <span class="n">total_atomen</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">en_terms</span><span class="p">)</span>
         <span class="n">total_energies</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">total_atomen</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
 
-        <span class="n">e0</span> <span class="o">=</span> <span class="n">encoding</span> <span class="o">@</span> <span class="n">vacuum_energies</span>
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">n_terms</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
-            <span class="n">partial_esq</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">**</span> <span class="mi">2</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">en_terms</span><span class="p">]</span>
-            <span class="n">partial_atom_hier</span> <span class="o">=</span> <span class="p">[</span><span class="n">x</span> <span class="o">/</span> <span class="p">(</span><span class="n">x</span> <span class="o">+</span> <span class="n">y</span><span class="p">)</span> <span class="k">for</span> <span class="n">x</span><span class="p">,</span> <span class="n">y</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">partial_esq</span><span class="p">[</span><span class="mi">1</span><span class="p">:],</span> <span class="n">partial_esq</span><span class="p">[:</span><span class="o">-</span><span class="mi">1</span><span class="p">],</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
-            <span class="n">total_atom_hier</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">x</span> <span class="k">for</span> <span class="n">x</span> <span class="ow">in</span> <span class="n">partial_atom_hier</span><span class="p">)</span>
-            <span class="n">total_hier</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">(</span><span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">total_hier</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">zeros_like</span><span class="p">(</span><span class="n">total_energies</span><span class="p">)</span>
+        <span class="n">total_hier</span><span class="p">,</span> <span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span> <span class="o">=</span> <span class="n">_hierarchicality</span><span class="p">(</span><span class="n">en_terms</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
 
-        <span class="k">return</span> <span class="n">total_energies</span><span class="p">,</span> <span class="n">en_terms</span><span class="p">,</span> <span class="n">total_hier</span></div>
+        <span class="k">return</span> <span class="n">total_energies</span><span class="p">,</span> <span class="n">en_terms</span><span class="p">,</span> <span class="n">total_hier</span><span class="p">,</span> <span class="n">total_atomen</span><span class="p">,</span> <span class="n">total_atom_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span></div>
+</div>
+
+
+
+<div class="viewcode-block" id="AtomizationCharge">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.layers.targets.html#hippynn.layers.targets.AtomizationCharge">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AtomizationCharge</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Predict an atom-level scalar such as charge which is exactly zero for isolated atoms, by subtracting the</span>
+<span class="sd">    vacuum features of each atom's species at every interaction level, as in ``AtomizationEnergy``.</span>
+
+<span class="sd">    Initial weights are not decayed here; use ``hippynn.pretraining.hierarchical_charge_initialization``.</span>
+<span class="sd">    """</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">feature_sizes</span><span class="p">,</span> <span class="n">n_target</span><span class="o">=</span><span class="mi">1</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        :param feature_sizes: size of features at each level</span>
+<span class="sd">        :param n_target: number of items to regress to.</span>
+<span class="sd">        """</span>
+        <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+
+        <span class="n">feature_sizes</span> <span class="o">=</span> <span class="n">feature_sizes</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">feature_sizes</span> <span class="o">=</span> <span class="n">feature_sizes</span>
+
+        <span class="bp">self</span><span class="o">.</span><span class="n">summer</span> <span class="o">=</span> <span class="n">indexers</span><span class="o">.</span><span class="n">MolSummer</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_terms</span> <span class="o">=</span> <span class="nb">len</span><span class="p">(</span><span class="n">feature_sizes</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">n_target</span> <span class="o">=</span> <span class="n">n_target</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">layers</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">ModuleList</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Linear</span><span class="p">(</span><span class="n">nf</span><span class="p">,</span> <span class="n">n_target</span><span class="p">,</span> <span class="n">bias</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">for</span> <span class="n">nf</span> <span class="ow">in</span> <span class="n">feature_sizes</span><span class="p">)</span>
+
+        <span class="c1"># Hard-coded, as for AtomizationEnergy: the non-interacting features are dropped in `forward`.</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">first_is_interacting</span> <span class="o">=</span> <span class="kc">True</span>
+
+<div class="viewcode-block" id="AtomizationCharge.forward">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.layers.targets.html#hippynn.layers.targets.AtomizationCharge.forward">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">forward</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">all_features</span><span class="p">,</span> <span class="n">vacuum_features</span><span class="p">,</span> <span class="n">encoding</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        :return: charges, predicted charges summed at each layer, atom hierarchicality, system hierarchicality</span>
+<span class="sd">           (sum of atom ratios), system hierarchicality (ratio of system sums), and batch hierarchicality</span>
+<span class="sd">           (ratio of batch sums), as for ``HCharge``.</span>
+<span class="sd">        """</span>
+        <span class="n">renorm_features</span> <span class="o">=</span> <span class="n">_subtract_vacuum_features</span><span class="p">(</span><span class="n">all_features</span><span class="p">,</span> <span class="n">vacuum_features</span><span class="p">,</span> <span class="n">encoding</span><span class="p">)</span>
+
+        <span class="n">partial_charges</span> <span class="o">=</span> <span class="p">[</span><span class="n">lay</span><span class="p">(</span><span class="n">r</span><span class="p">)</span> <span class="k">for</span> <span class="n">r</span><span class="p">,</span> <span class="n">lay</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span><span class="n">renorm_features</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">layers</span><span class="p">,</span> <span class="n">strict</span><span class="o">=</span><span class="kc">True</span><span class="p">)]</span>
+        <span class="n">partial_sums</span> <span class="o">=</span> <span class="n">_partial_sums</span><span class="p">(</span><span class="n">partial_charges</span><span class="p">)</span>
+        <span class="n">total_charges</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">partial_charges</span><span class="p">)</span>
+
+        <span class="n">total_hier</span><span class="p">,</span> <span class="n">atom_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span> <span class="o">=</span> <span class="n">_hierarchicality</span><span class="p">(</span><span class="n">partial_charges</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">summer</span><span class="p">,</span> <span class="n">system_index</span><span class="p">,</span> <span class="n">n_systems</span><span class="p">)</span>
+
+        <span class="k">return</span> <span class="n">total_charges</span><span class="p">,</span> <span class="n">partial_sums</span><span class="p">,</span> <span class="n">atom_hier</span><span class="p">,</span> <span class="n">total_hier</span><span class="p">,</span> <span class="n">mol_hier</span><span class="p">,</span> <span class="n">batch_hier</span></div>
 </div>
 
 </pre></div>

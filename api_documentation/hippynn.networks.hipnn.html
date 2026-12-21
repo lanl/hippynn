@@ -91,6 +91,7 @@
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.NPZDatabase"><code class="docutils literal notranslate"><span class="pre">NPZDatabase</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.Predictor"><code class="docutils literal notranslate"><span class="pre">Predictor</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.SetupParams"><code class="docutils literal notranslate"><span class="pre">SetupParams</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.hierarchical_charge_initialization"><code class="docutils literal notranslate"><span class="pre">hierarchical_charge_initialization()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.hierarchical_energy_initialization"><code class="docutils literal notranslate"><span class="pre">hierarchical_energy_initialization()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.load_checkpoint"><code class="docutils literal notranslate"><span class="pre">load_checkpoint()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.load_checkpoint_from_active_directory"><code class="docutils literal notranslate"><span class="pre">load_checkpoint_from_active_directory()</span></code></a></li>
@@ -129,6 +130,7 @@
 </ul>
 </li>
 <li class="toctree-l4"><a class="reference internal" href="#hippynn.networks.hipnn.compute_hipnn_e0"><code class="docutils literal notranslate"><span class="pre">compute_hipnn_e0()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#hippynn.networks.hipnn.compute_hipnn_q0"><code class="docutils literal notranslate"><span class="pre">compute_hipnn_q0()</span></code></a></li>
 </ul>
 </li>
 </ul>
@@ -255,6 +257,24 @@ registered hooks while the latter silently ignores them.</p>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
 <dd class="field-even"><p>energy per species as shape (n_features_encoded, 1)</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="hippynn.networks.hipnn.compute_hipnn_q0">
+<span class="sig-name descname"><span class="pre">compute_hipnn_q0</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">encoder</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">Z_Data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">q_data</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">fit_dtype</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">torch.float64</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/networks/hipnn.html#compute_hipnn_q0"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.networks.hipnn.compute_hipnn_q0" title="Link to this definition"></a></dt>
+<dd><p>Mean atom-level target, such as charge, for each species. This is the least-squares fit of a constant per species.</p>
+<dl class="field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>encoder</strong> – encoder of species to features (one-hot representation, probably)</p></li>
+<li><p><strong>Z_Data</strong> – species data, shape (n_systems, n_atoms)</p></li>
+<li><p><strong>q_data</strong> – atom-level data, shape (n_systems, n_atoms) or (n_systems, n_atoms, n_targets)</p></li>
+</ul>
+</dd>
+<dt class="field-even">Returns<span class="colon">:</span></dt>
+<dd class="field-even"><p>value per species as shape (n_targets, n_features_encoded); species absent from the data get zero.</p>
 </dd>
 </dl>
 </dd></dl>

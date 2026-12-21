@@ -91,6 +91,7 @@
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.NPZDatabase"><code class="docutils literal notranslate"><span class="pre">NPZDatabase</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.Predictor"><code class="docutils literal notranslate"><span class="pre">Predictor</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.SetupParams"><code class="docutils literal notranslate"><span class="pre">SetupParams</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.hierarchical_charge_initialization"><code class="docutils literal notranslate"><span class="pre">hierarchical_charge_initialization()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.hierarchical_energy_initialization"><code class="docutils literal notranslate"><span class="pre">hierarchical_energy_initialization()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.load_checkpoint"><code class="docutils literal notranslate"><span class="pre">load_checkpoint()</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="hippynn.html#hippynn.load_checkpoint_from_active_directory"><code class="docutils literal notranslate"><span class="pre">load_checkpoint_from_active_directory()</span></code></a></li>
@@ -177,6 +178,7 @@
 <li class="toctree-l6"><a class="reference internal" href="#hippynn.graphs.nodes.physics.transforms.VecMag"><code class="docutils literal notranslate"><span class="pre">VecMag</span></code></a><ul>
 <li class="toctree-l7"><a class="reference internal" href="#hippynn.graphs.nodes.physics.transforms.VecMag.auto_module_class"><code class="docutils literal notranslate"><span class="pre">VecMag.auto_module_class</span></code></a></li>
 <li class="toctree-l7"><a class="reference internal" href="#hippynn.graphs.nodes.physics.transforms.VecMag.expansion2"><code class="docutils literal notranslate"><span class="pre">VecMag.expansion2()</span></code></a></li>
+<li class="toctree-l7"><a class="reference internal" href="#hippynn.graphs.nodes.physics.transforms.VecMag.auto_module_kwargs"><code class="docutils literal notranslate"><span class="pre">VecMag.auto_module_kwargs</span></code></a></li>
 <li class="toctree-l7"><a class="reference internal" href="#hippynn.graphs.nodes.physics.transforms.VecMag.index_state"><code class="docutils literal notranslate"><span class="pre">VecMag.index_state</span></code></a></li>
 <li class="toctree-l7"><a class="reference internal" href="#hippynn.graphs.nodes.physics.transforms.VecMag.input_names"><code class="docutils literal notranslate"><span class="pre">VecMag.input_names</span></code></a></li>
 <li class="toctree-l7"><a class="reference internal" href="#hippynn.graphs.nodes.physics.transforms.VecMag.parent_expander"><code class="docutils literal notranslate"><span class="pre">VecMag.parent_expander</span></code></a></li>
@@ -472,6 +474,18 @@
 <dt class="sig sig-object py" id="hippynn.graphs.nodes.physics.transforms.VecMag">
 <span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-name descname"><span class="pre">VecMag</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">name</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">parents</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">module</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">'auto'</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">_helper</span></span><span class="o"><span class="pre">=</span></span><span class="default_value"><span class="pre">None</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/graphs/nodes/physics/transforms.html#VecMag"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.graphs.nodes.physics.transforms.VecMag" title="Link to this definition"></a></dt>
 <dd><p>Bases: <a class="reference internal" href="hippynn.graphs.nodes.base.parent_expander.html#hippynn.graphs.nodes.base.parent_expander.ExpandParents" title="hippynn.graphs.nodes.base.parent_expander.ExpandParents"><code class="xref py py-class docutils literal notranslate"><span class="pre">ExpandParents</span></code></a>, <a class="reference internal" href="hippynn.graphs.nodes.base.automodule.html#hippynn.graphs.nodes.base.automodule.AutoModule" title="hippynn.graphs.nodes.base.automodule.AutoModule"><code class="xref py py-class docutils literal notranslate"><span class="pre">AutoModule</span></code></a>, <a class="reference internal" href="hippynn.graphs.nodes.base.base.html#hippynn.graphs.nodes.base.base.SingleNode" title="hippynn.graphs.nodes.base.base.SingleNode"><code class="xref py py-class docutils literal notranslate"><span class="pre">SingleNode</span></code></a></p>
+<p>Magnitude of vectors along dimension 1.</p>
+<blockquote>
+<div><div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>This node has parent expansion, following these procedures.</p>
+<ol class="arabic simple">
+<li><p>If matching (Node, Node), then apply expansion2</p></li>
+<li><p>Asserts that the number of parents is 1</p></li>
+<li><p>Gets main_output of nodes: casts MultiNodes to their main output</p></li>
+</ol>
+</div>
+</div></blockquote>
 <dl class="py attribute">
 <dt class="sig sig-object py" id="hippynn.graphs.nodes.physics.transforms.VecMag.auto_module_class">
 <span class="sig-name descname"><span class="pre">auto_module_class</span></span><a class="headerlink" href="#hippynn.graphs.nodes.physics.transforms.VecMag.auto_module_class" title="Link to this definition"></a></dt>
@@ -483,6 +497,11 @@
 <span class="sig-name descname"><span class="pre">expansion2</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">vector</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">helper</span></span></em>, <em class="sig-param"><span class="keyword-only-separator o"><abbr title="Keyword-only parameters separator (PEP 3102)"><span class="pre">*</span></abbr></span></em>, <em class="sig-param"><span class="n"><span class="pre">purpose</span></span></em>, <em class="sig-param"><span class="o"><span class="pre">**</span></span><span class="n"><span class="pre">kwargs</span></span></em><span class="sig-paren">)</span><a class="reference internal" href="../_modules/hippynn/graphs/nodes/physics/transforms.html#VecMag.expansion2"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#hippynn.graphs.nodes.physics.transforms.VecMag.expansion2" title="Link to this definition"></a></dt>
 <dd><p>Used for creation from parents with signature (Node, Node)</p>
 </dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="hippynn.graphs.nodes.physics.transforms.VecMag.auto_module_kwargs">
+<span class="sig-name descname"><span class="pre">auto_module_kwargs</span></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">('keepdim',)</span></span><a class="headerlink" href="#hippynn.graphs.nodes.physics.transforms.VecMag.auto_module_kwargs" title="Link to this definition"></a></dt>
+<dd></dd></dl>
 
 <dl class="py attribute">
 <dt class="sig sig-object py" id="hippynn.graphs.nodes.physics.transforms.VecMag.index_state">

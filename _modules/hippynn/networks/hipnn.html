@@ -171,6 +171,31 @@
 
 
 
+<div class="viewcode-block" id="compute_hipnn_q0">
+<a class="viewcode-back" href="../../../api_documentation/hippynn.networks.hipnn.html#hippynn.networks.hipnn.compute_hipnn_q0">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">compute_hipnn_q0</span><span class="p">(</span><span class="n">encoder</span><span class="p">,</span> <span class="n">Z_Data</span><span class="p">,</span> <span class="n">q_data</span><span class="p">,</span> <span class="n">fit_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float64</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Mean atom-level target, such as charge, for each species. This is the least-squares fit of a constant per species.</span>
+
+<span class="sd">    :param encoder: encoder of species to features (one-hot representation, probably)</span>
+<span class="sd">    :param Z_Data: species data, shape (n_systems, n_atoms)</span>
+<span class="sd">    :param q_data: atom-level data, shape (n_systems, n_atoms) or (n_systems, n_atoms, n_targets)</span>
+<span class="sd">    :return: value per species as shape (n_targets, n_features_encoded); species absent from the data get zero.</span>
+<span class="sd">    """</span>
+    <span class="n">original_dtype</span> <span class="o">=</span> <span class="n">q_data</span><span class="o">.</span><span class="n">dtype</span>
+    <span class="n">x</span><span class="p">,</span> <span class="n">nonblank</span> <span class="o">=</span> <span class="n">encoder</span><span class="p">(</span><span class="n">Z_Data</span><span class="p">)</span>
+    <span class="n">x</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">fit_dtype</span><span class="p">)</span>
+    <span class="n">q_data</span> <span class="o">=</span> <span class="n">q_data</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">fit_dtype</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">*</span><span class="n">nonblank</span><span class="o">.</span><span class="n">shape</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="c1"># Blank atoms have all-zero encodings, so they do not contribute.</span>
+    <span class="n">counts</span> <span class="o">=</span> <span class="n">x</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">dim</span><span class="o">=</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+    <span class="n">sums</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">einsum</span><span class="p">(</span><span class="s2">"san,sat-&gt;tn"</span><span class="p">,</span> <span class="n">x</span><span class="p">,</span> <span class="n">q_data</span><span class="p">)</span>
+    <span class="n">q_per_species</span> <span class="o">=</span> <span class="n">sums</span> <span class="o">/</span> <span class="n">counts</span><span class="o">.</span><span class="n">clamp</span><span class="p">(</span><span class="nb">min</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">q_per_species</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">original_dtype</span><span class="p">)</span></div>
+
+
+
 <div class="viewcode-block" id="Hipnn">
 <a class="viewcode-back" href="../../../api_documentation/hippynn.networks.hipnn.html#hippynn.networks.hipnn.Hipnn">[docs]</a>
 <span class="k">class</span><span class="w"> </span><span class="nc">Hipnn</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Module</span><span class="p">):</span>

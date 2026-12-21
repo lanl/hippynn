@@ -164,15 +164,16 @@
 
 <div class="viewcode-block" id="HChargeNode">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.graphs.nodes.targets.html#hippynn.graphs.nodes.targets.HChargeNode">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">HChargeNode</span><span class="p">(</span><span class="n">Charges</span><span class="p">,</span> <span class="n">HAtomRegressor</span><span class="p">,</span>  <span class="n">ExpandParents</span><span class="p">,</span> <span class="n">AutoModule</span><span class="p">,</span> <span class="n">MultiNode</span><span class="p">):</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">HChargeNode</span><span class="p">(</span><span class="n">Charges</span><span class="p">,</span> <span class="n">HAtomRegressor</span><span class="p">,</span> <span class="n">ExpandParents</span><span class="p">,</span> <span class="n">AutoModule</span><span class="p">,</span> <span class="n">MultiNode</span><span class="p">,</span> <span class="n">_DeprecatedNamesMixin</span><span class="p">):</span>
 <span class="w">    </span><span class="sd">"""</span>
 <span class="sd">    Predict an atom-level scalar such as charge from local features.</span>
 <span class="sd">    """</span>
+    <span class="n">_DEPRECATED_NAMES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"charge_hierarchality"</span><span class="p">:</span> <span class="s2">"atom_hier"</span><span class="p">}</span>
 
-    <span class="n">input_names</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"hier_features"</span><span class="p">,)</span>
-    <span class="n">output_names</span> <span class="o">=</span> <span class="s2">"atom_charges"</span><span class="p">,</span> <span class="s2">"partial_sums"</span><span class="p">,</span> <span class="s2">"charge_hierarchality"</span>
+    <span class="n">input_names</span> <span class="o">=</span> <span class="s2">"hier_features"</span><span class="p">,</span> <span class="s2">"system_index"</span><span class="p">,</span> <span class="s2">"n_systems"</span>
+    <span class="n">output_names</span> <span class="o">=</span> <span class="s2">"atom_charges"</span><span class="p">,</span> <span class="s2">"partial_sums"</span><span class="p">,</span> <span class="s2">"atom_hier"</span><span class="p">,</span> <span class="s2">"hierarchicality"</span><span class="p">,</span> <span class="s2">"mol_hier"</span><span class="p">,</span> <span class="s2">"batch_hier"</span>
     <span class="n">main_output_name</span> <span class="o">=</span> <span class="s2">"atom_charges"</span>
-    <span class="n">output_index_states</span> <span class="o">=</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span>
+    <span class="n">output_index_states</span> <span class="o">=</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Scalar</span>
     <span class="n">auto_module_class</span> <span class="o">=</span> <span class="n">target_modules</span><span class="o">.</span><span class="n">HCharge</span>
 
 <div class="viewcode-block" id="HChargeNode.expansion0">
@@ -181,7 +182,8 @@
     <span class="k">def</span><span class="w"> </span><span class="nf">expansion0</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">net</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="k">if</span> <span class="s2">"feature_sizes"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">module_kwargs</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">module_kwargs</span><span class="p">[</span><span class="s2">"feature_sizes"</span><span class="p">]</span> <span class="o">=</span> <span class="n">net</span><span class="o">.</span><span class="n">torch_module</span><span class="o">.</span><span class="n">feature_sizes</span>
-        <span class="k">return</span> <span class="p">(</span><span class="n">net</span><span class="o">.</span><span class="n">main_output</span><span class="p">,)</span></div>
+        <span class="n">pdindexer</span> <span class="o">=</span> <span class="n">find_unique_relative</span><span class="p">(</span><span class="n">net</span><span class="p">,</span> <span class="n">AtomIndexer</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">net</span><span class="o">.</span><span class="n">main_output</span><span class="p">,</span> <span class="n">pdindexer</span><span class="o">.</span><span class="n">system_index</span><span class="p">,</span> <span class="n">pdindexer</span><span class="o">.</span><span class="n">n_systems</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">parents</span><span class="p">,</span> <span class="n">module</span><span class="o">=</span><span class="s2">"auto"</span><span class="p">,</span> <span class="n">module_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
@@ -262,21 +264,15 @@
 
 
 
-<div class="viewcode-block" id="AtomizationEnergyNode">
-<a class="viewcode-back" href="../../../../api_documentation/hippynn.graphs.nodes.targets.html#hippynn.graphs.nodes.targets.AtomizationEnergyNode">[docs]</a>
-<span class="k">class</span><span class="w"> </span><span class="nc">AtomizationEnergyNode</span><span class="p">(</span><span class="n">Energies</span><span class="p">,</span> <span class="n">HAtomRegressor</span><span class="p">,</span> <span class="n">ExpandParents</span><span class="p">,</span> <span class="n">AutoModule</span><span class="p">,</span> <span class="n">MultiNode</span><span class="p">,</span> <span class="n">_DeprecatedNamesMixin</span><span class="p">):</span>
-    <span class="n">_DEPRECATED_NAMES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"mol_energy"</span><span class="p">:</span> <span class="s2">"system_energy"</span><span class="p">}</span>
-    <span class="n">input_names</span> <span class="o">=</span> <span class="s2">"hier_features"</span><span class="p">,</span> <span class="s2">"vac_features"</span><span class="p">,</span> <span class="s2">"encoding"</span><span class="p">,</span> <span class="s2">"system_index"</span><span class="p">,</span> <span class="s2">"n_systems"</span>
-    <span class="n">output_names</span> <span class="o">=</span> <span class="s2">"system_energy"</span><span class="p">,</span> <span class="s2">"partial_energies"</span><span class="p">,</span> <span class="s2">"hierarchicality"</span>
-    <span class="n">output_index_states</span> <span class="o">=</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span>
-    <span class="n">main_output_name</span> <span class="o">=</span> <span class="s2">"system_energy"</span>
-    <span class="n">auto_module_class</span> <span class="o">=</span> <span class="n">target_modules</span><span class="o">.</span><span class="n">AtomizationEnergy</span>
-    <span class="n">auto_module_kwargs</span> <span class="o">=</span> <span class="s2">"feature_sizes"</span><span class="p">,</span>
+<span class="k">class</span><span class="w"> </span><span class="nc">_AtomizationParents</span><span class="p">(</span><span class="n">ExpandParents</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Parent expansion for targets built from the network features minus the vacuum features of each species.</span>
+<span class="sd">    """</span>
 
-<div class="viewcode-block" id="AtomizationEnergyNode.expansion1">
-<a class="viewcode-back" href="../../../../api_documentation/hippynn.graphs.nodes.targets.html#hippynn.graphs.nodes.targets.AtomizationEnergyNode.expansion1">[docs]</a>
+    <span class="n">input_names</span> <span class="o">=</span> <span class="s2">"hier_features"</span><span class="p">,</span> <span class="s2">"vac_features"</span><span class="p">,</span> <span class="s2">"encoding"</span><span class="p">,</span> <span class="s2">"system_index"</span><span class="p">,</span> <span class="s2">"n_systems"</span>
+
     <span class="nd">@parent_expander</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">Network</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">expansion1</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">net</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">expansion0</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">net</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="kn">from</span><span class="w"> </span><span class="nn">..gops</span><span class="w"> </span><span class="kn">import</span> <span class="n">vacuum_outputs</span>
         <span class="n">encoder</span> <span class="o">=</span> <span class="n">find_unique_relative</span><span class="p">(</span><span class="n">net</span><span class="p">,</span> <span class="n">Encoder</span><span class="p">)</span>
         <span class="k">if</span> <span class="s2">"feature_sizes"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">module_kwargs</span><span class="p">:</span>
@@ -284,18 +280,14 @@
         <span class="n">pdindexer</span> <span class="o">=</span> <span class="n">find_unique_relative</span><span class="p">(</span><span class="n">net</span><span class="p">,</span> <span class="n">AtomIndexer</span><span class="p">)</span>
         <span class="n">species_set</span> <span class="o">=</span> <span class="n">net</span><span class="o">.</span><span class="n">torch_module</span><span class="o">.</span><span class="n">species_set</span><span class="p">[</span><span class="mi">1</span><span class="p">:]</span>
         <span class="n">vac_net</span><span class="p">,</span> <span class="o">=</span> <span class="n">vacuum_outputs</span><span class="p">([</span><span class="n">net</span><span class="p">],</span> <span class="n">species_set</span><span class="o">=</span><span class="n">species_set</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">net</span><span class="p">,</span> <span class="n">vac_net</span><span class="p">,</span> <span class="n">encoder</span><span class="p">,</span> <span class="n">pdindexer</span></div>
+        <span class="k">return</span> <span class="n">net</span><span class="p">,</span> <span class="n">vac_net</span><span class="p">,</span> <span class="n">encoder</span><span class="p">,</span> <span class="n">pdindexer</span>
 
-
-<div class="viewcode-block" id="AtomizationEnergyNode.expansion0">
-<a class="viewcode-back" href="../../../../api_documentation/hippynn.graphs.nodes.targets.html#hippynn.graphs.nodes.targets.AtomizationEnergyNode.expansion0">[docs]</a>
     <span class="nd">@parent_expander</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">Network</span><span class="p">,</span> <span class="n">Network</span><span class="p">,</span> <span class="n">Encoder</span><span class="p">,</span> <span class="n">AtomIndexer</span><span class="p">)</span>
-    <span class="k">def</span><span class="w"> </span><span class="nf">expansion0</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">net</span><span class="p">,</span> <span class="n">vacuum_net</span><span class="p">,</span> <span class="n">encoding</span><span class="p">,</span> <span class="n">pdindexer</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">expansion1</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">net</span><span class="p">,</span> <span class="n">vacuum_net</span><span class="p">,</span> <span class="n">encoding</span><span class="p">,</span> <span class="n">pdindexer</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="c1"># Used to be built explicitly because of introduction of multiple encoders.</span>
         <span class="c1"># Now fixed by using constants when encoding on the vacuum side.</span>
         <span class="c1"># encatom = AtomReIndexer('Encoding[atoms]', (encoding.encoding, pdindexer))</span>
-        <span class="k">return</span> <span class="n">net</span><span class="p">,</span> <span class="n">vacuum_net</span><span class="p">,</span> <span class="n">encoding</span><span class="o">.</span><span class="n">encoding</span><span class="p">,</span> <span class="n">pdindexer</span><span class="o">.</span><span class="n">system_index</span><span class="p">,</span> <span class="n">pdindexer</span><span class="o">.</span><span class="n">n_systems</span><span class="p">,</span></div>
-
+        <span class="k">return</span> <span class="n">net</span><span class="p">,</span> <span class="n">vacuum_net</span><span class="p">,</span> <span class="n">encoding</span><span class="o">.</span><span class="n">encoding</span><span class="p">,</span> <span class="n">pdindexer</span><span class="o">.</span><span class="n">system_index</span><span class="p">,</span> <span class="n">pdindexer</span><span class="o">.</span><span class="n">n_systems</span><span class="p">,</span>
 
     <span class="n">parent_expander</span><span class="o">.</span><span class="n">assertlen</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
     <span class="n">parent_expander</span><span class="o">.</span><span class="n">get_main_outputs</span><span class="p">()</span>
@@ -304,6 +296,33 @@
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">name</span><span class="p">,</span> <span class="n">parents</span><span class="p">,</span> <span class="n">module_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">module_kwargs</span> <span class="o">=</span> <span class="n">module_kwargs</span> <span class="ow">or</span> <span class="p">{}</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">name</span><span class="p">,</span> <span class="n">parents</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="AtomizationChargeNode">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.graphs.nodes.targets.html#hippynn.graphs.nodes.targets.AtomizationChargeNode">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AtomizationChargeNode</span><span class="p">(</span><span class="n">Charges</span><span class="p">,</span> <span class="n">HAtomRegressor</span><span class="p">,</span> <span class="n">_AtomizationParents</span><span class="p">,</span> <span class="n">AutoModule</span><span class="p">,</span> <span class="n">MultiNode</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Predict an atom-level scalar such as charge which is exactly zero for isolated atoms.</span>
+<span class="sd">    """</span>
+
+    <span class="n">output_names</span> <span class="o">=</span> <span class="s2">"atom_charges"</span><span class="p">,</span> <span class="s2">"partial_sums"</span><span class="p">,</span> <span class="s2">"atom_hier"</span><span class="p">,</span> <span class="s2">"hierarchicality"</span><span class="p">,</span> <span class="s2">"mol_hier"</span><span class="p">,</span> <span class="s2">"batch_hier"</span>
+    <span class="n">output_index_states</span> <span class="o">=</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Scalar</span>
+    <span class="n">main_output_name</span> <span class="o">=</span> <span class="s2">"atom_charges"</span>
+    <span class="n">auto_module_class</span> <span class="o">=</span> <span class="n">target_modules</span><span class="o">.</span><span class="n">AtomizationCharge</span>
+    <span class="n">auto_module_kwargs</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"feature_sizes"</span><span class="p">,)</span></div>
+
+
+
+<div class="viewcode-block" id="AtomizationEnergyNode">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.graphs.nodes.targets.html#hippynn.graphs.nodes.targets.AtomizationEnergyNode">[docs]</a>
+<span class="k">class</span><span class="w"> </span><span class="nc">AtomizationEnergyNode</span><span class="p">(</span><span class="n">Energies</span><span class="p">,</span> <span class="n">HAtomRegressor</span><span class="p">,</span> <span class="n">_AtomizationParents</span><span class="p">,</span> <span class="n">AutoModule</span><span class="p">,</span> <span class="n">MultiNode</span><span class="p">,</span> <span class="n">_DeprecatedNamesMixin</span><span class="p">):</span>
+    <span class="n">_DEPRECATED_NAMES</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"mol_energy"</span><span class="p">:</span> <span class="s2">"system_energy"</span><span class="p">}</span>
+
+    <span class="n">output_names</span> <span class="o">=</span> <span class="s2">"system_energy"</span><span class="p">,</span> <span class="s2">"partial_energies"</span><span class="p">,</span> <span class="s2">"hierarchicality"</span><span class="p">,</span> <span class="s2">"atom_energies"</span><span class="p">,</span> <span class="s2">"atom_hier"</span><span class="p">,</span> <span class="s2">"mol_hier"</span><span class="p">,</span> <span class="s2">"batch_hier"</span>
+    <span class="n">output_index_states</span> <span class="o">=</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Atoms</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Systems</span><span class="p">,</span> <span class="n">IdxType</span><span class="o">.</span><span class="n">Scalar</span>
+    <span class="n">main_output_name</span> <span class="o">=</span> <span class="s2">"system_energy"</span>
+    <span class="n">auto_module_class</span> <span class="o">=</span> <span class="n">target_modules</span><span class="o">.</span><span class="n">AtomizationEnergy</span>
+    <span class="n">auto_module_kwargs</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"feature_sizes"</span><span class="p">,)</span>
 
 <div class="viewcode-block" id="AtomizationEnergyNode.create_henergy_equivalent">
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.graphs.nodes.targets.html#hippynn.graphs.nodes.targets.AtomizationEnergyNode.create_henergy_equivalent">[docs]</a>
@@ -352,7 +371,8 @@
         <span class="c1"># Build HEnergyNode which matches the AtomizationEnergy module.</span>
         <span class="n">feature_sizes</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">torch_module</span><span class="o">.</span><span class="n">feature_sizes</span>
         <span class="n">feature_sizes</span> <span class="o">=</span> <span class="p">(</span><span class="n">total_e0</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="o">*</span><span class="n">feature_sizes</span><span class="p">)</span>
-        <span class="n">henergy_mod</span> <span class="o">=</span> <span class="n">target_modules</span><span class="o">.</span><span class="n">HEnergy</span><span class="p">(</span><span class="n">feature_sizes</span><span class="o">=</span><span class="n">feature_sizes</span><span class="p">,</span> <span class="n">first_is_interacting</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">n_target</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">n_target</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">torch_module</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span><span class="o">.</span><span class="n">out_features</span>
+        <span class="n">henergy_mod</span> <span class="o">=</span> <span class="n">target_modules</span><span class="o">.</span><span class="n">HEnergy</span><span class="p">(</span><span class="n">feature_sizes</span><span class="o">=</span><span class="n">feature_sizes</span><span class="p">,</span> <span class="n">first_is_interacting</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">n_target</span><span class="o">=</span><span class="n">n_target</span><span class="p">)</span>
 
         <span class="n">en_0_layer</span> <span class="o">=</span> <span class="n">henergy_mod</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
         <span class="n">en_0_layer</span><span class="o">.</span><span class="n">weight</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">nn</span><span class="o">.</span><span class="n">Parameter</span><span class="p">(</span><span class="n">total_e0</span><span class="p">)</span>
