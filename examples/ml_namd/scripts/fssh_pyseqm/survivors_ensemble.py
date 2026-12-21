@@ -19,6 +19,9 @@ __date__ = "Sep-01-2026"
 __project__ = "ml_namd"
 
 import sys, glob, numpy as np, h5py
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+from harvest_core import read_traj, amp_c2_norm
 PSPF = float(sys.argv[1]); rest = sys.argv[2:]
 pairs = [(rest[i], rest[i + 1]) for i in range(0, len(rest), 2)]
 QTOL = 0.1
@@ -47,13 +50,10 @@ for g, o, slist in lists:
     NEXC = NS - 1
     clas_count = np.zeros((NF, NS)); quant_sum = np.zeros((NF, NS))
     for f in use:
-        with h5py.File(f, "r") as h:
-            act = h["data/nonadiabatic/active_surface"][:].ravel()
-            amp = h["data/nonadiabatic/electronic_amplitudes"][:]
+        _se, act, amp = read_traj(f)
         a = np.clip(act[:NF], 0, NS - 1)
         np.add.at(clas_count, (np.arange(NF), a), 1)
-        with np.errstate(over="ignore", invalid="ignore"):
-            p = amp[:NF, :, 0] ** 2 + amp[:NF, :, 1] ** 2; norm = p.sum(1)
+        p, norm = amp_c2_norm(amp[:NF])
         good = np.isfinite(norm) & (np.abs(norm - 1.0) < QTOL)
         pe = np.zeros((NF, NEXC)); pe[good] = p[good] / norm[good][:, None]
         quant_sum[:, 1:] += pe

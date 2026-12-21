@@ -22,6 +22,9 @@ __project__ = "ml_namd"
 import sys, glob, os
 import numpy as np
 import h5py
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+from harvest_core import read_traj, amp_c2_norm
 
 def harvest(d, init):
     """Harvest classical + quantum populations from the enol reference h5 in dir ``d``.
@@ -34,13 +37,10 @@ def harvest(d, init):
     t = None; clas = []; qexc = []; bad = 0
     for fp in files:
         try:
-            with h5py.File(fp, "r") as f:
-                asf = f["data/nonadiabatic/active_surface"][:]            # (T,) S0-indexed
-                amp = f["data/nonadiabatic/electronic_amplitudes"][:]     # (T, W, 2) excited only
-                steps = f["data/nonadiabatic/steps"][:]
+            _se, asf, amp, steps = read_traj(fp, steps=True)
         except Exception:
             bad += 1; continue
-        c2 = amp[..., 0]**2 + amp[..., 1]**2                             # (T, W) |c|^2 excited
+        c2 = amp_c2_norm(amp)[0]                                          # (T, W) |c|^2 excited
         if t is None:
             t = steps.astype(float) * 0.05                               # fs
         clas.append(asf); qexc.append(c2)

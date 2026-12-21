@@ -30,6 +30,7 @@ __project__ = "ml_namd"
 
 import sys, glob, os
 import numpy as np, h5py
+from harvest_core import read_traj, alive_mask, amp_c2_norm
 
 GLOB = sys.argv[1]; OUT = sys.argv[2]; PSPF = float(sys.argv[3]); QTOL = 0.1
 ACC_BONDS = [(2, 3), (2, 4), (3, 5), (4, 6)]   # 0-based backbone C-C (keto==enol)
@@ -59,21 +60,15 @@ DEATH = np.full(N, NF, np.int32)
 bad = 0
 for i, f in enumerate(fs):
     try:
-        with h5py.File(f, "r") as h:
-            se = np.asarray(h["data/excitation/state_energies"][:])
-            act = np.asarray(h["data/nonadiabatic/active_surface"][:]).ravel()
-            amp = np.asarray(h["data/nonadiabatic/electronic_amplitudes"][:])
-            co = np.asarray(h["coordinates/values"][:])
+        se, act, amp, co = read_traj(f, coords=True)
     except Exception:
         bad += 1; continue
     n = min(NF, se.shape[0]); SE[i, :n] = se[:n]
-    alive = np.any(se[:n] != 0.0, axis=1)
+    alive = alive_mask(se[:n])
     lastv = np.where(alive)[0]
     DEATH[i] = (lastv[-1] + 1) if len(lastv) else 0
     ACT[i, :n][alive] = np.clip(act[:n][alive], 0, NS - 1)
-    with np.errstate(over="ignore", invalid="ignore"):
-        p = amp[:n, :, 0] ** 2 + amp[:n, :, 1] ** 2
-        norm = p.sum(1)
+    p, norm = amp_c2_norm(amp[:n])
     ok = alive & np.isfinite(norm) & (np.abs(norm - 1.0) < QTOL)
     pn = np.zeros_like(p); pn[ok] = p[ok] / norm[ok][:, None]
     C2[i, :n][ok] = pn[ok]

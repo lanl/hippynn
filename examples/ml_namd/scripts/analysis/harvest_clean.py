@@ -18,20 +18,19 @@ __date__ = "Sep-01-2026"
 __project__ = "ml_namd"
 
 import sys, glob, numpy as np, h5py
+from harvest_core import read_traj, alive_mask, is_survivor, amp_c2_norm
 PSPF = float(sys.argv[1]); LABEL = sys.argv[2]; GLOB = sys.argv[3]; OUT = sys.argv[4]
 fs = sorted(f for f in glob.glob(GLOB) if f.endswith(".h5"))
 ntot = len(fs); n_term = 0; n_unread = 0
 nan_surv = []; clean = []
 for f in fs:
     try:
-        with h5py.File(f, "r") as h:
-            se = h["data/excitation/state_energies"][:]
-            amp = h["data/nonadiabatic/electronic_amplitudes"][:]
+        se, _act, amp = read_traj(f)
     except Exception:
         n_unread += 1; continue
-    alive = np.any(se != 0, 1)
-    survivor = bool(np.any(se[-1] != 0.0))
-    p = amp[:, :, 0] ** 2 + amp[:, :, 1] ** 2; norm = p.sum(1)
+    alive = alive_mask(se)
+    survivor = is_survivor(se)
+    p, norm = amp_c2_norm(amp)
     has_nan = bool(np.any(~np.isfinite(norm) & alive)) or bool(np.any(~np.isfinite(se[alive])))
     if not survivor:
         n_term += 1
@@ -46,12 +45,10 @@ with h5py.File(clean[0], "r") as h:
     NF = h["data/excitation/state_energies"].shape[0]; NS = h["data/excitation/state_energies"].shape[1]
 clas = np.zeros((NF, NS)); quant = np.zeros((NF, NS))
 for f in clean:
-    with h5py.File(f, "r") as h:
-        act = h["data/nonadiabatic/active_surface"][:].ravel()
-        amp = h["data/nonadiabatic/electronic_amplitudes"][:]
+    _se, act, amp = read_traj(f)
     a = np.clip(act[:NF], 0, NS - 1)
     np.add.at(clas, (np.arange(NF), a), 1)
-    p = amp[:NF, :, 0] ** 2 + amp[:NF, :, 1] ** 2; norm = p.sum(1)
+    p, norm = amp_c2_norm(amp[:NF])
     pe = p / norm[:, None]        # (NF, NEXC); amp col j -> state S(j+1)
     quant[:, 1:] += pe
 clas /= N; quant /= N

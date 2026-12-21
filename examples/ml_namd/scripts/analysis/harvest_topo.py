@@ -8,6 +8,7 @@ quantum populations; saves full population curves.
 Usage: harvest_topo.py <glob> <label> <out.npz> [maxdist=15.0] [fragfac=1.8] [limit=0]
 """
 import sys, glob, numpy as np, h5py
+from harvest_core import read_traj, alive_mask, is_survivor, amp_c2_norm
 GLOB = sys.argv[1]; LABEL = sys.argv[2]; OUT = sys.argv[3]
 MAXDIST = float(sys.argv[4]) if len(sys.argv) > 4 else 15.0
 FRAGFAC = float(sys.argv[5]) if len(sys.argv) > 5 else 1.8
@@ -28,16 +29,13 @@ ntot = 0; n_unread = 0; n_term = 0; nan_surv = []; expl = []; clean_abc = []; fr
 for f in fs:
     ntot += 1
     try:
-        with h5py.File(f, "r") as h:
-            se = h["data/excitation/state_energies"][:]; amp = h["data/nonadiabatic/electronic_amplitudes"][:]
-            co = h["coordinates/values"][:]
-            if Z is None:
-                Z = np.asarray(h["atoms"][:]).ravel().astype(int)
+        se, _act, amp, co, Zf = read_traj(f, coords=True, atoms=True)
+        if Z is None:
+            Z = Zf
     except Exception:
         n_unread += 1; continue
-    alive = np.any(se != 0, 1); survivor = bool(np.any(se[-1] != 0.0))
-    with np.errstate(over="ignore", invalid="ignore"):
-        p = amp[:, :, 0] ** 2 + amp[:, :, 1] ** 2; norm = p.sum(1)
+    alive = alive_mask(se); survivor = is_survivor(se)
+    p, norm = amp_c2_norm(amp)
     has_nan = bool(np.any(~np.isfinite(norm) & alive)) or bool(np.any(~np.isfinite(se[alive])))
     if not survivor:
         n_term += 1; continue
@@ -64,11 +62,9 @@ def pops(files):
         NF, NS = h["data/excitation/state_energies"].shape
     clas = np.zeros((NF, NS)); quant = np.zeros((NF, NS))
     for f in files:
-        with h5py.File(f, "r") as h:
-            act = h["data/nonadiabatic/active_surface"][:].ravel(); amp = h["data/nonadiabatic/electronic_amplitudes"][:]
+        _se, act, amp = read_traj(f)
         np.add.at(clas, (np.arange(NF), np.clip(act[:NF], 0, NS - 1)), 1)
-        with np.errstate(over="ignore", invalid="ignore"):
-            p = amp[:NF, :, 0] ** 2 + amp[:NF, :, 1] ** 2; norm = p.sum(1); quant[:, 1:] += (p / norm[:, None])
+        p, norm = amp_c2_norm(amp[:NF]); quant[:, 1:] += (p / norm[:, None])
     return clas / len(files), quant / len(files), NF, NS
 
 

@@ -20,6 +20,9 @@ __date__ = "Sep-01-2026"
 __project__ = "ml_namd"
 
 import sys, glob, numpy as np, h5py
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "analysis"))
+from harvest_core import read_traj, alive_mask, amp_c2_norm
 GLOB, OUT, NFIX, PSPF = sys.argv[1], sys.argv[2], int(sys.argv[3]), float(sys.argv[4])
 QTOL = 0.1
 fs = sorted(f for f in glob.glob(GLOB) if f.endswith(".h5"))[:NFIX]
@@ -38,14 +41,11 @@ clas_count = np.zeros((NF, NS)); quant_sum = np.zeros((NF, NS)); nalive = np.zer
 nused = 0; bad = 0
 for f in fs:
     try:
-        with h5py.File(f, "r") as h:
-            se = np.asarray(h["data/excitation/state_energies"][:])
-            act = np.asarray(h["data/nonadiabatic/active_surface"][:]).ravel()
-            amp = np.asarray(h["data/nonadiabatic/electronic_amplitudes"][:])
+        se, act, amp = read_traj(f)
     except Exception:
         bad += 1; continue
     n = min(NF, se.shape[0])
-    alive = np.any(se[:n] != 0.0, axis=1)
+    alive = alive_mask(se[:n])
     lastv = np.where(alive)[0]; death = (lastv[-1] + 1) if len(lastv) else 0
     aliveF = np.arange(NF) < death
     # classical assigned surface: alive -> active; dead/recovered -> S0 (0)
@@ -56,9 +56,7 @@ for f in fs:
     # quantum (fixed-N, EXCITED ONLY, S0 never used): alive+good-norm -> excited |c|^2;
     # terminated / bad-norm -> contribute 0 (left the excited manifold). So excited pops DEPLETE with recovery.
     qrow = np.zeros((NF, NS))                   # default 0 -> terminated frames add nothing
-    with np.errstate(over="ignore", invalid="ignore"):
-        p = amp[:n, 0] ** 2 + amp[:n, 1] ** 2 if amp.ndim == 2 else amp[:n, :, 0] ** 2 + amp[:n, :, 1] ** 2
-        norm = p.sum(1)
+    p, norm = amp_c2_norm(amp[:n])
     good = np.zeros(NF, bool)
     good[:n] = alive & np.isfinite(norm) & (np.abs(norm - 1.0) < QTOL)
     pe = np.zeros((NF, NEXC)); pe[:n][good[:n]] = p[good[:n]] / norm[good[:n]][:, None]
