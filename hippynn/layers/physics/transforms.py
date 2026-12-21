@@ -12,8 +12,35 @@ class PerAtom(torch.nn.Module):
 
 
 class VecMag(torch.nn.Module):
+    """
+    Magnitude of vectors along the last dimension, e.g. xyz components of forces or dipoles.
+    """
+
+    # Modules saved before `keepdim` existed have no instance attribute and fall back
+    # to this class-level value, which reproduces their original behavior.
+    keepdim: bool = False
+
+    def __init__(self, keepdim: bool = True):
+        """
+        :param keepdim: If True, keep the last dimension with size 1, e.g. shape (n_systems, 1) for system-level targets.
+           If False, drop it, e.g. shape (n_pairs,) for pair distances.
+        """
+        super().__init__()
+        self.keepdim = keepdim
+
+    def get_extra_state(self):
+        return {"keepdim": self.keepdim}
+
+    def set_extra_state(self, state):
+        self.keepdim = state["keepdim"]
+
+    def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
+        # State saved before `keepdim` existed (e.g. old savegraph records) has no extra state; it was 1-d.
+        state_dict.setdefault(prefix + "_extra_state", {"keepdim": False})
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
+
     def forward(self, vector_feature):
-        return torch.norm(vector_feature, dim=1)
+        return torch.norm(vector_feature, dim=-1, keepdim=self.keepdim)
 
 
 class CombineEnergy(torch.nn.Module):

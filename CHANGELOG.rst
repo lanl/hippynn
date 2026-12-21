@@ -55,6 +55,19 @@ Breaking changes:
 - ``log_terminal`` only logs output from the current context, not from other threads.
 - ``load_model_from_cwd`` and ``load_checkpoint_from_cwd`` are renamed to ``load_model_from_active_directory``
   and ``load_checkpoint_from_active_directory``. The old names still work with a deprecation warning.
+- Newly built ``VecMag`` nodes and modules keep the magnitude dimension (``keepdim=True``), giving e.g. shape
+  ``(n_systems, 1)`` like other system-level quantities. Pass ``keepdim=False`` for the old 1-d output.
+  Pickled modules, state dicts, and ``savegraph`` records saved before this change keep the old behavior.
+- ``VecMag`` takes the magnitude over the last dimension rather than dimension 1. This is the same for
+  ``(n, 3)`` inputs, and also handles e.g. padded forces ``(n_systems, n_atoms, 3)`` and multi-target dipoles.
+- ``AtomizationEnergy`` no longer decays its initial weights when constructed, and no longer accepts a
+  ``decay_factor`` argument. Call ``hierarchical_energy_initialization`` on it instead, which applies the decay
+  without an E0 fit (no database is needed).
+- ``HChargeNode`` computes all the hierarchicality forms of ``HEnergyNode``: it gains the ``hierarchicality``
+  (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now requires the system index and number
+  of systems as inputs. Models with ``HChargeNode`` saved before this change cannot be loaded.
+  The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
+  deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
 
 New Features:
 -------------
@@ -136,6 +149,22 @@ New Features:
   family of kernels. For the ordinary environment sums we now prefer cupy to numba
   when triton is unavailable. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
   and ``USE_POLYNOMIAL_KERNELS`` settings override this choice for the individual families.
+- Added a QM9 example, ``QM9_example.py``, which trains to any combination of energies, forces,
+  Mulliken charges, and dipole magnitudes. ``process_QM9_data.py`` prepares the dataset and no
+  longer needs pandas or rdkit.
+- ``AtomizationEnergyNode`` now has the ``atom_energies``, ``atom_hier``, ``mol_hier`` and ``batch_hier``
+  outputs of ``HEnergyNode``. Its existing outputs keep their positions.
+- ``AtomizationEnergy`` takes ``n_target`` for multiple targets, like ``HEnergy``; pass it through
+  ``module_kwargs`` on ``AtomizationEnergyNode``. ``create_henergy_equivalent`` keeps the number of targets.
+- ``VecMag`` takes a ``keepdim`` keyword, which can be passed to the node.
+- Added ``AtomizationChargeNode`` (module ``AtomizationCharge``), which predicts charges that are exactly zero
+  for isolated atoms, in the same way as ``AtomizationEnergyNode``. It has the same outputs as ``HChargeNode``.
+- Added ``hierarchical_charge_initialization``, the charge counterpart of ``hierarchical_energy_initialization``.
+  It sets the non-interacting charge of each species to its mean in the training data, and decays the
+  interacting layers by ``df**N``. Without a database, or for ``AtomizationCharge``, only the decay is applied.
+- ``QM9_example.py`` regularizes the charges with their batch hierarchicality (``--charge_hier_weight``) when
+  training to charges or dipoles, initializes them with ``hierarchical_charge_initialization``, and uses
+  ``AtomizationChargeNode`` with ``--atomization_consistent``.
 
 
 
@@ -158,11 +187,24 @@ Improvements:
   indexmul implementations for each indexmul operation and the derivatives of ``mixmsg`` and ``angsum``,
   which use the new ``angdot``. The speed test configurations in ``test_env`` now specify
   the number of tensor components, ``n_alpha``, separately from the number of sensitivities.
+- ``ani1x_training.py`` can run on MPS devices, adds L2 regularization (``--l2_weight``, default ``1e-6``),
+  and now defaults to ``--tensor_order 3`` (HIP-HOP-NN) and ``--init_lr 1e-4``.
 
 
 
 Bug Fixes:
 ----------
+- ``hierarchical_energy_initialization`` and ``AtomizationEnergy`` decayed level N by ``df**(2**(N-1))``
+  (``1e-2, 1e-4, 1e-8, ...``) rather than the documented ``df**N``. Both now use ``df**N``; only models
+  with three or more interaction layers are affected.
+- ``hierarchical_energy_initialization`` applied to ``AtomizationEnergy`` decayed its layers a second time,
+  offset by one level. It now skips the E0 fit and decays every level once.
+- ``HEnergy`` with a single hierarchical level returned ``batch_hier`` with shape ``(1,)``; it is now
+  0-dimensional, like the multi-level case.
+- ``ani1x_training.py --atomization_consistent False`` enabled atomization-consistent training;
+  the flag is now ``--atomization_consistent`` / ``--no-atomization_consistent``.
+- ``VecMag`` applied to a multi-target dipole ``(n_systems, n_targets, 3)`` took the norm over targets instead
+  of the xyz components.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.

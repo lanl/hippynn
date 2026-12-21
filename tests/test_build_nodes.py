@@ -31,6 +31,7 @@ def test_build_network(net_class, network_parameters):
         targets.HEnergyNode,
         targets.HChargeNode,
         targets.AtomizationEnergyNode,
+        targets.AtomizationChargeNode,
     ],
 )
 def test_build_atom_target(target_cls, neural_network_node):
@@ -59,9 +60,10 @@ def test_build_forces(target_cls, neural_network_node):
     force = physics.GradientNode("force", (energy, positions), sign=-1)
 
 
+@pytest.mark.parametrize("charge_cls", [targets.HChargeNode, targets.AtomizationChargeNode])
 @pytest.mark.parametrize("moment_cls", [physics.DipoleNode, physics.QuadrupoleNode])
-def test_build_charge_moment(moment_cls, neural_network_node):
-    charge = targets.HChargeNode("charge", neural_network_node)
+def test_build_charge_moment(moment_cls, charge_cls, neural_network_node):
+    charge = charge_cls("charge", neural_network_node)
 
     moment = moment_cls("charge_moment", charge)
 
