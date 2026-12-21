@@ -20,10 +20,10 @@ Key physics conventions (do not change; they are load-bearing and were hard-won)
 
 Dependencies and layout assumptions (IMPORTANT)
 -----------------------------------------------
-This module is meant to run from the FSSH driver directory on the cluster, which must also contain:
-- ``enol_ef_nacr_developer_handoff/src/`` with ``hiphop_predictor_v3.py`` (the predictor) and the
-  training modules (``unified_training``, ``direct_nacr_head_v3``, ``direct_nacr_head_v2``);
-- a repository ROOT two levels up (``parents[2]``) that is added to ``sys.path``.
+This module runs from the FSSH driver directory (``scripts/fssh_mlip/``), alongside:
+- ``predictor/`` with ``hiphop_predictor_v3.py`` + ``modelb_composed_predictor.py`` (the predictor bundle);
+- ``../training/`` (TRAINER) with the single canonical copy of ``unified_training`` + the
+  ``direct_nacr_head*`` heads; and a repository ROOT two levels up (``parents[2]``), all added to ``sys.path``.
 Both are prepended to ``sys.path`` at import time (see below). The joint/pooled model pickle
 references training symbols (e.g. ``DataDumper``) via ``__main__``, so ``unified_training``'s public
 names are copied into ``__main__`` BEFORE any model is unpickled. When relocating this file, keep
@@ -48,11 +48,11 @@ import torch
 # and the canonical training dir (the SINGLE copy of unified_training + the direct_nacr_head* heads,
 # after de-duplication -- the src bundle no longer vendors its own copies).
 ROOT = Path(__file__).resolve().parents[2]
-HANDOFF = Path(__file__).resolve().parent / "enol_ef_nacr_developer_handoff"
+PREDICTOR = Path(__file__).resolve().parent / "predictor"
 TRAINER = Path(__file__).resolve().parents[1] / "training"
 # TRAINER first so `unified_training` + the heads resolve to the one canonical copy under
-# scripts/training; HANDOFF/src still supplies the predictor modules (hiphop_predictor_v3, ...).
-sys.path[:0] = [str(TRAINER), str(ROOT), str(HANDOFF / "src")]
+# scripts/training; predictor/ supplies the predictor modules (hiphop_predictor_v3, ...).
+sys.path[:0] = [str(TRAINER), str(ROOT), str(PREDICTOR)]
 
 # The pooled/joint-model pickle carries DataDumper etc. referenced via __main__; inject
 # unified_training's symbols there BEFORE the unpickle (mirrors phase2_ood_nact.py / smoke_v3_joint.py).
@@ -144,7 +144,7 @@ class HiphopSurfaceHopping(SurfaceHoppingDynamics):
         )
         self.predictor = HiphopPredictorV3(
             model_dir,
-            HANDOFF / "src",
+            TRAINER,  # canonical heads (single copy); predictor/ is on sys.path for the predictor modules
             states=self.model_states,
             pairs=self.model_pairs,
             device=device,

@@ -131,7 +131,7 @@ whether the loss term is phaseless or joint.
 
 At inference Model B does **not** read GDV/GAP from disk — Model A produces them on the fly. The
 predictor contract (`modelb_composed_predictor.ModelBComposedPredictor` in
-`../scripts/fssh_mlip/enol_ef_nacr_developer_handoff/src/`) is:
+`../scripts/fssh_mlip/predictor/`) is:
 
 ```python
 pred = predictor.predict(Z, R)          # Z:(n,natoms) int, R:(n,natoms,3) float

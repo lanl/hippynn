@@ -174,7 +174,7 @@ factorial (per-pair vs joint gauge, at equal loss form) isolates the two effects
 ## 6. Inference: reconstructing the hopping driver
 
 Deployment is a **composed A to B** evaluation (`modelb_composed_predictor` in
-`../scripts/fssh_mlip/enol_ef_nacr_developer_handoff/src/`, driven by `hippynn_fssh_composed.py`):
+`../scripts/fssh_mlip/predictor/`, driven by `hippynn_fssh_composed.py`):
 
 1. **Model A** (frozen E+F network) predicts state energies `E_k` and forces $\mathbf{F}_k$, giving
    $\mathrm{GAP}_{ij} = E_j - E_i$ and $\mathbf{GDV}_{ij} = \mathbf{F}_i - \mathbf{F}_j$.

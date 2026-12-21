@@ -15,8 +15,8 @@ replicates the parent ``__init__`` verbatim except for the final predictor line.
 
 Dependencies
 ------------
-Requires ``modelb_composed_predictor.ModelBComposedPredictor`` on ``sys.path`` (the path setup and
-the ``HANDOFF`` src directory are inherited from :mod:`hippynn_fssh`, imported here).
+Requires ``modelb_composed_predictor.ModelBComposedPredictor`` on ``sys.path`` (the path setup --
+the ``predictor/`` bundle and the training dir -- is inherited from :mod:`hippynn_fssh`, imported here).
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ __place__ = "LANL/Sergei Lab"
 __date__ = "Sep-01-2026"
 __project__ = "ml_namd"
 
-from hippynn_fssh import HiphopSurfaceHopping, HANDOFF, TRAINER, pairs
+from hippynn_fssh import HiphopSurfaceHopping, TRAINER, pairs
 from seqm.api import SurfaceHoppingDynamics
 from modelb_composed_predictor import ModelBComposedPredictor
 

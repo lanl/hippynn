@@ -32,7 +32,7 @@ Two driver flavors, both subclassing PySEQM's `SurfaceHoppingDynamics`:
 
 - **Composed A->B (production).** `ComposedSurfaceHopping` (`hippynn_fssh_composed.py`) uses a frozen
   Model A for E/F and a separate Model B for the coupling. A thin adapter wraps `ModelBComposedPredictor`
-  (in `enol_ef_nacr_developer_handoff/src/`), which internally computes `GAP_ij = E_j - E_i` and
+  (in `predictor/`), which internally computes `GAP_ij = E_j - E_i` and
   `GDV_ij = F_i - F_j` from Model A and feeds them to Model B. Batch runner: `namd_composed_batch.py`.
 - **Joint single model (legacy).** `HiphopSurfaceHopping` (`hippynn_fssh.py`) uses one network that emits
   E, F, and NACR together, through `HiphopPredictorV3`. Batch runner: `namd_batch.py`.
@@ -117,7 +117,7 @@ comparison, not used in the paper either. Both produce the same h5 schema and ar
 
 - **Unpickle dependencies.** Loading the models rebuilds the graphs, so `direct_nacr_head_v3` (and
   `joint_state_nacr_loss` for joint-trained Model B) must be importable before `torch.load`. The engine
-  prepends the training modules + the predictor bundle to `sys.path`; keep `enol_ef_nacr_developer_handoff/src/`
+  prepends the training modules + the predictor bundle to `sys.path`; keep `predictor/`
   next to the driver.
 - **Species order** `[8,8,6,6,6,6,6,1x8]`; the ICs' Z must match.
 - **Pair order** `12,13,23` must agree across the model, the `--nacr-pairs` argument, and the harvest.

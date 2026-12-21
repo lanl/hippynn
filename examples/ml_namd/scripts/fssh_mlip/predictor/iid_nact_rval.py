@@ -22,7 +22,7 @@ os.environ["HIPPYNN_USE_CUSTOM_KERNELS"] = "False"
 import numpy as np, torch
 torch.set_default_dtype(torch.float64)
 TRAIN = "<ML_NAMD_ROOT>/scripts/train"
-HSRC = "<ML_NAMD_ROOT>/fssh_mlip/HANDOFF/src"
+HSRC = "<ML_NAMD_ROOT>/scripts/fssh_mlip/predictor"
 sys.path.insert(0, TRAIN); sys.path.insert(0, HSRC)
 import unified_training, direct_nacr_head_v3, direct_nacr_head_v2  # noqa
 import __main__ as _M
