@@ -46,14 +46,8 @@ def premix(sense, features, weights, pair_first, pair_second, angular=None):
     if angular is None:
         # featsum gathers from its first atom and accumulates onto its second.
         return custom_kernels.featsum(premixed, sense, pair_second, pair_first)
-    # Autocast may change the dtype of the matrix product. The indexmul kernels need matching dtypes.
-    if sense.dtype != premixed.dtype or angular.dtype != premixed.dtype:
-        dtype = torch.promote_types(torch.promote_types(sense.dtype, angular.dtype), premixed.dtype)
-        sense, angular, premixed = sense.to(dtype), angular.to(dtype), premixed.to(dtype)
-    # Keep the sparse matrix multiply inside indexmul in the same dtype.
-    with torch.autocast(features.device.type, enabled=False):
-        messages = mixmsg(sense, premixed, pair_second)
-        return angsum(angular, messages, pair_first, features.shape[0])
+    messages = mixmsg(sense, premixed, pair_second)
+    return angsum(angular, messages, pair_first, features.shape[0])
 
 
 _schedule_cache = {}
@@ -90,80 +84,14 @@ def _time_schedules(args, device):
     return min(timings, key=lambda schedule: median(timings[schedule]))
 
 
-def _pair_costs(weights, angular):
-    """Estimate the number of multiply-adds for each pair in the premix and postmix sums over neighbors."""
-    n_dist, nf_out, nf_in = weights.shape
-    if angular is None:
-        return nf_out * n_dist, n_dist * nf_in
-    n_tensor = angular.shape[1]
-    return nf_out * n_dist + n_tensor * nf_out, n_tensor * n_dist * nf_in
-
-
-def _select_schedule(sense, features, weights, pair_first, pair_second, angular):
-    """Choose the order of summation, timing both orders if necessary."""
-    schedule = settings.INTERACTION_SCHEDULE
-    if schedule == "postmix":
-        return postmix
-    if schedule == "premix":
-        return premix
-    if schedule not in ("heuristic", "auto"):
-        raise ValueError(f"Unknown INTERACTION_SCHEDULE: {schedule!r}")
-
-    if torch.compiler.is_compiling():
-        # We can't time the two orders while tracing, and comparing costs that depend on the numbers
-        # of atoms and pairs could compile the layer again for another batch. The sum over neighbors
-        # takes most of the time, and its cost for each pair depends only on the shape of the layer.
-        premix_cost, postmix_cost = _pair_costs(weights, angular)
-        return premix if premix_cost < postmix_cost else postmix
-
-    n_atoms, n_pairs = features.shape[0], sense.shape[0]
-    if not n_pairs:
-        return postmix
-    n_dist, nf_out, nf_in = weights.shape
-    n_tensor = 1 if angular is None else angular.shape[1]
-
-    # Estimate the number of multiply-adds in the forward pass. For pair p, let
-    # i = pair_first[p] and j = pair_second[p]. The indices k, f, a and d refer to the
-    # radial sensitivities, input features, output features and tensor components, respectively.
-
-    # Premix: Multiply the features Z by the weights V once for each atom.
-    #   mm:     Q[j,k,a] = sum_f V[k,a,f] Z[j,f]
-    #   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]
-    #   angsum: Y[i,d,a] += T[p,d] M[p,a]
-    # For scalar HIP-NN, featsum computes M and sums it directly onto atom i.
-    premix_pair_cost, postmix_pair_cost = _pair_costs(weights, angular)
-    premix_mm_cost = n_atoms * n_dist * nf_out * nf_in
-    premix_cost = premix_mm_cost + n_pairs * premix_pair_cost
-
-    # Postmix: Compute the environment E, then multiply by V for each tensor component.
-    #   envsum or tensor_envsum: E[i,d,k,f] += (T[p,d] S[p,k]) Z[j,f]
-    #   mm:                     Y[i,d,a] = sum_{k,f} V[k,a,f] E[i,d,k,f]
-    # We neglect the cost of forming T*S. For scalar HIP-NN we can just take T = 1.
-    postmix_mm_cost = n_atoms * n_tensor * nf_out * n_dist * nf_in
-    postmix_cost = postmix_mm_cost + n_pairs * postmix_pair_cost
-
-    if schedule == "heuristic":
-        return premix if premix_cost < postmix_cost else postmix
-
-    # This estimate doesn't account for memory access or for how much faster we can do
-    # a matrix multiplication than a sum over neighbors. Unless the estimates differ by
-    # more than a factor of ten, we time both ways of computing the interaction sum.
-    if postmix_cost > 10 * premix_cost:
-        return premix
-    if premix_cost > 10 * postmix_cost:
-        return postmix
-
-    args = sense, features, weights, pair_first, pair_second, angular
-    return _time_schedules(args, features.device)
-
-
 def _schedule_key(sense, features, weights, angular):
     n_atoms, n_pairs = features.shape[0], sense.shape[0]
     if not n_pairs:
         return None
 
     # Group similar numbers of atoms and neighbors so we don't have to repeat the
-    # timings every time the number of atoms or pairs in a batch changes slightly.
+    # timings every time the number of atoms or pairs in a batch changes.
+    # Each bucket is built out of a power of two using bit_length.
     degree = (n_pairs + n_atoms - 1) // n_atoms
     return (
         features.device,
@@ -196,15 +124,64 @@ def interaction_sum(sense, features, weights, pair_first, pair_second, angular=N
     :return: features (n_atoms, nf_out) if angular is None, otherwise (n_atoms, n_tensor, nf_out)
     """
     args = sense, features, weights, pair_first, pair_second, angular
-    # Computing the cache key makes torch.compile specialize on the numbers of
-    # atoms and pairs, although the order it uses is independent of the batch size.
+    schedule = settings.INTERACTION_SCHEDULE
+    if schedule == "postmix":
+        return postmix(*args)
+    if schedule == "premix":
+        return premix(*args)
+    if schedule not in ("heuristic", "auto"):
+        raise ValueError(f"Unknown INTERACTION_SCHEDULE: {schedule!r}")
+
+    n_dist, nf_out, nf_in = weights.shape
+    n_tensor = 1 if angular is None else angular.shape[1]
+
+    # Estimate the number of multiply-adds in the forward pass, for each atom and for each pair.
+    # For pair p, let i = pair_first[p] and j = pair_second[p]. The indices k, f, a and d refer to
+    # the radial sensitivities, input features, output features and tensor components, respectively.
+
+    # Premix: Multiply the features Z by the weights V once for each atom.
+    #   mm:     Q[j,k,a] = sum_f V[k,a,f] Z[j,f]
+    #   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]
+    #   angsum: Y[i,d,a] += T[p,d] M[p,a]
+    # For scalar HIP-NN, featsum computes M and sums it directly onto atom i.
+    premix_peratom_cost = n_dist * nf_out * nf_in
+    premix_perpair_cost = nf_out * n_dist + (0 if angular is None else n_tensor * nf_out)
+
+    # Postmix: Compute the environment E, then multiply by V for each tensor component.
+    #   envsum or tensor_envsum: E[i,d,k,f] += (T[p,d] S[p,k]) Z[j,f]
+    #   mm:                     Y[i,d,a] = sum_{k,f} V[k,a,f] E[i,d,k,f]
+    # We neglect the cost of building T*S. For scalar HIP-NN we can just take T = 1.
+    postmix_peratom_cost = n_tensor * nf_out * n_dist * nf_in
+    postmix_perpair_cost = n_tensor * n_dist * nf_in
+
+    n_atoms, n_pairs = features.shape[0], sense.shape[0]
+    premix_cost = n_atoms * premix_peratom_cost + n_pairs * premix_perpair_cost
+    postmix_cost = n_atoms * postmix_peratom_cost + n_pairs * postmix_perpair_cost
+
+
     if torch.compiler.is_compiling():
-        schedule = _select_schedule(*args)
-        return schedule(*args)
+        # Between per-atom and per-pair costs, we guess per-pair is higher since pair sums are not dense.
+        # Can't dispatch on either directly while compiling, since they are dynamic sizes.
+        order = premix if premix_perpair_cost < postmix_perpair_cost else postmix
+        return order(*args)
 
     key = _schedule_key(sense, features, weights, angular)
-    schedule = _schedule_cache.get(key)
-    if schedule is None:
-        schedule = _select_schedule(*args)
-        _schedule_cache[key] = schedule
-    return schedule(*args)
+    if key in _schedule_cache:
+        return _schedule_cache[key](*args)
+
+
+    if not n_pairs:
+        order = postmix
+    elif schedule == "heuristic":
+        order = premix if premix_cost < postmix_cost else postmix
+
+    # Auto mode: time it if there is not a clear winner. (factor of 10 in flops)
+    elif postmix_cost > 10 * premix_cost:
+        order = premix
+    elif premix_cost > 10 * postmix_cost:
+        order = postmix
+    else:
+        order = _time_schedules(args, features.device)
+
+    _schedule_cache[key] = order
+    return order(*args)

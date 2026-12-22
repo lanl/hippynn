@@ -126,6 +126,8 @@ New Features:
   weights before summing over neighbors (``INTERACTION_SCHEDULE="premix"``) or afterwards
   (``"postmix"``). Use ``"heuristic"`` or ``"auto"`` (the default) to choose the order for each layer.
   Inside ``torch.compile``, these two compare the cost for each pair rather than timing both orders.
+  HIP-NN-TS models saved before ``cusp_reg`` was a parameter can have forces that are sensitive to
+  roundoff for symmetric structures. Use ``"postmix"`` to reproduce earlier results for them.
 - Added ``TRITON_AUTOTUNE`` to control how many configurations to try for the triton
   interaction kernels (``"off"``, ``"fast"``, ``"moderate"`` or ``"full"``). The default is ``"fast"``.
 - Use ``custom_kernels.clear_caches()`` to clear the cached pair orderings, interaction

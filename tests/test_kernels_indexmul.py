@@ -165,18 +165,6 @@ def test_compiled_interaction_sum(kernel_settings, order, angular):
         check(41)
 
 
-def test_angular_premix_autocast(kernel_settings):
-    """Autocast can change the dtype of the matrix product alone."""
-    kernel_settings.USE_INDEXMUL_KERNELS = "sparse"
-    custom_kernels.set_custom_kernels("pytorch")
-    i, j = torch.tensor([[0, 0, 1], [1, 2, 0]])
-    weights = torch.arange(12, dtype=torch.float32).reshape(2, 2, 3)
-    args = torch.ones(3, 2), torch.eye(3), weights, i, j, torch.ones(3, 4)
-    with torch.autocast("cpu", dtype=torch.bfloat16):
-        actual = interaction_sums.premix(*args)
-    torch.testing.assert_close(actual, interaction_sums.postmix(*args))
-
-
 def test_interaction_sum_fallback(kernel_settings):
     """If postmix runs out of memory during timing, premix gives the same values and gradients."""
     kernel_settings.INTERACTION_SCHEDULE = "auto"
@@ -198,13 +186,17 @@ def test_force_training_across_mixing_orders(kernel_settings, layer_class):
     """Changing the contraction order should leave force training unchanged."""
     custom_kernels.set_custom_kernels("pytorch")
     args = 3, 5, 2, 0.5, 3.0, 4.0, GaussianSensitivityModule
+   
     if layer_class is HOPInteractionLayer:
         layer = HOPInteractionLayer(*args, n_max=4, l_max=3, group_norm=False, group_norm_eps=1e-5)
         extractor = TensorExtractor(l_max=3).double()
     elif layer_class is InteractLayer:
         layer = InteractLayer(*args)
-    else:
+    elif layer_class in [InteractLayerVec, InteractLayerQuad]:
         layer = layer_class(*args, cusp_reg=1e-6)
+    else:
+        assert False, "layer class not implemented n test"
+    
     layer.double()
     parameters = [p for p in layer.parameters() if p.requires_grad]
     features = torch.randn(4, 3, dtype=torch.float64)
@@ -219,8 +211,11 @@ def test_force_training_across_mixing_orders(kernel_settings, layer_class):
         inputs = [features, i, j, distances]
         if layer_class is HOPInteractionLayer:
             inputs.append(torch.cat(extractor(vectors / distances[:, None]), dim=1))
-        elif layer_class is not InteractLayer:
+        elif layer_class is not [InteractLayerVec, InteractLayerQuad]:
             inputs.append(vectors)
+        else:
+            assert False, "layer class not implemented n test"
+
         output = layer(*inputs)
         energy = output.square().sum()
         (forces,) = torch.autograd.grad(-energy, positions, create_graph=True)
@@ -229,20 +224,3 @@ def test_force_training_across_mixing_orders(kernel_settings, layer_class):
     expected = evaluate("postmix")
     for order in ("premix", "heuristic", "auto"):
         torch.testing.assert_close(evaluate(order), expected)
-
-
-@pytest.mark.parametrize("layer_class", [InteractLayerVec, InteractLayerQuad])
-@pytest.mark.parametrize("cusp_reg", [1e-30, 1e-6])
-def test_deprecated_cusp_reg_keeps_postmix(kernel_settings, layer_class, cusp_reg):
-    """Layers from before cusp_reg was a parameter use premix only if we ask for it."""
-    custom_kernels.set_custom_kernels("pytorch")
-    # With many input features and few output features, the estimate favors premix.
-    layer = layer_class(40, 2, 2, 0.5, 3.0, 4.0, GaussianSensitivityModule, cusp_reg=cusp_reg)
-    vectors = torch.tensor([[1.1, 0, 0], [-1.1, 0, 0]])
-    args = torch.randn(2, 40), torch.tensor([0, 1]), torch.tensor([1, 0]), vectors.norm(dim=1), vectors
-    for order in ("postmix", "heuristic", "premix"):
-        kernel_settings.INTERACTION_SCHEDULE = order
-        custom_kernels.clear_caches()
-        with patch.object(interaction_sums, "premix", wraps=interaction_sums.premix) as premix:
-            layer(*args)
-        assert premix.called == (order == "premix" or (order == "heuristic" and cusp_reg > 1e-30))

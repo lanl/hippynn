@@ -252,11 +252,7 @@ For pytorch we try ``"pytorch_compile"`` first, then ``"pytorch_raw"``. Both use
 same differentiation rules. In ``"pytorch_compile"`` we use ``torch.compile`` on the
 three sums individually, not on their differentiation rules. We only register this
 implementation if pytorch reports that it supports Inductor and we can set up ``torch.compile``.
-
-This check doesn't test your C++ compiler. PyTorch does the actual compilation when you
-call each sum, so compiler errors at that point still propagate. For example, if your
-compiler doesn't support C++20, set ``USE_ENV_KERNELS = "pytorch_raw"`` to use the
-uncompiled sums.
+If compiule fails at runtime, set ``USE_ENV_KERNELS = "pytorch_raw"`` to use the uncompiled sums.
 
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
@@ -338,15 +334,8 @@ In eager mode both options use ``"postmix"`` if there are no pairs. Neither take
 pass into account. With ``"heuristic"`` we only run one of the two calculations, but there
 may still be some start-up time associated with compilation and autotuning of the kernels.
 
-Inside ``torch.compile`` we can't time the two orders, and an order that depended on the numbers of atoms
-and pairs might have to be compiled again for another batch. So in a compiled network, both options compare
-only the multiplications and additions for each pair. These depend on the numbers of features, sensitivities
-and tensor components, but not on the batch. To use the order that is faster for your system, time
-the network with ``"postmix"`` and ``"premix"`` and set ``INTERACTION_SCHEDULE`` yourself.
-
-HIP-NN-TS layers saved before ``cusp_reg`` was a parameter use a value of 1e-30. The forces of these
-models can be sensitive to roundoff for symmetric structures, so both options keep ``"postmix"`` for them.
-
+If you are running ``torch.compile``, a dynamic shape can't be used to define dispatch,
+so the dispatch will estimate using a simplified heurstic that doesn't require dynamic shapes.
 
 The indexmul Kernel
 -------------------
