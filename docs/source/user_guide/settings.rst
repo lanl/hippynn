@@ -86,12 +86,12 @@ The following settings are available:
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - USE_INDEXMUL_KERNELS
-     - Override USE_CUSTOM_KERNELS for indexmul, used in HIP-HOP-NN premix and when USE_ENV_KERNELS is set to indexmul.
+     - Override USE_CUSTOM_KERNELS for indexmul, used in HIP-NN-TS and HIP-HOP-NN premix and when USE_ENV_KERNELS is set to indexmul.
      - auto, true, false, pytorch, sparse, numba, triton, mps
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`
    * - INTERACTION_SCHEDULE
-     - Whether to multiply the features by the interaction weights before or after summing over neighbors in scalar HIP-NN and HIP-HOP-NN. See :doc:`/user_guide/ckernels`.
+     - Whether to multiply the features by the interaction weights before or after summing over neighbors in HIP-NN, HIP-NN-TS and HIP-HOP-NN. See :doc:`/user_guide/ckernels`.
      - postmix, premix, heuristic, auto
      - auto
      - Call :func:`~hippynn.custom_kernels.clear_caches` after changing this setting.
@@ -101,7 +101,7 @@ The following settings are available:
      - fast
      - Call :func:`~hippynn.custom_kernels.clear_caches` after changing this setting.
    * - USE_TENSOR_ENV_KERNELS
-     - Override USE_CUSTOM_KERNELS for tensor_envsum in HIP-NN-TS and the postmix calculation in HIP-HOP-NN.
+     - Override USE_CUSTOM_KERNELS for tensor_envsum in the postmix calculation in HIP-NN-TS and HIP-HOP-NN.
      - auto, true, false, pytorch, envsum, triton, triton_indexmul, mps_indexmul
      - auto
      - Not directly, use :func:`~hippynn.custom_kernels.set_custom_kernels`

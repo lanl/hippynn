@@ -10,7 +10,7 @@ import torch
 from hippynn import custom_kernels, settings
 from hippynn.custom_kernels import interaction_sums
 from hippynn.custom_kernels.registry import IndexMulKernels
-from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer
+from hippynn.layers.hiplayers.interactions import HOPInteractionLayer, InteractLayer, InteractLayerQuad, InteractLayerVec
 from hippynn.layers.hiplayers.sensitivity import GaussianSensitivityModule
 from hippynn.layers.hiplayers.tensors import TensorExtractor
 
@@ -142,10 +142,10 @@ def kernel_settings():
     custom_kernels.set_custom_kernels(settings.USE_CUSTOM_KERNELS)
 
 
-@pytest.mark.parametrize("order", ["postmix", "premix"])
+@pytest.mark.parametrize("order", ["postmix", "premix", "heuristic", "auto"])
 @pytest.mark.parametrize("angular", [False, True])
 def test_compiled_interaction_sum(kernel_settings, order, angular):
-    """A fixed schedule can use the same compiled graph for different batch sizes."""
+    """Every schedule can use the same compiled graph for different batch sizes."""
     kernel_settings.INTERACTION_SCHEDULE = order
     kernel_settings.USE_INDEXMUL_KERNELS = "sparse"  # Exercise the indexmul custom op in angular premix.
     custom_kernels.set_custom_kernels("pytorch")
@@ -181,16 +181,22 @@ def test_interaction_sum_fallback(kernel_settings):
     torch.testing.assert_close(torch.autograd.grad(actual.sum(), weights), torch.autograd.grad(expected.sum(), weights))
 
 
-@pytest.mark.parametrize("hop", [False, True])
-def test_force_training_across_mixing_orders(kernel_settings, hop):
+@pytest.mark.parametrize("layer_class", [InteractLayer, InteractLayerVec, InteractLayerQuad, HOPInteractionLayer])
+def test_force_training_across_mixing_orders(kernel_settings, layer_class):
     """Changing the contraction order should leave force training unchanged."""
     custom_kernels.set_custom_kernels("pytorch")
     args = 3, 5, 2, 0.5, 3.0, 4.0, GaussianSensitivityModule
-    if hop:
+   
+    if layer_class is HOPInteractionLayer:
         layer = HOPInteractionLayer(*args, n_max=4, l_max=3, group_norm=False, group_norm_eps=1e-5)
         extractor = TensorExtractor(l_max=3).double()
-    else:
+    elif layer_class is InteractLayer:
         layer = InteractLayer(*args)
+    elif layer_class in [InteractLayerVec, InteractLayerQuad]:
+        layer = layer_class(*args, cusp_reg=1e-6)
+    else:
+        assert False, "layer class not implemented n test"
+    
     layer.double()
     parameters = [p for p in layer.parameters() if p.requires_grad]
     features = torch.randn(4, 3, dtype=torch.float64)
@@ -203,8 +209,13 @@ def test_force_training_across_mixing_orders(kernel_settings, hop):
         vectors = positions[j] - positions[i]
         distances = vectors.norm(dim=1)
         inputs = [features, i, j, distances]
-        if hop:
+        if layer_class is HOPInteractionLayer:
             inputs.append(torch.cat(extractor(vectors / distances[:, None]), dim=1))
+        elif layer_class in (InteractLayerVec, InteractLayerQuad):
+            inputs.append(vectors)
+        else:
+            assert layer_class is InteractLayer, "layer class not implemented in test"
+
         output = layer(*inputs)
         energy = output.square().sum()
         (forces,) = torch.autograd.grad(-energy, positions, create_graph=True)

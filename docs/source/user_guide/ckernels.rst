@@ -134,7 +134,7 @@ sums, you could do the following::
     hippynn.settings.USE_INDEXMUL_KERNELS = "triton"
     hippynn.custom_kernels.set_custom_kernels("auto")
 
-For HIP-NN-TS and the postmix calculation in HIP-HOP-NN, with automatic selection we try ``"triton_indexmul"``
+For the postmix calculation in HIP-NN-TS and HIP-HOP-NN, with automatic selection we try ``"triton_indexmul"``
 first, then the fused tensor kernel (``"triton"``), then ``"mps_indexmul"`` and finally ``"pytorch"``.
 ``"triton_indexmul"`` and ``"mps_indexmul"`` use the triton and mps implementations of indexmul,
 respectively, independently of ``USE_INDEXMUL_KERNELS``.
@@ -252,11 +252,7 @@ For pytorch we try ``"pytorch_compile"`` first, then ``"pytorch_raw"``. Both use
 same differentiation rules. In ``"pytorch_compile"`` we use ``torch.compile`` on the
 three sums individually, not on their differentiation rules. We only register this
 implementation if pytorch reports that it supports Inductor and we can set up ``torch.compile``.
-
-This check doesn't test your C++ compiler. PyTorch does the actual compilation when you
-call each sum, so compiler errors at that point still propagate. For example, if your
-compiler doesn't support C++20, set ``USE_ENV_KERNELS = "pytorch_raw"`` to use the
-uncompiled sums.
+If compiule fails at runtime, set ``USE_ENV_KERNELS = "pytorch_raw"`` to use the uncompiled sums.
 
 Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
 using :func:`~hippynn.custom_kernels.set_custom_kernels`.
@@ -316,8 +312,8 @@ interaction layer of a network with very few elements.
 We refer to these two orders of summation as ``"postmix"`` and ``"premix"``, respectively.
 You can select either one using ``INTERACTION_SCHEDULE``. The default is ``"auto"``.
 Changing the order does not change the network or its parameters, although there can be
-differences due to roundoff. This setting applies to scalar HIP-NN and HIP-HOP-NN, but not
-to the vector and quadrupole interaction layers of HIP-NN-TS or to the calculation of invariants.
+differences due to roundoff. This setting applies to HIP-NN, HIP-NN-TS and HIP-HOP-NN, but not
+to the calculation of invariants.
 
 If you would rather not choose the order yourself, there are two other options:
 
@@ -334,14 +330,12 @@ changing ``INTERACTION_SCHEDULE``, call ``hippynn.custom_kernels.clear_caches()`
 With ``"auto"``, if one order runs out of memory during timing, we issue a warning and
 select the other. We do not switch orders if the forward pass itself fails.
 
-Both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
+In eager mode both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
 pass into account. With ``"heuristic"`` we only run one of the two calculations, but there
 may still be some start-up time associated with compilation and autotuning of the kernels.
 
-If you use ``torch.compile`` with ``fullgraph=True``, we recommend setting
-``INTERACTION_SCHEDULE`` to ``"postmix"`` or ``"premix"``. With ``"auto"`` we may have to
-time both orders if we haven't already chosen one, and pytorch can't trace the timings.
-
+If you are running ``torch.compile``, a dynamic shape can't be used to define dispatch,
+so the dispatch will estimate using a simplified heurstic that doesn't require dynamic shapes.
 
 The indexmul Kernel
 -------------------
