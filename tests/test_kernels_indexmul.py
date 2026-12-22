@@ -211,10 +211,10 @@ def test_force_training_across_mixing_orders(kernel_settings, layer_class):
         inputs = [features, i, j, distances]
         if layer_class is HOPInteractionLayer:
             inputs.append(torch.cat(extractor(vectors / distances[:, None]), dim=1))
-        elif layer_class is not [InteractLayerVec, InteractLayerQuad]:
+        elif layer_class in (InteractLayerVec, InteractLayerQuad):
             inputs.append(vectors)
         else:
-            assert False, "layer class not implemented n test"
+            assert layer_class is InteractLayer, "layer class not implemented in test"
 
         output = layer(*inputs)
         energy = output.square().sum()
