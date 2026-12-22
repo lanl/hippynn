@@ -110,7 +110,7 @@
              
   <h1>Source code for hippynn.custom_kernels.interaction_sums</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""</span>
-<span class="sd">Order of summation in the interaction layers of scalar HIP-NN and HIP-HOP-NN.</span>
+<span class="sd">Order of summation in the interaction layers of HIP-NN, HIP-NN-TS and HIP-HOP-NN.</span>
 
 <span class="sd">In the interaction sum VSZ, V denotes the interaction weights, S the sensitivities</span>
 <span class="sd">and Z the input features. Ordinarily we compute the environment E = SZ and then</span>
@@ -201,66 +201,14 @@
     <span class="k">return</span> <span class="nb">min</span><span class="p">(</span><span class="n">timings</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">schedule</span><span class="p">:</span> <span class="n">median</span><span class="p">(</span><span class="n">timings</span><span class="p">[</span><span class="n">schedule</span><span class="p">]))</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_select_schedule</span><span class="p">(</span><span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">angular</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""Choose the order of summation, timing both orders if necessary."""</span>
-    <span class="n">schedule</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">INTERACTION_SCHEDULE</span>
-    <span class="k">if</span> <span class="n">schedule</span> <span class="o">==</span> <span class="s2">"postmix"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">postmix</span>
-    <span class="k">if</span> <span class="n">schedule</span> <span class="o">==</span> <span class="s2">"premix"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">premix</span>
-    <span class="k">if</span> <span class="n">schedule</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"heuristic"</span><span class="p">,</span> <span class="s2">"auto"</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown INTERACTION_SCHEDULE: </span><span class="si">{</span><span class="n">schedule</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
-
-    <span class="n">n_atoms</span><span class="p">,</span> <span class="n">n_pairs</span> <span class="o">=</span> <span class="n">features</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sense</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
-    <span class="k">if</span> <span class="ow">not</span> <span class="n">n_pairs</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">postmix</span>
-    <span class="n">n_dist</span><span class="p">,</span> <span class="n">nf_out</span><span class="p">,</span> <span class="n">nf_in</span> <span class="o">=</span> <span class="n">weights</span><span class="o">.</span><span class="n">shape</span>
-    <span class="n">n_tensor</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">angular</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">angular</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
-
-    <span class="c1"># Estimate the number of multiply-adds in the forward pass. For pair p, let</span>
-    <span class="c1"># i = pair_first[p] and j = pair_second[p]. The indices k, f, a and d refer to the</span>
-    <span class="c1"># radial sensitivities, input features, output features and tensor components, respectively.</span>
-
-    <span class="c1"># Premix: Multiply the features Z by the weights V once for each atom.</span>
-    <span class="c1">#   mm:     Q[j,k,a] = sum_f V[k,a,f] Z[j,f]</span>
-    <span class="c1">#   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]</span>
-    <span class="c1">#   angsum: Y[i,d,a] += T[p,d] M[p,a]</span>
-    <span class="c1"># For scalar HIP-NN, featsum computes M and sums it directly onto atom i.</span>
-    <span class="n">premix_mm_cost</span> <span class="o">=</span> <span class="n">n_atoms</span> <span class="o">*</span> <span class="n">n_dist</span> <span class="o">*</span> <span class="n">nf_out</span> <span class="o">*</span> <span class="n">nf_in</span>
-    <span class="n">mixmsg_cost</span> <span class="o">=</span> <span class="n">n_pairs</span> <span class="o">*</span> <span class="n">nf_out</span> <span class="o">*</span> <span class="n">n_dist</span>
-    <span class="n">angsum_cost</span> <span class="o">=</span> <span class="mi">0</span> <span class="k">if</span> <span class="n">angular</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">n_pairs</span> <span class="o">*</span> <span class="n">n_tensor</span> <span class="o">*</span> <span class="n">nf_out</span>
-    <span class="n">premix_cost</span> <span class="o">=</span> <span class="n">premix_mm_cost</span> <span class="o">+</span> <span class="n">mixmsg_cost</span> <span class="o">+</span> <span class="n">angsum_cost</span>
-
-    <span class="c1"># Postmix: Compute the environment E, then multiply by V for each tensor component.</span>
-    <span class="c1">#   envsum or tensor_envsum: E[i,d,k,f] += (T[p,d] S[p,k]) Z[j,f]</span>
-    <span class="c1">#   mm:                     Y[i,d,a] = sum_{k,f} V[k,a,f] E[i,d,k,f]</span>
-    <span class="c1"># We neglect the cost of forming T*S. For scalar HIP-NN we can just take T = 1.</span>
-    <span class="n">envsum_cost</span> <span class="o">=</span> <span class="n">n_pairs</span> <span class="o">*</span> <span class="n">n_tensor</span> <span class="o">*</span> <span class="n">n_dist</span> <span class="o">*</span> <span class="n">nf_in</span>
-    <span class="n">postmix_mm_cost</span> <span class="o">=</span> <span class="n">n_atoms</span> <span class="o">*</span> <span class="n">n_tensor</span> <span class="o">*</span> <span class="n">nf_out</span> <span class="o">*</span> <span class="n">n_dist</span> <span class="o">*</span> <span class="n">nf_in</span>
-    <span class="n">postmix_cost</span> <span class="o">=</span> <span class="n">envsum_cost</span> <span class="o">+</span> <span class="n">postmix_mm_cost</span>
-
-    <span class="k">if</span> <span class="n">schedule</span> <span class="o">==</span> <span class="s2">"heuristic"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">premix</span> <span class="k">if</span> <span class="n">premix_cost</span> <span class="o">&lt;</span> <span class="n">postmix_cost</span> <span class="k">else</span> <span class="n">postmix</span>
-
-    <span class="c1"># This estimate doesn't account for memory access or for how much faster we can do</span>
-    <span class="c1"># a matrix multiplication than a sum over neighbors. Unless the estimates differ by</span>
-    <span class="c1"># more than a factor of ten, we time both ways of computing the interaction sum.</span>
-    <span class="k">if</span> <span class="n">postmix_cost</span> <span class="o">&gt;</span> <span class="mi">10</span> <span class="o">*</span> <span class="n">premix_cost</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">premix</span>
-    <span class="k">if</span> <span class="n">premix_cost</span> <span class="o">&gt;</span> <span class="mi">10</span> <span class="o">*</span> <span class="n">postmix_cost</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">postmix</span>
-
-    <span class="n">args</span> <span class="o">=</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">angular</span>
-    <span class="k">return</span> <span class="n">_time_schedules</span><span class="p">(</span><span class="n">args</span><span class="p">,</span> <span class="n">features</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
-
-
 <span class="k">def</span><span class="w"> </span><span class="nf">_schedule_key</span><span class="p">(</span><span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="n">angular</span><span class="p">):</span>
     <span class="n">n_atoms</span><span class="p">,</span> <span class="n">n_pairs</span> <span class="o">=</span> <span class="n">features</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sense</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="n">n_pairs</span><span class="p">:</span>
         <span class="k">return</span> <span class="kc">None</span>
 
     <span class="c1"># Group similar numbers of atoms and neighbors so we don't have to repeat the</span>
-    <span class="c1"># timings every time the number of atoms or pairs in a batch changes slightly.</span>
+    <span class="c1"># timings every time the number of atoms or pairs in a batch changes.</span>
+    <span class="c1"># Each bucket is built out of a power of two using bit_length.</span>
     <span class="n">degree</span> <span class="o">=</span> <span class="p">(</span><span class="n">n_pairs</span> <span class="o">+</span> <span class="n">n_atoms</span> <span class="o">-</span> <span class="mi">1</span><span class="p">)</span> <span class="o">//</span> <span class="n">n_atoms</span>
     <span class="k">return</span> <span class="p">(</span>
         <span class="n">features</span><span class="o">.</span><span class="n">device</span><span class="p">,</span>
@@ -295,18 +243,67 @@
 <span class="sd">    :return: features (n_atoms, nf_out) if angular is None, otherwise (n_atoms, n_tensor, nf_out)</span>
 <span class="sd">    """</span>
     <span class="n">args</span> <span class="o">=</span> <span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="n">pair_first</span><span class="p">,</span> <span class="n">pair_second</span><span class="p">,</span> <span class="n">angular</span>
-    <span class="c1"># Computing the cache key makes torch.compile specialize on the numbers of</span>
-    <span class="c1"># atoms and pairs, even when the order is independent of the batch size.</span>
-    <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">compiler</span><span class="o">.</span><span class="n">is_compiling</span><span class="p">()</span> <span class="ow">and</span> <span class="n">settings</span><span class="o">.</span><span class="n">INTERACTION_SCHEDULE</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"postmix"</span><span class="p">,</span> <span class="s2">"premix"</span><span class="p">):</span>
-        <span class="n">schedule</span> <span class="o">=</span> <span class="n">_select_schedule</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
-        <span class="k">return</span> <span class="n">schedule</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+    <span class="n">schedule</span> <span class="o">=</span> <span class="n">settings</span><span class="o">.</span><span class="n">INTERACTION_SCHEDULE</span>
+    <span class="k">if</span> <span class="n">schedule</span> <span class="o">==</span> <span class="s2">"postmix"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">postmix</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">schedule</span> <span class="o">==</span> <span class="s2">"premix"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">premix</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">schedule</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"heuristic"</span><span class="p">,</span> <span class="s2">"auto"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unknown INTERACTION_SCHEDULE: </span><span class="si">{</span><span class="n">schedule</span><span class="si">!r}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">n_dist</span><span class="p">,</span> <span class="n">nf_out</span><span class="p">,</span> <span class="n">nf_in</span> <span class="o">=</span> <span class="n">weights</span><span class="o">.</span><span class="n">shape</span>
+    <span class="n">n_tensor</span> <span class="o">=</span> <span class="mi">1</span> <span class="k">if</span> <span class="n">angular</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">angular</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+
+    <span class="c1"># Estimate the number of multiply-adds in the forward pass, for each atom and for each pair.</span>
+    <span class="c1"># For pair p, let i = pair_first[p] and j = pair_second[p]. The indices k, f, a and d refer to</span>
+    <span class="c1"># the radial sensitivities, input features, output features and tensor components, respectively.</span>
+
+    <span class="c1"># Premix: Multiply the features Z by the weights V once for each atom.</span>
+    <span class="c1">#   mm:     Q[j,k,a] = sum_f V[k,a,f] Z[j,f]</span>
+    <span class="c1">#   mixmsg: M[p,a] = sum_k S[p,k] Q[j,k,a]</span>
+    <span class="c1">#   angsum: Y[i,d,a] += T[p,d] M[p,a]</span>
+    <span class="c1"># For scalar HIP-NN, featsum computes M and sums it directly onto atom i.</span>
+    <span class="n">premix_peratom_cost</span> <span class="o">=</span> <span class="n">n_dist</span> <span class="o">*</span> <span class="n">nf_out</span> <span class="o">*</span> <span class="n">nf_in</span>
+    <span class="n">premix_perpair_cost</span> <span class="o">=</span> <span class="n">nf_out</span> <span class="o">*</span> <span class="n">n_dist</span> <span class="o">+</span> <span class="p">(</span><span class="mi">0</span> <span class="k">if</span> <span class="n">angular</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">n_tensor</span> <span class="o">*</span> <span class="n">nf_out</span><span class="p">)</span>
+
+    <span class="c1"># Postmix: Compute the environment E, then multiply by V for each tensor component.</span>
+    <span class="c1">#   envsum or tensor_envsum: E[i,d,k,f] += (T[p,d] S[p,k]) Z[j,f]</span>
+    <span class="c1">#   mm:                     Y[i,d,a] = sum_{k,f} V[k,a,f] E[i,d,k,f]</span>
+    <span class="c1"># We neglect the cost of building T*S. For scalar HIP-NN we can just take T = 1.</span>
+    <span class="n">postmix_peratom_cost</span> <span class="o">=</span> <span class="n">n_tensor</span> <span class="o">*</span> <span class="n">nf_out</span> <span class="o">*</span> <span class="n">n_dist</span> <span class="o">*</span> <span class="n">nf_in</span>
+    <span class="n">postmix_perpair_cost</span> <span class="o">=</span> <span class="n">n_tensor</span> <span class="o">*</span> <span class="n">n_dist</span> <span class="o">*</span> <span class="n">nf_in</span>
+
+    <span class="n">n_atoms</span><span class="p">,</span> <span class="n">n_pairs</span> <span class="o">=</span> <span class="n">features</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">sense</span><span class="o">.</span><span class="n">shape</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+    <span class="n">premix_cost</span> <span class="o">=</span> <span class="n">n_atoms</span> <span class="o">*</span> <span class="n">premix_peratom_cost</span> <span class="o">+</span> <span class="n">n_pairs</span> <span class="o">*</span> <span class="n">premix_perpair_cost</span>
+    <span class="n">postmix_cost</span> <span class="o">=</span> <span class="n">n_atoms</span> <span class="o">*</span> <span class="n">postmix_peratom_cost</span> <span class="o">+</span> <span class="n">n_pairs</span> <span class="o">*</span> <span class="n">postmix_perpair_cost</span>
+
+
+    <span class="k">if</span> <span class="n">torch</span><span class="o">.</span><span class="n">compiler</span><span class="o">.</span><span class="n">is_compiling</span><span class="p">():</span>
+        <span class="c1"># Between per-atom and per-pair costs, we guess per-pair is higher since pair sums are not dense.</span>
+        <span class="c1"># Can't dispatch on either directly while compiling, since they are dynamic sizes.</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">premix</span> <span class="k">if</span> <span class="n">premix_perpair_cost</span> <span class="o">&lt;</span> <span class="n">postmix_perpair_cost</span> <span class="k">else</span> <span class="n">postmix</span>
+        <span class="k">return</span> <span class="n">order</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
 
     <span class="n">key</span> <span class="o">=</span> <span class="n">_schedule_key</span><span class="p">(</span><span class="n">sense</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">weights</span><span class="p">,</span> <span class="n">angular</span><span class="p">)</span>
-    <span class="n">schedule</span> <span class="o">=</span> <span class="n">_schedule_cache</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">schedule</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">schedule</span> <span class="o">=</span> <span class="n">_select_schedule</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
-        <span class="n">_schedule_cache</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">schedule</span>
-    <span class="k">return</span> <span class="n">schedule</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span></div>
+    <span class="k">if</span> <span class="n">key</span> <span class="ow">in</span> <span class="n">_schedule_cache</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_schedule_cache</span><span class="p">[</span><span class="n">key</span><span class="p">](</span><span class="o">*</span><span class="n">args</span><span class="p">)</span>
+
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">n_pairs</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">postmix</span>
+    <span class="k">elif</span> <span class="n">schedule</span> <span class="o">==</span> <span class="s2">"heuristic"</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">premix</span> <span class="k">if</span> <span class="n">premix_cost</span> <span class="o">&lt;</span> <span class="n">postmix_cost</span> <span class="k">else</span> <span class="n">postmix</span>
+
+    <span class="c1"># Auto mode: time it if there is not a clear winner. (factor of 10 in flops)</span>
+    <span class="k">elif</span> <span class="n">postmix_cost</span> <span class="o">&gt;</span> <span class="mi">10</span> <span class="o">*</span> <span class="n">premix_cost</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">premix</span>
+    <span class="k">elif</span> <span class="n">premix_cost</span> <span class="o">&gt;</span> <span class="mi">10</span> <span class="o">*</span> <span class="n">postmix_cost</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">postmix</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">order</span> <span class="o">=</span> <span class="n">_time_schedules</span><span class="p">(</span><span class="n">args</span><span class="p">,</span> <span class="n">features</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+
+    <span class="n">_schedule_cache</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">order</span>
+    <span class="k">return</span> <span class="n">order</span><span class="p">(</span><span class="o">*</span><span class="n">args</span><span class="p">)</span></div>
 
 </pre></div>
 

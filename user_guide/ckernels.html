@@ -273,7 +273,7 @@ sums, you could do the following:</p>
 <span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">set_custom_kernels</span><span class="p">(</span><span class="s2">"auto"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>For HIP-NN-TS and the postmix calculation in HIP-HOP-NN, with automatic selection we try <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code>
+<p>For the postmix calculation in HIP-NN-TS and HIP-HOP-NN, with automatic selection we try <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code>
 first, then the fused tensor kernel (<code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code>), then <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code> and finally <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.
 <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code> use the triton and mps implementations of indexmul,
 respectively, independently of <code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span></code>.
@@ -363,11 +363,8 @@ backwards pass and again in the double-backwards pass when training to forces.</
 <p>For pytorch we try <code class="docutils literal notranslate"><span class="pre">&quot;pytorch_compile&quot;</span></code> first, then <code class="docutils literal notranslate"><span class="pre">&quot;pytorch_raw&quot;</span></code>. Both use the
 same differentiation rules. In <code class="docutils literal notranslate"><span class="pre">&quot;pytorch_compile&quot;</span></code> we use <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> on the
 three sums individually, not on their differentiation rules. We only register this
-implementation if pytorch reports that it supports Inductor and we can set up <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code>.</p>
-<p>This check doesn’t test your C++ compiler. PyTorch does the actual compilation when you
-call each sum, so compiler errors at that point still propagate. For example, if your
-compiler doesn’t support C++20, set <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;pytorch_raw&quot;</span></code> to use the
-uncompiled sums.</p>
+implementation if pytorch reports that it supports Inductor and we can set up <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code>.
+If compiule fails at runtime, set <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;pytorch_raw&quot;</span></code> to use the uncompiled sums.</p>
 <p>Custom kernels can be set ahead of time using <a class="reference internal" href="settings.html"><span class="doc">Library Settings</span></a> and dynamically
 using <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a>.</p>
 </section>
@@ -410,8 +407,8 @@ interaction layer of a network with very few elements.</p>
 <p>We refer to these two orders of summation as <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;premix&quot;</span></code>, respectively.
 You can select either one using <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>. The default is <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.
 Changing the order does not change the network or its parameters, although there can be
-differences due to roundoff. This setting applies to scalar HIP-NN and HIP-HOP-NN, but not
-to the vector and quadrupole interaction layers of HIP-NN-TS or to the calculation of invariants.</p>
+differences due to roundoff. This setting applies to HIP-NN, HIP-NN-TS and HIP-HOP-NN, but not
+to the calculation of invariants.</p>
 <p>If you would rather not choose the order yourself, there are two other options:</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">&quot;heuristic&quot;</span></code> estimates the number of multiplications and additions in the forward pass
@@ -425,12 +422,11 @@ for the same layer dimensions, device and floating point type. To choose again, 
 changing <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>, call <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.clear_caches()</span></code>.</p>
 <p>With <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, if one order runs out of memory during timing, we issue a warning and
 select the other. We do not switch orders if the forward pass itself fails.</p>
-<p>Both options use <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> if there are no pairs. Neither takes the time for the backwards
+<p>In eager mode both options use <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> if there are no pairs. Neither takes the time for the backwards
 pass into account. With <code class="docutils literal notranslate"><span class="pre">&quot;heuristic&quot;</span></code> we only run one of the two calculations, but there
 may still be some start-up time associated with compilation and autotuning of the kernels.</p>
-<p>If you use <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> with <code class="docutils literal notranslate"><span class="pre">fullgraph=True</span></code>, we recommend setting
-<code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;premix&quot;</span></code>. With <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> we may have to
-time both orders if we haven’t already chosen one, and pytorch can’t trace the timings.</p>
+<p>If you are running <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code>, a dynamic shape can’t be used to define dispatch,
+so the dispatch will estimate using a simplified heurstic that doesn’t require dynamic shapes.</p>
 </section>
 <section id="the-indexmul-kernel">
 <h2>The indexmul Kernel<a class="headerlink" href="#the-indexmul-kernel" title="Link to this heading"></a></h2>

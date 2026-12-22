@@ -216,13 +216,13 @@ If possible, this is indicated in the <cite>dynamic</cite> column in the followi
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
 </tr>
 <tr class="row-odd"><td><p>USE_INDEXMUL_KERNELS</p></td>
-<td><p>Override USE_CUSTOM_KERNELS for indexmul, used in HIP-HOP-NN premix and when USE_ENV_KERNELS is set to indexmul.</p></td>
+<td><p>Override USE_CUSTOM_KERNELS for indexmul, used in HIP-NN-TS and HIP-HOP-NN premix and when USE_ENV_KERNELS is set to indexmul.</p></td>
 <td><p>auto, true, false, pytorch, sparse, numba, triton, mps</p></td>
 <td><p>auto</p></td>
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
 </tr>
 <tr class="row-even"><td><p>INTERACTION_SCHEDULE</p></td>
-<td><p>Whether to multiply the features by the interaction weights before or after summing over neighbors in scalar HIP-NN and HIP-HOP-NN. See <a class="reference internal" href="ckernels.html"><span class="doc">Custom Kernels</span></a>.</p></td>
+<td><p>Whether to multiply the features by the interaction weights before or after summing over neighbors in HIP-NN, HIP-NN-TS and HIP-HOP-NN. See <a class="reference internal" href="ckernels.html"><span class="doc">Custom Kernels</span></a>.</p></td>
 <td><p>postmix, premix, heuristic, auto</p></td>
 <td><p>auto</p></td>
 <td><p>Call <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.clear_caches" title="hippynn.custom_kernels.clear_caches"><code class="xref py py-func docutils literal notranslate"><span class="pre">clear_caches()</span></code></a> after changing this setting.</p></td>
@@ -234,7 +234,7 @@ If possible, this is indicated in the <cite>dynamic</cite> column in the followi
 <td><p>Call <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.clear_caches" title="hippynn.custom_kernels.clear_caches"><code class="xref py py-func docutils literal notranslate"><span class="pre">clear_caches()</span></code></a> after changing this setting.</p></td>
 </tr>
 <tr class="row-even"><td><p>USE_TENSOR_ENV_KERNELS</p></td>
-<td><p>Override USE_CUSTOM_KERNELS for tensor_envsum in HIP-NN-TS and the postmix calculation in HIP-HOP-NN.</p></td>
+<td><p>Override USE_CUSTOM_KERNELS for tensor_envsum in the postmix calculation in HIP-NN-TS and HIP-HOP-NN.</p></td>
 <td><p>auto, true, false, pytorch, envsum, triton, triton_indexmul, mps_indexmul</p></td>
 <td><p>auto</p></td>
 <td><p>Not directly, use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a></p></td>
