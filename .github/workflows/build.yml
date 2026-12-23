@@ -56,8 +56,7 @@ jobs:
       env:
         HIPPYNN_USE_CUSTOM_KERNELS: "false"
 
-  # The ML-IAP tests with LAMMPS, which the build job doesn't have. conda-forge's Linux CPU builds of LAMMPS include
-  # its Python ML-IAP coupling, but not KOKKOS, so the kokkos code paths run on stand-ins only.
+  # conda-forge's CPU LAMMPS has no KOKKOS, so the KOKKOS tests skip here.
   lammps:
     runs-on: ubuntu-latest
     defaults:
@@ -82,11 +81,10 @@ jobs:
         python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
         python -m pip install .[tests]
 
-    # test_mliap_runs_in_lammps skips without a usable LAMMPS, which would look like a pass.
-    - name: Check LAMMPS can run hippynn's ML-IAP
+    - name: Check LAMMPS can run ML-IAP, so the tests don't just skip
       run: |
         python - <<'PY'
-        import lammps.mliap.mliap_unified_abc  # As test_mliap_runs_in_lammps does.
+        import lammps.mliap.mliap_unified_abc
         from lammps import lammps
         instance = lammps(cmdargs=["-log", "none", "-screen", "none", "-nocite"])
         assert instance.has_style("pair", "mliap"), "this LAMMPS has no mliap pair style"

@@ -1,5 +1,4 @@
 import functools
-import math
 
 import numpy as np
 import warnings
@@ -9,6 +8,7 @@ from ase.calculators.calculator import compare_atoms, PropertyNotImplementedErro
 
 from hippynn.graphs import find_relatives, find_unique_relative, get_subgraph, copy_subgraph, replace_node, GraphModule
 from hippynn.graphs.gops import check_link_consistency
+from hippynn.tools import check_valid_unit
 
 from hippynn.graphs.nodes.base.node_functions import NodeOperationError, NodeNotFound
 from hippynn.graphs.nodes.base import InputNode
@@ -231,11 +231,7 @@ class HippynnCalculator(Calculator): # Calculator inheritance required for ASE M
             distance unit used in training. If not given, defaults to Angstrom
         """
 
-        if dist_unit is not None and not (math.isfinite(dist_unit) and dist_unit > 0):
-            raise ValueError(
-                f"dist_unit must be a positive, finite number, the model's distance unit in ASE distance units "
-                f"(e.g. ase.units.Bohr for a model in Bohr), not {dist_unit!r}."
-            )
+        check_valid_unit(dist_unit)
 
         self.min_radius, self.species_set, self.implemented_properties, self.module, self.pbc = setup_ASE_graph(
             energy, charges=charges, extra_properties=extra_properties, species_set=species_set,indexer=indexer,

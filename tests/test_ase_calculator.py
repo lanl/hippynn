@@ -69,7 +69,7 @@ def test_ase_calculator_converts_distances_with_dist_unit(length, pbc):
 
 @pytest.mark.parametrize("dist_unit", [0.0, -1.0, float("nan"), float("inf"), float("-inf")])
 def test_ase_calculator_rejects_a_dist_unit_that_is_not_positive_and_finite(energy_node, dist_unit):
-    with pytest.raises(ValueError, match="dist_unit must be a positive, finite number"):
+    with pytest.raises(ValueError, match="must be a positive, finite number"):
         HippynnCalculator(energy_node, dist_unit=dist_unit)
 
 
