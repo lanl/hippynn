@@ -49,7 +49,7 @@ def setup_LAMMPS_graph(energy):
     in_pair_coord.index_state = IdxType.Pairs
     in_nlocal = InputNode("nlocal")
     in_nlocal.index_state = IdxType.Scalar
-    pair_dist = VecMag("pair_dist", in_pair_coord)
+    pair_dist = VecMag("pair_dist", in_pair_coord, keepdim=False)  # Pair distances are 1-d.
     mapped_pair_first = ReIndexAtomNode("pair_first_internal", (in_pair_first, inv_real_atoms))
     mapped_pair_second = ReIndexAtomNode("pair_second_internal", (in_pair_second, inv_real_atoms))
 

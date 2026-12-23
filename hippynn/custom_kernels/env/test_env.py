@@ -1,6 +1,7 @@
 """
 Test module for verifying implementation correctness against pytorch.
 """
+
 import platform
 import warnings
 import time
@@ -35,9 +36,18 @@ except ImportError:
     env_sparse = None
 
 
-def get_simulated_data(
-    n_systems, n_atoms, atom_prob, n_features, n_nu, printinfo=False, dtype=None, device=torch.device("cpu"), randomize_order=False,
-        use_duplicate=False,
+def get_simulated_tensor_data(
+    n_systems,
+    n_atoms,
+    atom_prob,
+    n_features,
+    n_nu,
+    n_alpha=1,
+    printinfo=False,
+    dtype=None,
+    device=torch.device("cpu"),
+    randomize_order=False,
+    use_duplicate=False,
 ):
     """
     Get semi-realistic test data for hipnn.
@@ -47,6 +57,9 @@ def get_simulated_data(
     n_features  : number of features on e
     ach atom
     n_nu        : number of sensitivity functions
+    n_alpha     : number of tensor components of each pair
+
+    Returns the tensor components, sensitivities, features, pair_first and pair_second.
 
     Differences from real data:
         1)  Occupied atoms are (usually) first in the real arrays.
@@ -69,6 +82,9 @@ def get_simulated_data(
 
         4)  Note that pairs never consist of the same atom repeatedly, that is,
             for all atoms i, (i,i) is not a pair.
+
+        5)  Tensor components are random rather than functions of the pair displacement.
+            With a single component we use ones, i.e. plain sensitivities.
 
     """
     if dtype is None:
@@ -122,6 +138,10 @@ def get_simulated_data(
 
     on_sensitivites = np.random.choice([True, False], p=[3 / n_nu, 1 - 3 / n_nu], size=(n_pairs, n_nu))
     pair_sensitivites = np.random.random(size=(n_pairs, n_nu)) * on_sensitivites
+    if n_alpha == 1:
+        pair_tensors = np.ones((n_pairs, 1))
+    else:
+        pair_tensors = np.random.uniform(-1, 1, size=(n_pairs, n_alpha))
     assert not (pair_first == pair_second).any()
     if printinfo:
         print("Number of systems:", n_systems)
@@ -129,24 +149,47 @@ def get_simulated_data(
         print("Fraction of real atoms:", atom_prob)
         print("Number of features:", n_features)
         print("Number of sensitivities:", n_nu)
+        print("Number of tensor components:", n_alpha)
         print("Total atoms:", n_real)
         print("Total pairs:", n_pairs)
         # print("Total (any) atom pairs:",n_atoms**2*n_systems)
         # print("Total (nonblank) atom pairs:",(sysatom_presence[:,np.newaxis,:]*sysatom_presence[:,:,np.newaxis]).sum())
+    pair_tensors = torch.tensor(pair_tensors).to(dtype=dtype, device=device)
     pair_sense = torch.tensor(pair_sensitivites).to(dtype=dtype, device=device)
     features = torch.tensor(atom_features).to(dtype=dtype, device=device)
     pair_first = torch.tensor(pair_first).to(device=device)
     pair_second = torch.tensor(pair_second).to(device=device)
-    return pair_sense, features, pair_first, pair_second
+    return pair_tensors, pair_sense, features, pair_first, pair_second
 
 
-TEST_TINY_PARAMS = dict(n_systems=2, n_atoms=3, atom_prob=1.0, n_features=5, n_nu=7)
-TEST_SMALL_PARAMS = dict(n_systems=10, n_atoms=30, atom_prob=0.7, n_features=10, n_nu=20)
-TEST_MEDIUM_PARAMS = dict(n_systems=100, n_atoms=30, atom_prob=0.7, n_features=20, n_nu=20)
-TEST_LARGE_PARAMS = dict(n_systems=1000, n_atoms=30, atom_prob=0.7, n_features=80, n_nu=20)
-TEST_MEGA_PARAMS = dict(n_systems=500, n_atoms=30, atom_prob=0.7, n_features=128, n_nu=100)
-TEST_ULTRA_PARAMS = dict(n_systems=500, n_atoms=30, atom_prob=0.7, n_features=128, n_nu=320)
-TEST_GIGA_PARAMS = dict(n_systems=32, n_atoms=30, atom_prob=0.7, n_features=512, n_nu=320)
+def tensor_sensitivities(pair_tensors, pair_sense):
+    """
+    Outer product of the tensor components and sensitivities of each pair, flattened
+    to (n_pairs, n_alpha * n_nu) as in the pytorch implementation of tensor_envsum.
+    """
+    return (pair_tensors.unsqueeze(2) * pair_sense.unsqueeze(1)).flatten(1)
+
+
+def get_simulated_data(*args, **kwargs):
+    """
+    As get_simulated_tensor_data, but we multiply the sensitivities by the tensor components
+    so that we can use them in envsum, as in the original implementation of tensor_envsum.
+
+    Returns the sensitivities (n_pairs, n_alpha * n_nu), features, pair_first and pair_second.
+    """
+    pair_tensors, pair_sense, features, pair_first, pair_second = get_simulated_tensor_data(*args, **kwargs)
+    return tensor_sensitivities(pair_tensors, pair_sense), features, pair_first, pair_second
+
+
+# The larger configurations have tensor components, e.g. 16 for l_max=3 in HIP-HOP-NN.
+# The environment sums use n_alpha * n_nu sensitivities.
+TEST_TINY_PARAMS = dict(n_systems=2, n_atoms=3, atom_prob=1.0, n_features=5, n_nu=7, n_alpha=1)
+TEST_SMALL_PARAMS = dict(n_systems=10, n_atoms=30, atom_prob=0.7, n_features=10, n_nu=20, n_alpha=1)
+TEST_MEDIUM_PARAMS = dict(n_systems=100, n_atoms=30, atom_prob=0.7, n_features=20, n_nu=20, n_alpha=1)
+TEST_LARGE_PARAMS = dict(n_systems=1000, n_atoms=30, atom_prob=0.7, n_features=80, n_nu=20, n_alpha=1)
+TEST_MEGA_PARAMS = dict(n_systems=500, n_atoms=30, atom_prob=0.7, n_features=128, n_nu=20, n_alpha=5)
+TEST_ULTRA_PARAMS = dict(n_systems=500, n_atoms=30, atom_prob=0.7, n_features=128, n_nu=20, n_alpha=16)
+TEST_GIGA_PARAMS = dict(n_systems=32, n_atoms=30, atom_prob=0.7, n_features=512, n_nu=20, n_alpha=16)
 TEST_PARAMS = dict(
     tiny=TEST_TINY_PARAMS,
     small=TEST_SMALL_PARAMS,
@@ -162,6 +205,11 @@ TEST_PARAMS = dict(
 
 
 class EnvOpsTester:
+    registry = MessagePassingKernels
+    # Implementations for the --all-gpu and --all-cpu options of test_speed_env.
+    gpu_implementations = ("sparse", "numba", "cupy", "triton")
+    cpu_implementations = ("sparse", "pytorch_compile", "pytorch_raw", "numba")
+
     def __init__(self, name: str, suspicious_deviation: int = 0.5):
         implementation = MessagePassingKernels.get_implementation(name)
         self.envsum = implementation.envsum
@@ -322,11 +370,10 @@ class EnvOpsTester:
         print("Checking forward methods on large data {} times...".format(n_large), flush=True)
         self.check_allclose(repeats=n_large, use_large=True, device=device)
         print("Passed large tensor forward checks!")
-        
-        return 
 
+        return
 
-    def check_speed(self, n_repetitions=10, device=torch.device("cpu"), data_size=TEST_LARGE_PARAMS, compare_against="pytorch"):
+    def check_speed(self, n_repetitions=10, device=torch.device("cpu"), data_size=TEST_LARGE_PARAMS, compare_against="pytorch_raw"):
 
         comparison_impl = MessagePassingKernels.get_implementation(compare_against)
         comp_envsum = comparison_impl.envsum
@@ -368,24 +415,36 @@ class EnvOpsTester:
                 with tf.add():
                     self.featsum(env, sense, pfirst, psecond)
         print()  # Newline to terminate the '...' printing
-        for t in [tne, tns, tnf] + [te, ts, tf]:
-            print("Mean {} time: {} Median: {}".format(t.name, t.mean_elapsed, t.median_elapsed))
-        for tn, t in zip([tne, tns, tnf], [te, ts, tf], strict=True):
-            print("{} Speedup: {}".format(t.name, tn.median_elapsed / t.median_elapsed))
+        return speed_summary([te, ts, tf], [tne, tns, tnf], compare_against)
 
-        tnsum = sum(x.median_elapsed for x in [tne, tns, tnf])
-        tsum = sum(x.median_elapsed for x in [te, ts, tf])
-        print("Overall {} time: {}".format(compare_against, tnsum))
-        print("Overall time now: {}".format(tsum))
-        print("Overall speedup: {}".format(tnsum / tsum))
-        new_results = [t.to_dict() for t in [tne, tns, tnf]]
-        compare_results = [t.to_dict() for t in [te, ts, tf]]
-        return new_results, compare_results
+
+def speed_summary(timers, comparison_timers, compare_against):
+    """
+    Prints the times and speedups for each operation and overall.
+
+    :param timers: TimerHolder for each operation of the tested implementation
+    :param comparison_timers: TimerHolder for the same operations of the comparison implementation
+    :param compare_against: name of the comparison implementation
+    :return: lists of timing dictionaries for the tested and comparison implementations
+    """
+    for t in comparison_timers + timers:
+        print("Mean {} time: {} Median: {}".format(t.name, t.mean_elapsed, t.median_elapsed))
+    for tn, t in zip(comparison_timers, timers, strict=True):
+        print("{} Speedup: {}".format(t.name, tn.median_elapsed / t.median_elapsed))
+
+    tnsum = sum(x.median_elapsed for x in comparison_timers)
+    tsum = sum(x.median_elapsed for x in timers)
+    print("Overall {} time: {}".format(compare_against, tnsum))
+    print("Overall time now: {}".format(tsum))
+    print("Overall speedup: {}".format(tnsum / tsum))
+    return [t.to_dict() for t in timers], [t.to_dict() for t in comparison_timers]
 
 
 def safe_synchronize():
     if torch.cuda.is_available():
         torch.cuda.synchronize()
+    if torch.backends.mps.is_available():
+        torch.mps.synchronize()
     return
 
 
@@ -497,11 +556,8 @@ def main(args=None):
         compare_impl = MessagePassingKernels.get_implementation(args.compare_against)
     correctness = not args.no_correctness
 
-
     # Standard test numbers.
     speed_tests = dict(mega=3, large=5, medium=100, small=100)
-    # if compare_against == 'pytorch':
-    #     del speed_tests['mega']  # This takes about 15s/iteration on CPU
 
     if test_gpu:
         print("Running GPU tests.")
@@ -530,7 +586,7 @@ def main(args=None):
             print("Numba indicates less than 30GB free GPU memory -- skipping mega system test")
 
         # Note: base pytorch implementation will error on ultra configurations.
-        use_ultra = (not correctness) and use_verylarge_gpu and (compare_against.lower() != "pytorch")
+        use_ultra = (not correctness) and use_verylarge_gpu and not compare_against.lower().startswith("pytorch_")
         if use_ultra:
             gpu_speed_tests = dict(giga=20, ultra=20, **gpu_speed_tests)
 
@@ -560,7 +616,7 @@ def main(args=None):
             print("Skipped speed tests.")
     else:
         print("Skipped CPU tests.")
-    
+
     return
 
 
@@ -590,9 +646,9 @@ def parse_args():
     parser.add_argument(
         "--compare-against",
         type=str,
-        default="pytorch",
+        default="pytorch_raw",
         help="""
-    Implementation to compare speed with. Options are: pytorch, numba, cupy, triton
+    Implementation to compare speed with (default: pytorch_raw).
     Correctness is always compared against pytorch.
     """,
     )
@@ -613,7 +669,6 @@ def parse_args():
     stress-test a new implementation against corner-cases.
     """,
     )
-
 
     args = parser.parse_args()
     return args

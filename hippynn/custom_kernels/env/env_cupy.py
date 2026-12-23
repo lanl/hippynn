@@ -1,16 +1,19 @@
 """
 Cupy implementation of envsum custom kernels for GPU.
 """
+
 import warnings
 import torch
 import cupy
 
 if not cupy.cuda.is_available():
     if torch.cuda.is_available():
-        warnings.warn("Cupy is installed but cupy.cuda.is_available() returned False. "
-                      "Custom kernels will most likely fail on GPU tensors. ")
+        warnings.warn(
+            "Cupy is installed but cupy.cuda.is_available() returned False. " "Custom kernels will most likely fail on GPU tensors. "
+        )
 
-# If numba is available, this implementation will default to numba on CPU. If not, use vanilla pytorch.
+# Use numba on the CPU. Note that the pytorch fallback below doesn't let us
+# use cupy without numba, since we also import the wrappers from env_numba.
 try:
     from .env_numba import new_envsum as envsum_alternative, new_sensesum as sensesum_alternative, new_featsum as featsum_alternative
 except ImportError:
@@ -147,15 +150,16 @@ class CupyGPUKernel:
     def __call__(self, dtype, BPG, TPB, array_args, shape_args):
 
         out_array = array_args[-1]
-        array_args = [cupy.asarray(a.detach().contiguous()).ravel() for a in array_args]
-        args = (*array_args, *shape_args)
+        with cupy.cuda.Stream.from_external(torch.cuda.current_stream(out_array.device)):
+            array_args = [cupy.asarray(a.detach().contiguous()).ravel() for a in array_args]
+            args = (*array_args, *shape_args)
 
-        if dtype == torch.float32:
-            self.kernel32(BPG, TPB, args)
-        elif dtype == torch.float64:
-            self.kernel64(BPG, TPB, args)
-        else:
-            raise ValueError("Bad dtype: {}".format(dtype))
+            if dtype == torch.float32:
+                self.kernel32(BPG, TPB, args)
+            elif dtype == torch.float64:
+                self.kernel64(BPG, TPB, args)
+            else:
+                raise ValueError("Bad dtype: {}".format(dtype))
 
         return out_array
 
@@ -168,9 +172,7 @@ class CupyEnvsum(CupyGPUKernel):
         if dev.type == "cpu":
             return envsum_alternative(sense, feat, pfirst, psecond)
 
-        psecond_hold = psecond
-        argsort, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond])
-        resort_pairs_cached(psecond_hold, [])
+        _, atom1_ids, atom1_starts, pfirst, (sense, psecond) = resort_pairs_cached(pfirst, [sense, psecond], feat.shape[0])
 
         n_pairs, n_nu = sense.shape
         n_atoms, n_feat = feat.shape
@@ -241,9 +243,7 @@ class CupyFeatsum(CupyGPUKernel):
         if dev.type == "cpu":
             return featsum_alternative(env, sense, pfirst, psecond)
 
-        pfirst_hold = pfirst
-        argsort, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst])
-        resort_pairs_cached(pfirst_hold, [])
+        _, atom2_ids, atom2_starts, psecond, (sense, pfirst) = resort_pairs_cached(psecond, [sense, pfirst], env.shape[0])
 
         (n_pairs,) = pfirst.shape
         n_atoms, n_nu, n_feat = env.shape

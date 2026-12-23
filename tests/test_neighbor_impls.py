@@ -18,6 +18,29 @@ from hippynn.interfaces.ase_interface import ASEPairNode
 from test_sparse_neighbors import _torch_device, canonicalize_outs
 
 
+def test_padded_neighlist():
+    from hippynn.layers.pairs.indexing import padded_neighlist
+
+    # Unsorted pairs with leading, interior and trailing isolated atoms.
+    device = _torch_device()
+    atoms = torch.empty(5, device=device)
+    i, j = torch.tensor([[3, 1, 3], [4, 3, 0]], device=device)
+    coords = torch.arange(9, device=device, dtype=torch.float32).reshape(3, 3).requires_grad_()
+    neighbors, vectors = padded_neighlist(i, j, coords, atoms)
+    assert neighbors.tolist() == [[-1, -1], [3, -1], [-1, -1], [0, 4], [-1, -1]]
+    expected = coords.new_zeros((5, 2, 3))
+    expected[1, 0] = coords[1]
+    expected[3, 0] = coords[2]
+    expected[3, 1] = coords[0]
+    torch.testing.assert_close(vectors, expected)
+    vectors.square().sum().backward()
+    torch.testing.assert_close(coords.grad, 2 * coords)
+
+    neighbors, vectors = padded_neighlist(i[:0], j[:0], coords[:0], atoms)
+    assert neighbors.shape == (5, 0)
+    assert vectors.shape == (5, 0, 3)
+
+
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
 @pytest.mark.parametrize("cutoff,supercell", [(1.8, 1), (3.99, 2)])
 @pytest.mark.parametrize(

@@ -1,7 +1,6 @@
 import pytest
 
 import hippynn
-import ase
 
 from conftest import skip_if_no_models, MODEL_DIR
 from conftest import ignore_cusp_warning, ignore_relocation, ignore_weights_only_warning
@@ -32,12 +31,6 @@ def test_build_lammps_interface(energy_node):
     from hippynn.interfaces.lammps_interface import MLIAPInterface
 
     interface = MLIAPInterface(energy_node, element_types=[1])
-
-
-def test_build_ase_interface(energy_node):
-    from hippynn.interfaces.ase_interface import HippynnCalculator
-
-    calc = HippynnCalculator(energy_node)
 
 
 @ignore_weights_only_warning

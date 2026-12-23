@@ -36,7 +36,7 @@ from .graphs.nodes import inputs, targets, loss, pairs, physics, indexers, pairs
 from .graphs.nodes import networks as network_nodes
 
 from . import pretraining
-from .pretraining import hierarchical_energy_initialization
+from .pretraining import hierarchical_energy_initialization, hierarchical_charge_initialization
 
 # Database loading
 from . import databases

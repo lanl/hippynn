@@ -159,13 +159,11 @@ def padded_neighlist(pair_first, pair_second, pair_coord, atom_array):
 
     if pair_first.shape[0] == 0:  # empty neighbors list
         dev = pair_coord.device
-        rijlist_pad = torch.empty((n_atoms, 0, 3), device=dev, dtype=pair_coord.dtype)
+        rijlist_pad = pair_coord.reshape(n_atoms, 0, 3)
         jlist_pad = torch.empty((n_atoms, 0), device=dev, dtype=torch.int64)
         return jlist_pad, rijlist_pad
 
     with torch.no_grad():
-        nneigh_max = torch.unique(pair_first, return_counts=True)[1].max()
-
         # Sorting pair list
         # Note, this isn't quite what resort_pairs does,
         # because resort_pairs only sorts on the first index
@@ -174,31 +172,24 @@ def padded_neighlist(pair_first, pair_second, pair_coord, atom_array):
         # todo: possibly, just ensure a good sorting order for all pair finders.
         # todo: possibly, include cell offset information.
         # then this could be used to cache pairs without sparse tensors.
-        ind = n_atoms * pair_first + pair_second
+        # For more than about 45,000 atoms the sort key can overflow int32.
+        ind = n_atoms * pair_first.long() + pair_second
         sort = torch.argsort(ind)
         ilist = pair_first[sort]
         jlist = pair_second[sort]
-        pair_coord = pair_coord[sort]
 
-        #  List of where new i's start
-        i_vals, istart = get_id_and_starts(ilist)
-        istart = istart[:-1]
-
-        # Relative index for j values
-        # When boundaries of i-atoms are not crossed, we increment by 1
-        diffrelj = torch.ones(len(jlist), dtype=jlist.dtype, device=jlist.device)
-        # When boundaries of i-atoms are crossed, we decrement by the difference
-        # in the i-atom position.
-        diffrelj[istart[1:]] -= torch.diff(istart)
-        # By summing the increments we get the index of j in the padded neighbors list
-        jrellist = torch.cumsum(diffrelj, dim=0) - 1
+        # Dense row pointers include isolated atoms. Subtract each atom's first
+        # pair position to get the column of each neighbor in the padded list.
+        _, istart = get_id_and_starts(ilist, n_atoms)
+        jrellist = torch.arange(len(jlist), device=jlist.device) - istart[ilist]
+        nneigh_max = torch.diff(istart).max().item()
 
         # Build Padded neighbor list and padded rij
         jlist_pad = -torch.ones(n_atoms, nneigh_max, dtype=ilist.dtype, device=ilist.device)
         jlist_pad[ilist, jrellist] = jlist
 
     rijlist_pad = torch.zeros(n_atoms, nneigh_max, 3, dtype=pair_coord.dtype, device=pair_coord.device)
-    rijlist_pad[ilist, jrellist] = pair_coord
+    rijlist_pad[ilist, jrellist] = pair_coord[sort]
 
     return jlist_pad, rijlist_pad
 

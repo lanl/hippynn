@@ -37,6 +37,18 @@ Breaking changes:
   whose ``_lock_device`` moved to ``hippynn.custom_kernels.utils``. ``calc_invariants`` moved to
   ``hippynn.custom_kernels.polynomials.polynomials_pytorch``. ``calc_invariants`` can
   still be imported from ``hippynn.layers.hiplayers.tensors``.
+- ``USE_CUSTOM_KERNELS="sparse"`` and ``set_custom_kernels("sparse")`` are no longer
+  accepted. Use ``USE_ENV_KERNELS="sparse"`` instead. ``CUSTOM_KERNELS_AVAILABLE``
+  now lists packages. ``set_custom_kernels()`` and ``CUSTOM_KERNELS_ACTIVE`` now report
+  the selected package rather than an individual kernel implementation. For the available
+  implementations of the environment sums, use ``MessagePassingKernels.get_available_implementations()``.
+- The pytorch environment sums are now registered as ``"pytorch_compile"`` and ``"pytorch_raw"``.
+  With ``USE_ENV_KERNELS="pytorch"`` we try them in that order. Set ``USE_ENV_KERNELS="pytorch_raw"``
+  to use the sums without ``torch.compile``.
+- For authors of custom kernels, ``MessagePassingKernels`` no longer takes a ``compiler``
+  argument, and ``wrap_envops`` takes the implementation name as its first argument.
+  ``get_id_and_starts``, ``resort_pairs`` and ``resort_pairs_cached`` now require the
+  number of atoms (``output_size``) and include atoms with no neighbors in the result.
 - ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
   Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
   Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
@@ -46,6 +58,19 @@ Breaking changes:
 - ``MLIAPInterface`` now applies ``distance_unit`` as documented, as the model's distance unit in
   LAMMPS units, and to the cutoff as well. Results with a ``distance_unit`` other than 1 change;
   saved interfaces are converted when loaded.
+- Newly built ``VecMag`` nodes and modules keep the magnitude dimension (``keepdim=True``), giving e.g. shape
+  ``(n_systems, 1)`` like other system-level quantities. Pass ``keepdim=False`` for the old 1-d output.
+  Pickled modules, state dicts, and ``savegraph`` records saved before this change keep the old behavior.
+- ``VecMag`` takes the magnitude over the last dimension rather than dimension 1. This is the same for
+  ``(n, 3)`` inputs, and also handles e.g. padded forces ``(n_systems, n_atoms, 3)`` and multi-target dipoles.
+- ``AtomizationEnergy`` no longer decays its initial weights when constructed, and no longer accepts a
+  ``decay_factor`` argument. Call ``hierarchical_energy_initialization`` on it instead, which applies the decay
+  without an E0 fit (no database is needed).
+- ``HChargeNode`` computes all the hierarchicality forms of ``HEnergyNode``: it gains the ``hierarchicality``
+  (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now requires the system index and number
+  of systems as inputs. Models with ``HChargeNode`` saved before this change cannot be loaded.
+  The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
+  deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
 
 New Features:
 -------------
@@ -95,8 +120,57 @@ New Features:
   kernel (``custom_kernels.tensor_envsum``) and polynomial evaluation of the HIP-HOP-NN
   invariants (``custom_kernels.hop_invariants``), which also has a numba implementation for CPU.
   ``USE_POLYNOMIAL_KERNELS="triton_parallel"`` evaluates each polynomial in a separate triton program.
-- Added the ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``
-  settings, which override ``USE_CUSTOM_KERNELS`` for each family of custom kernels.
+- Registered the accelerated environment sums, tensor products, indexed bilinear products
+  and polynomial evaluations as pytorch custom operators for use with ``torch.compile``.
+- Added ``custom_kernels.indexmul``. With automatic selection we try triton, numba,
+  sparse pytorch and dense pytorch in that order.
+  Set ``USE_ENV_KERNELS="indexmul"`` to use it for ``envsum``, ``sensesum`` and ``featsum``.
+- ``custom_kernels.tensor_envsum`` now prefers ``"triton_indexmul"`` when available.
+  Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` for the ordinary environment sum
+  or ``"triton"`` for the fused tensor kernel.
+- Added a Metal implementation of ``custom_kernels.indexmul`` for Apple GPUs (``"mps"``),
+  using ``torch.mps.compile_shader``. With automatic selection we prefer it to numba,
+  and ``envsum``, ``sensesum``, ``featsum`` and ``tensor_envsum`` use it through ``"mps_indexmul"``.
+  Previously automatic selection on Apple GPUs chose numba for the environment sums, which
+  failed for tensors on the GPU. It supports
+  single and half precision and bfloat16, and uses numba on the CPU if it is available.
+- Added a Metal implementation of ``custom_kernels.hop_invariants`` for Apple GPUs (``"mps"``),
+  which generates the same code as ``"triton_codegen"`` in the Metal shading language.
+  With automatic selection we prefer it to numba. It supports the same floating point types
+  as the Metal indexmul.
+- In HIP-NN, HIP-NN-TS and HIP-HOP-NN we can now multiply the features by the interaction
+  weights before summing over neighbors (``INTERACTION_SCHEDULE="premix"``) or afterwards
+  (``"postmix"``). Use ``"heuristic"`` or ``"auto"`` (the default) to choose the order for each layer.
+  Inside ``torch.compile``, these two compare the cost for each pair rather than timing both orders.
+  HIP-NN-TS models saved before ``cusp_reg`` was a parameter can have forces that are sensitive to
+  roundoff for symmetric structures. Use ``"postmix"`` to reproduce earlier results for them.
+- Added ``TRITON_AUTOTUNE`` to control how many configurations to try for the triton
+  interaction kernels (``"off"``, ``"fast"``, ``"moderate"`` or ``"full"``). The default is ``"fast"``.
+- Use ``custom_kernels.clear_caches()`` to clear the cached pair orderings, interaction
+  schedules, polynomial tables and evaluators, and triton tuning choices.
+- Added higher-order contractions to the HIP-HOP-NN polynomial kernels.
+  ``USE_POLYNOMIAL_KERNELS="triton_codegen"`` generates triton code for the invariants
+  and their derivatives using Gluon. This is now the default on NVIDIA GPUs when Gluon is available.
+- ``USE_CUSTOM_KERNELS="auto"`` now selects an implementation independently for each
+  family of kernels. For the ordinary environment sums we now prefer cupy to numba
+  when triton is unavailable. The ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``, ``USE_INDEXMUL_KERNELS``
+  and ``USE_POLYNOMIAL_KERNELS`` settings override this choice for the individual families.
+- Added a QM9 example, ``QM9_example.py``, which trains to any combination of energies, forces,
+  Mulliken charges, and dipole magnitudes. ``process_QM9_data.py`` prepares the dataset and no
+  longer needs pandas or rdkit.
+- ``AtomizationEnergyNode`` now has the ``atom_energies``, ``atom_hier``, ``mol_hier`` and ``batch_hier``
+  outputs of ``HEnergyNode``. Its existing outputs keep their positions.
+- ``AtomizationEnergy`` takes ``n_target`` for multiple targets, like ``HEnergy``; pass it through
+  ``module_kwargs`` on ``AtomizationEnergyNode``. ``create_henergy_equivalent`` keeps the number of targets.
+- ``VecMag`` takes a ``keepdim`` keyword, which can be passed to the node.
+- Added ``AtomizationChargeNode`` (module ``AtomizationCharge``), which predicts charges that are exactly zero
+  for isolated atoms, in the same way as ``AtomizationEnergyNode``. It has the same outputs as ``HChargeNode``.
+- Added ``hierarchical_charge_initialization``, the charge counterpart of ``hierarchical_energy_initialization``.
+  It sets the non-interacting charge of each species to its mean in the training data, and decays the
+  interacting layers by ``df**N``. Without a database, or for ``AtomizationCharge``, only the decay is applied.
+- ``QM9_example.py`` regularizes the charges with their batch hierarchicality (``--charge_hier_weight``) when
+  training to charges or dipoles, initializes them with ``hierarchical_charge_initialization``, and uses
+  ``AtomizationChargeNode`` with ``--atomization_consistent``.
 
 
 
@@ -110,9 +184,17 @@ Improvements:
   iterable of ``ase.Atoms`` objects (e.g., the result of ``ase.io.read`` 
   or ``ase.io.iread``).
 - Improve speed of `calculate_rdf` and `calculate_adf` functions.
+- If a custom kernel fails to import after its package has been imported, we warn
+  about that kernel and continue trying the other implementations.
 - ``environment.yml`` replaces ``conda_requirements.txt``, creating a conda environment with all dependencies
   from conda-forge. ``requirements.txt`` is removed, as ``pyproject.toml`` lists the dependencies.
   ``MDAnalysis`` is added to the ``full`` optional dependencies.
+- Added ``hippynn.custom_kernels.indexed_bilinear.test_speed_indexmul`` to compare the speed of the
+  indexmul implementations for each indexmul operation and the derivatives of ``mixmsg`` and ``angsum``,
+  which use the new ``angdot``. The speed test configurations in ``test_env`` now specify
+  the number of tensor components, ``n_alpha``, separately from the number of sensitivities.
+- ``ani1x_training.py`` can run on MPS devices, adds L2 regularization (``--l2_weight``, default ``1e-6``),
+  and now defaults to ``--tensor_order 3`` (HIP-HOP-NN) and ``--init_lr 1e-4``.
 
 
 
@@ -130,6 +212,17 @@ Bug Fixes:
 - Fix ``MLIAPInterface`` failing to pickle after LAMMPS has loaded it.
 - Fix LAMMPS feature communication hooks staying on the model after ``MLIAPInterface``
   evaluations.
+- ``hierarchical_energy_initialization`` and ``AtomizationEnergy`` decayed level N by ``df**(2**(N-1))``
+  (``1e-2, 1e-4, 1e-8, ...``) rather than the documented ``df**N``. Both now use ``df**N``; only models
+  with three or more interaction layers are affected.
+- ``hierarchical_energy_initialization`` applied to ``AtomizationEnergy`` decayed its layers a second time,
+  offset by one level. It now skips the E0 fit and decays every level once.
+- ``HEnergy`` with a single hierarchical level returned ``batch_hier`` with shape ``(1,)``; it is now
+  0-dimensional, like the multi-level case.
+- ``ani1x_training.py --atomization_consistent False`` enabled atomization-consistent training;
+  the flag is now ``--atomization_consistent`` / ``--no-atomization_consistent``.
+- ``VecMag`` applied to a multi-target dipole ``(n_systems, n_targets, 3)`` took the norm over targets instead
+  of the xyz components.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.
@@ -148,6 +241,8 @@ Bug Fixes:
 - Fix ``extract_trajectory_data`` modifying a shared default ``mda_universe_kwargs``
   between calls, raising an error for files without velocities or forces, and
   silently ignoring non-orthorhombic cell angles (now a ``ValueError``).
+- Fix ``HippynnCalculator`` with a ``dist_unit`` other than angstroms using the wrong
+  neighbor-list cutoff and periodic cell. Invalid values of ``dist_unit`` are rejected.
 - Fix pair-list reuse check in ``PairMemory`` to use per-atom displacement.
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
 
