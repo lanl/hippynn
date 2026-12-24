@@ -1,5 +1,4 @@
 """ML-IAP tests. Each runs with LAMMPS without and with KOKKOS, and skips the LAMMPS that isn't available."""
-import io
 import sys
 from importlib import import_module
 from types import ModuleType, SimpleNamespace
@@ -85,7 +84,6 @@ def predict(energy, positions=WATER_R, box=ISOLATED_BOX):
     positions = torch.tensor(positions[None], dtype=torch.float32, requires_grad=True)
     total, force = model(torch.tensor([WATER_Z]), positions, box * torch.eye(3)[None])
     return total.item(), force.detach().numpy()[0]
-
 
 
 @pytest.fixture(scope="module")
