@@ -97,6 +97,8 @@ New Features:
 - Added new network type, HIP-HOP-NN.
 - Added capability to use LAMMPS-MLIAP comm features to remove the need
   for extensive halo regions when using multiple interaction layers.
+- Added ``atom_properties`` to ``MLIAPInterface`` for per-atom outputs, such as charges,
+  with an optional callback to pass them to LAMMPS.
 - Addition of a variety of tools to the ``molecular_dynamics`` subpackage 
   including ones for: applying coarse-graining mappings, calculating
   RDFs and ADFs, reading LAMMPS and Gromacs data into a format usable
@@ -214,8 +216,10 @@ Bug Fixes:
   energy and, in kokkos mode, hanging multilayer models.
 - Fix ``MLIAPInterface`` failing to pickle after LAMMPS has loaded it.
 - Fix ``MLIAPInterface`` forces of multilayer models with ``pair_style mliap unified ... 1`` (``ghostneigh``).
-  LAMMPS drops the forces of pairs whose first atom is a ghost, and the interface now adds them itself.
-  The per-atom virial still leaves these pairs out.
+  Some versions of LAMMPS drop the forces of pairs whose first atom is a ghost, and the interface now adds
+  them itself. The per-atom virial still leaves these pairs out.
+- Fix ``MLIAPInterface`` feature communication when some atoms have type ``NULL`` in ``pair_coeff``,
+  which gave wrong results or crashed.
 - ``hierarchical_energy_initialization`` and ``AtomizationEnergy`` decayed level N by ``df**(2**(N-1))``
   (``1e-2, 1e-4, 1e-8, ...``) rather than the documented ``df**N``. Both now use ``df**N``; only models
   with three or more interaction layers are affected.
