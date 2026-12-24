@@ -2,7 +2,8 @@ import pytest
 import torch
 
 from hippynn.custom_kernels.env.env_pytorch import envsum
-from hippynn.custom_kernels.registry import TensorMessagePassingKernels
+from hippynn.custom_kernels.registry import MessagePassingKernels, TensorMessagePassingKernels
+from hippynn.custom_kernels.tensor_env import tensor_env_pytorch
 
 from conftest import requires_cuda
 
@@ -12,15 +13,8 @@ if torch.cuda.is_available():
 if torch.backends.mps.is_available():
     DEVICES.append("mps")
 
-TENSOR_KERNELS_AVAILABLE = TensorMessagePassingKernels.get_available_implementations()
-# The pytorch and envsum names refer to the same reference implementation.
-TEST_KERNELS = sorted(set(TENSOR_KERNELS_AVAILABLE + ["triton"]) - {"pytorch", "envsum"})
-
-KERNEL_PARAMETRIZATION = []
-for kname in TEST_KERNELS:
-    skip = kname not in TENSOR_KERNELS_AVAILABLE
-    marks = pytest.mark.skipif(skip, reason=f"tensor_envsum implementation {kname!r} not available")
-    KERNEL_PARAMETRIZATION.append(pytest.param(kname, marks=marks))
+# The pytorch and envsum names both use the active envsum. See test_tensor_envsum_using_envsum.
+TEST_KERNELS = [k for k in TensorMessagePassingKernels.get_available_implementations(hidden=True) if k not in ("pytorch", "envsum")]
 
 
 def make_inputs(n_atom, n_pair, n_tensor, n_nu, n_feat, cuda_status, dtype=torch.float64):
@@ -42,7 +36,7 @@ def outer_product_envsum(tensors, sense, features, pair_first, pair_second):
 
 
 @pytest.mark.parametrize("device", DEVICES)
-@pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
+@pytest.mark.parametrize("implementation", TEST_KERNELS)
 @pytest.mark.parametrize("sizes", [(30, 400, 25, 9, 130), (5, 0, 4, 3, 5)])
 def test_tensor_envsum_correct(implementation, device, sizes):
     tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
@@ -66,9 +60,18 @@ def test_tensor_envsum_correct(implementation, device, sizes):
     torch.testing.assert_close(evaluate(tensor_envsum, "mps"), evaluate(outer_product_envsum, "cpu"))
 
 
+@pytest.mark.parametrize("implementation", MessagePassingKernels.get_available_implementations(hidden=True))
+@pytest.mark.parametrize("sizes", [(30, 400, 25, 9, 130), (5, 0, 4, 3, 5)])
+def test_tensor_envsum_using_envsum(implementation, sizes):
+    """Packages without their own tensor_envsum, e.g. numba, use envsum on the outer product."""
+    kernels = MessagePassingKernels.get_implementation(implementation)
+    inputs = make_inputs(*sizes, cuda_status=False)
+    torch.testing.assert_close(tensor_env_pytorch.tensor_envsum(*inputs, envsum=kernels.envsum), outer_product_envsum(*inputs))
+
+
 @pytest.mark.slow
 @requires_cuda
-@pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
+@pytest.mark.parametrize("implementation", TEST_KERNELS)
 def test_compiled_tensor_envsum(implementation):
     """Check that tensor_envsum compiles without graph breaks when atom features are fixed.
 
@@ -87,7 +90,7 @@ def test_compiled_tensor_envsum(implementation):
 
 
 @requires_cuda
-@pytest.mark.parametrize("implementation", KERNEL_PARAMETRIZATION)
+@pytest.mark.parametrize("implementation", TEST_KERNELS)
 def test_tensor_envsum_gradients(implementation):
     tensor_envsum = TensorMessagePassingKernels.get_implementation(implementation).tensor_envsum
     tensors, sense, features, pair_first, pair_second = make_inputs(5, 12, 3, 2, 4, cuda_status=True)

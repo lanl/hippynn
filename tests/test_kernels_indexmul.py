@@ -21,7 +21,7 @@ if torch.backends.mps.is_available():
     INDEXMUL_DEVICES.append("mps")
 
 
-@pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations())
+@pytest.mark.parametrize("implementation", IndexMulKernels.get_available_implementations(hidden=True))
 @pytest.mark.parametrize("device", INDEXMUL_DEVICES)
 @pytest.mark.parametrize("empty", [False, True])
 def test_indexmul(implementation, device, empty):

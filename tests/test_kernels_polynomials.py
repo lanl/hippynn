@@ -8,22 +8,11 @@ from hippynn.custom_kernels.registry import PolynomialKernels
 from hippynn.layers.hiplayers.interactions import _invariant_counts
 from hippynn.layers.hiplayers.tensors import TensorExtractor, cmaps
 
-POLYNOMIAL_KERNELS_AVAILABLE = PolynomialKernels.get_available_implementations()
 # The pytorch implementation is the reference, so it is not tested against itself.
-TEST_KERNELS = list(set(POLYNOMIAL_KERNELS_AVAILABLE + ["triton", "triton_parallel", "triton_codegen", "mps", "numba"]) - {"pytorch"})
+TEST_KERNELS = [name for name in PolynomialKernels.get_available_implementations(hidden=True) if name != "pytorch"]
 
 LAYER_ORDERS = [(l_max, n_max) for l_max in range(4) for n_max in range(1, 5)]
 TOLERANCES = {torch.float32: dict(rtol=1e-4, atol=1e-4), torch.float64: {}}
-
-
-def kernel_case(name, *args, slow=False):
-    marks = []
-    if name not in POLYNOMIAL_KERNELS_AVAILABLE:
-        marks.append(pytest.mark.skip(reason=f"hop_invariants implementation {name!r} not available"))
-    if slow:
-        marks.append(pytest.mark.slow)
-    return pytest.param(*args, name, marks=marks)
-
 
 # Slow (l_max, n_max) cases include first-use costs and, for float64, derivative checks.
 SLOW_ORDERS = {
@@ -35,7 +24,7 @@ SLOW_ORDERS = {
     ("triton_codegen", torch.float64): {(1, 1)},
 }
 INVARIANT_CASES = [
-    kernel_case(name, dtype, l_max, n_max, slow=(l_max, n_max) in SLOW_ORDERS.get((name, dtype), ()))
+    pytest.param(dtype, l_max, n_max, name, marks=pytest.mark.slow if (l_max, n_max) in SLOW_ORDERS.get((name, dtype), ()) else ())
     for dtype in (torch.float32, torch.float64)
     for l_max, n_max in LAYER_ORDERS
     for name in TEST_KERNELS
@@ -93,7 +82,7 @@ def test_hop_invariants(implementation, l_max, n_max, dtype, kernel_at_all_l_max
 
 
 @pytest.mark.slow
-@pytest.mark.skipif("numba" not in POLYNOMIAL_KERNELS_AVAILABLE, reason="Requires numba")
+@pytest.mark.skipif("numba" not in TEST_KERNELS, reason="Requires numba")
 def test_compiled_polynomials():
     """Same input and output shapes, but different polynomials and derivatives."""
     from hippynn.custom_kernels.polynomials.autograd_wrapper import PolynomialLevels
@@ -120,7 +109,10 @@ def test_invariant_counts(l_max, n_max):
     assert len(sizes) == calc_invariants(l_max, n_max, x, C).shape[1] == _invariant_counts[n_max, l_max]
 
 
-@pytest.mark.parametrize("implementation", [kernel_case(name, slow=name == "triton") for name in ["pytorch", *TEST_KERNELS]])
+@pytest.mark.parametrize(
+    "implementation",
+    [pytest.param(name, marks=pytest.mark.slow if name == "triton" else ()) for name in ["pytorch", *TEST_KERNELS]],
+)
 def test_hop_invariants_rotation(implementation):
     """The invariants at l_max=3 do not change when the directions they are computed from are rotated."""
     gen = torch.Generator().manual_seed(0)
