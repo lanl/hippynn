@@ -213,6 +213,9 @@ Bug Fixes:
 - Fix ``MLIAPInterface`` on MPI ranks without local atoms reporting the previous step's
   energy and, in kokkos mode, hanging multilayer models.
 - Fix ``MLIAPInterface`` failing to pickle after LAMMPS has loaded it.
+- Fix ``MLIAPInterface`` forces of multilayer models with ``pair_style mliap unified ... 1`` (``ghostneigh``).
+  LAMMPS drops the forces of pairs whose first atom is a ghost, and the interface now adds them itself.
+  The per-atom virial still leaves these pairs out.
 - ``hierarchical_energy_initialization`` and ``AtomizationEnergy`` decayed level N by ``df**(2**(N-1))``
   (``1e-2, 1e-4, 1e-8, ...``) rather than the documented ``df**N``. Both now use ``df**N``; only models
   with three or more interaction layers are affected.

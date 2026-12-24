@@ -262,6 +262,9 @@ class MLIAPInterface(MLIAPUnified):
         f = torch.as_tensor(data.f)
         fij = fij.type(f.dtype).detach().to(return_device)
 
+        if npairs > 0:
+            self.add_ghost_pair_forces(f, pair_i, pair_j, fij, data.nlocal)
+
         if not self.using_kokkos:
             # write back to data.eatoms directly.
             fij = fij.numpy()
@@ -278,6 +281,24 @@ class MLIAPInterface(MLIAPUnified):
                     data.update_pair_forces_cpu(fij)
                 else:
                     data.update_pair_forces_gpu(fij)
+
+    @staticmethod
+    def add_ghost_pair_forces(f, pair_i, pair_j, fij, nlocal):
+        """
+        Add the forces of pairs whose first atom is a ghost to the LAMMPS forces ``f``, in place.
+
+        LAMMPS' ``update_pair_forces`` skips these pairs, as it takes their forces to come from the energy of the
+        ghost atom. Here they come from the energy of local atoms: with ``ghostneigh 1``, a multilayer model's
+        local energy depends on pairs between ghosts. LAMMPS sums the forces on ghost atoms into their owners,
+        and computes the global virial from all forces, ghosts included.
+        The per-atom virial still leaves these pairs out.
+        """
+        ghost_pairs = (pair_i >= nlocal).to(fij.device)
+        if not ghost_pairs.any():
+            return
+        ghost_fij = fij[ghost_pairs]
+        f.index_add_(0, pair_i.to(fij.device)[ghost_pairs], ghost_fij)
+        f.index_add_(0, pair_j.to(fij.device)[ghost_pairs], -ghost_fij)
 
     def __getstate__(self):
         self.uninstall_hooks()  # The next step installs them again.
