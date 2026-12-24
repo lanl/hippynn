@@ -55,6 +55,9 @@ Breaking changes:
 - ``log_terminal`` only logs output from the current context, not from other threads.
 - ``load_model_from_cwd`` and ``load_checkpoint_from_cwd`` are renamed to ``load_model_from_active_directory``
   and ``load_checkpoint_from_active_directory``. The old names still work with a deprecation warning.
+- ``MLIAPInterface`` now applies ``distance_unit`` as documented, as the model's distance unit in
+  LAMMPS units, and to the cutoff as well. Results with a ``distance_unit`` other than 1 change;
+  rebuild saved interfaces that set a ``distance_unit``.
 - Newly built ``VecMag`` nodes and modules keep the magnitude dimension (``keepdim=True``), giving e.g. shape
   ``(n_systems, 1)`` like other system-level quantities. Pass ``keepdim=False`` for the old 1-d output.
   Pickled modules, state dicts, and ``savegraph`` records saved before this change keep the old behavior.
@@ -68,6 +71,9 @@ Breaking changes:
   of systems as inputs. Models with ``HChargeNode`` saved before this change cannot be loaded.
   The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
   deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
+- ``MLIAPInterface`` works on a copy of the model by default (``copy_model=True``), so it no longer
+  moves, casts, or adds LAMMPS communication hooks to the model it is given, and later changes
+  to that model do not reach the interface. Pass ``copy_model=False`` to use the model's own modules.
 
 New Features:
 -------------
@@ -197,6 +203,19 @@ Improvements:
 
 Bug Fixes:
 ----------
+- Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
+- Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
+  are on different devices, and failing to pickle after an error.
+- Fix ``MLIAPInterface`` forces disagreeing with the energy when ``distance_unit`` is set.
+  Invalid values of ``distance_unit`` are now errors.
+- Fix ``MLIAPInterface`` not moving its model to ``model_device`` when built directly, and
+  saving it moving the model to the CPU.
+- Fix ``MLIAPInterface`` on MPI ranks without local atoms reporting the previous step's
+  energy and, in kokkos mode, hanging multilayer models.
+- Fix ``MLIAPInterface`` failing to pickle after LAMMPS has loaded it.
+- Fix ``MLIAPInterface`` forces of multilayer models with ``pair_style mliap unified ... 1`` (``ghostneigh``).
+  LAMMPS drops the forces of pairs whose first atom is a ghost, and the interface now adds them itself.
+  The per-atom virial still leaves these pairs out.
 - ``hierarchical_energy_initialization`` and ``AtomizationEnergy`` decayed level N by ``df**(2**(N-1))``
   (``1e-2, 1e-4, 1e-8, ...``) rather than the documented ``df**N``. Both now use ``df**N``; only models
   with three or more interaction layers are affected.

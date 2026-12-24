@@ -2,6 +2,7 @@
 Interface for creating LAMMPS MLIAP Unified models.
 """
 # builtins
+import copy
 import warnings
 
 # base requirements
@@ -12,7 +13,7 @@ import torch
 from lammps.mliap.mliap_unified_abc import MLIAPUnified
 
 # hippynn things.
-from ...tools import device_fallback
+from ...tools import device_fallback, check_valid_unit
 from ... import settings
 from .graph_setup import setup_LAMMPS_graph
 
@@ -38,19 +39,28 @@ class MLIAPInterface(MLIAPUnified):
         compute_dtype=torch.float32,
         energy_unit: float = None,
         distance_unit: float = None,
+        copy_model: bool = True,
     ):
         """
         :param energy_node: Node for energy
-        :param element_types: list of atomic symbols corresponding to element types
+        :param element_types: list of element names for LAMMPS ``pair_coeff``, one per species of the model,
+            in the order of the model's ``possible_species`` without the padding species 0.
+            ``element_types[k]`` is the name of species ``possible_species[k + 1]``.
         :param ndescriptors: the number of descriptors to report to LAMMPS
         :param model_device: the device to send torch data to (cpu or cuda)
         :param energy_unit: If present, multiply the result by the given energy units.
             If your model was trained in Hartree and your lammps script will operate in eV,
             use energy_unit = ase.units.Ha = 27.211386024367243
-        :param distance_unit: If present, multi input distances by this much as well as dividing into output forces.
-            If your model was trained to accept nm as input and lammps uses Angstroms,
+        :param distance_unit: If present, the model's distance unit in LAMMPS distance units. LAMMPS distances
+            are divided by it, forces are divided by it, and the model's cutoff (``rcutfac``) is multiplied by it.
+            If your model was trained to accept nm as input and LAMMPS uses angstroms,
             use distance_unit = ase.units.nm = 10.
+        :param copy_model: If True, the interface works on a copy of the model, and the original model is unchanged.
+            If False, it uses the model's own modules: it moves them to ``model_device``, casts them to
+            ``compute_dtype``, and adds LAMMPS communication hooks to them, which other uses of the model
+            then also run.
         """
+        check_valid_unit(distance_unit)
         super().__init__()
         if settings.PYTORCH_GPU_MEM_FRAC < 1.0:
             torch.cuda.set_per_process_memory_fraction(settings.PYTORCH_GPU_MEM_FRAC)
@@ -62,9 +72,14 @@ class MLIAPInterface(MLIAPUnified):
 
         # Build the calculator
         self.rcutfac, self.species_set, self.graph = setup_LAMMPS_graph(energy_node)
+        if copy_model:
+            self.graph = copy.deepcopy(self.graph)
+        if distance_unit is not None:
+            self.rcutfac *= distance_unit  # LAMMPS takes the cutoff in its own distance units.
         self.nparams = sum(p.nelement() for p in self.graph.parameters())
         self.compute_dtype = compute_dtype
-        self.graph.to(compute_dtype)
+        self.species_set = self.species_set.to(model_device)
+        self.graph.to(device=model_device, dtype=compute_dtype)
 
         self.clear_runtime_variables()
 
@@ -131,6 +146,7 @@ class MLIAPInterface(MLIAPUnified):
     def uninstall_hooks(self):
         for handle in self.handles:
             handle.remove()
+        self.handles.clear()
 
     def comms_forward_pre_hook(self, module, args):  # -> None or modified input
         """
@@ -183,35 +199,46 @@ class MLIAPInterface(MLIAPUnified):
         This function writes results to the input `data`.
         """
 
-        # If there are no local atoms, do nothing
+        # Ranks without local atoms run the model too, as the feature exchange needs every rank.
+        has_local_atoms = data.nlistatoms > 0
         nlocal = self.as_tensor(data.nlistatoms)
-        if nlocal.item() <= 0:
-            return
 
         self.mliap_data = data  # hook data onto the (persistent) object for, e.g., comms hooks. This is needed!
-        self.perform_setup()
+        try:
+            self.perform_setup()
 
-        elems = self.as_tensor(data.elems).type(torch.int64).reshape(1, data.ntotal)
-        z_vals = self.species_set[elems + 1]
-        npairs = data.npairs
+            # LAMMPS data may live on a different device than the model; results are written back to its device.
+            elems = torch.as_tensor(data.elems) if data.ntotal > 0 else None
+            if elems is None:
+                # The graph's padding indexer expects a species slot. Species zero is masked
+                # out before interaction layers, so communication still gets zero atom rows.
+                z_vals = self.species_set.new_zeros((1, 1))
+            else:
+                species_index = elems.to(device=self.model_device, dtype=torch.int64).reshape(1, data.ntotal)
+                z_vals = self.species_set[species_index + 1]
+            npairs = data.npairs
 
-        if npairs > 0:
-            pair_i = self.as_tensor(data.pair_i).type(torch.int64)
-            pair_j = self.as_tensor(data.pair_j).type(torch.int64)
-            rij = self.as_tensor(data.rij).type(self.compute_dtype)
-        else:
-            pair_i = self.empty_tensor(0).type(torch.int64)
-            pair_j = self.empty_tensor(0).type(torch.int64)
-            rij = self.empty_tensor([0, 3]).type(self.compute_dtype)
+            if npairs > 0:
+                pair_i = self.as_tensor(data.pair_i).type(torch.int64)
+                pair_j = self.as_tensor(data.pair_j).type(torch.int64)
+                rij = self.as_tensor(data.rij).type(self.compute_dtype)
+            else:
+                pair_i = self.empty_tensor(0).type(torch.int64)
+                pair_j = self.empty_tensor(0).type(torch.int64)
+                rij = self.empty_tensor([0, 3]).type(self.compute_dtype)
 
-        if self.distance_unit is not None:
-            rij = self.distance_unit * rij
+            if self.distance_unit is not None:
+                rij = rij / self.distance_unit
 
-        # note your sign for rij might need to be +1 or -1, depending on how your implementation works
-        inputs = [z_vals, pair_i, pair_j, -rij, nlocal]
-        atom_energy, total_energy, fij = self.graph(*inputs)
+            # note your sign for rij might need to be +1 or -1, depending on how your implementation works
+            inputs = [z_vals, pair_i, pair_j, -rij, nlocal]
+            atom_energy, total_energy, fij = self.graph(*inputs)
+        finally:
+            self.mliap_data = None  # unhook data, see hooking above.
 
-
+        if not has_local_atoms and not npairs:
+            data.energy = 0.0
+            return
 
         # convert units
         if self.energy_unit is not None:
@@ -232,8 +259,11 @@ class MLIAPInterface(MLIAPUnified):
         total_energy = total_energy.detach().to(return_device)
         data.energy = total_energy.item()
 
-        f = self.as_tensor(data.f)
+        f = torch.as_tensor(data.f)
         fij = fij.type(f.dtype).detach().to(return_device)
+
+        if npairs > 0:
+            self.add_ghost_pair_forces(f, pair_i, pair_j, fij, data.nlocal)
 
         if not self.using_kokkos:
             # write back to data.eatoms directly.
@@ -243,20 +273,42 @@ class MLIAPInterface(MLIAPUnified):
                 data.update_pair_forces(fij)
         else:
             # view to data.eatoms using pytorch, and write into the view.
-            eatoms = torch.as_tensor(data.eatoms, device=return_device)
-            eatoms.copy_(atom_energy)
+            if has_local_atoms:
+                eatoms = torch.as_tensor(data.eatoms, device=return_device)
+                eatoms.copy_(atom_energy)
             if npairs > 0:
-                if return_device == "cpu":
+                if return_device.type == "cpu":
                     data.update_pair_forces_cpu(fij)
                 else:
                     data.update_pair_forces_gpu(fij)
 
-        self.mliap_data = None  # unhook data, see hooking above.
+    @staticmethod
+    def add_ghost_pair_forces(f, pair_i, pair_j, fij, nlocal):
+        """
+        Add the forces of pairs whose first atom is a ghost to the LAMMPS forces ``f``, in place.
+
+        LAMMPS' ``update_pair_forces`` skips these pairs, as it takes their forces to come from the energy of the
+        ghost atom. Here they come from the energy of local atoms: with ``ghostneigh 1``, a multilayer model's
+        local energy depends on pairs between ghosts. LAMMPS sums the forces on ghost atoms into their owners,
+        and computes the global virial from all forces, ghosts included.
+        The per-atom virial still leaves these pairs out.
+        """
+        ghost_pairs = (pair_i >= nlocal).to(fij.device)
+        if not ghost_pairs.any():
+            return
+        ghost_fij = fij[ghost_pairs]
+        f.index_add_(0, pair_i.to(fij.device)[ghost_pairs], ghost_fij)
+        f.index_add_(0, pair_j.to(fij.device)[ghost_pairs], -ghost_fij)
 
     def __getstate__(self):
-        self.species_set = self.species_set.to(torch.device("cpu"))
-        self.graph.to(torch.device("cpu"))
-        return self.__dict__.copy()
+        self.uninstall_hooks()  # The next step installs them again.
+        state = self.__dict__.copy()
+        # LAMMPS attaches a live Cython object here and supplies a new one when it loads the model.
+        state["interface"] = None
+        # Save CPU copies, so the file loads without the model device and this interface and its model stay put.
+        state["species_set"] = self.species_set.cpu()
+        state["graph"] = copy.deepcopy(self.graph).cpu()
+        return state
 
     def __setstate__(self, state):
         self.__dict__.update(state)

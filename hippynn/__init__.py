@@ -79,7 +79,7 @@ else:
 try:
     import lammps # lammps python module is installed 
     import lammps.mliap # lammps MLIAP-python support is enabled.
-except ImportError:
+except (ImportError, OSError):  # OSError: lammps.mliap could not locate the python shared library.
     pass
 else:
     del lammps

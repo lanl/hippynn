@@ -4,7 +4,7 @@ Misc. helpful functions which are not part of the library organization per se.
 """
 # Dev Note: functions placed here should not have any dependency on internal
 # hippynn packages. This is the place for misc. pytorch/numpy/pure-python code.
-import sys, os, pathlib, traceback, warnings, functools
+import sys, os, pathlib, traceback, warnings, functools, math
 import collections
 import contextlib
 from contextvars import ContextVar
@@ -250,6 +250,12 @@ def device_fallback():
     print("Device was not specified. Attempting to default to device:", device)
     device = torch.device(device.type)
     return device
+
+
+def check_valid_unit(unit):
+    """Raise ``ValueError`` unless ``unit`` is ``None`` or a positive, finite number."""
+    if unit is not None and not (math.isfinite(unit) and unit > 0):
+        raise ValueError(f"A unit must be a positive, finite number, not {unit!r}.")
 
 
 def arrdict_len(array_dictionary):
