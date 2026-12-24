@@ -44,6 +44,41 @@ the ``pair_style mliap unified`` command in lammps, and ``after loading`` would 
 to run including the ``pair_style`` command and anything to run afterwards.
 
 
+Per-atom outputs
+----------------
+
+The interface can also compute other per-atom outputs of the model, such as charges.
+Pass a dictionary of nodes as ``atom_properties``, and set ``atom_property_callback`` to
+a function which passes the values to LAMMPS.
+
+Example::
+
+    unified = MLIAPInterface(energy_node, ["O", "H"], atom_properties={"charges": charge_node.atom_charges})
+
+    def write_charges(values, data):
+        q = lmp.numpy.extract_atom("q")
+        q[:data.nlistatoms] = values["charges"].squeeze(1).cpu()
+
+    unified.atom_property_callback = write_charges
+    lammps.mliap.load_unified(unified)
+
+The callback runs after each force evaluation, with the values for the local atoms in the units of the model.
+This example needs an ``atom_style`` with charges. Other outputs can use an array from ``fix property/atom``.
+
+Note that the callback is not saved with the interface, so it must be set from Python.
+If some atoms have type ``NULL`` in ``pair_coeff``, the values are for the atoms ``data.iatoms[:data.nlistatoms]``.
+With kokkos on a GPU, only the parts of LAMMPS that run on the CPU see charges written in this way.
+
+Ensembles from :func:`~hippynn.graphs.make_ensemble` can give the standard deviation of the atom energies.
+Here, the atom energy node of each model has the db_name ``"atom_energies"``.
+
+Example::
+
+    ensemble_graph, ensemble_info = make_ensemble(models)
+    atom_energies = ensemble_graph.unique_node_from_name("ensemble_atom_energies")
+    unified = MLIAPInterface(atom_energies.mean, ["O", "H"], atom_properties={"std": atom_energies.std})
+
+
 Using LAMMPS activation communication
 -------------------------------------
 

@@ -12,13 +12,15 @@ from ...graphs.nodes.physics import VecMag, GradientNode
 from ...graphs.nodes.tags import PairIndexer, Encoder
 
 
-def setup_LAMMPS_graph(energy):
+def setup_LAMMPS_graph(energy, atom_properties=()):
     """
 
     :param energy: energy node for lammps interface
-    :return: graph for computing from lammps MLIAP unified inputs.
+    :param atom_properties: other per-atom nodes of the model to compute
+    :return: graph for computing from lammps MLIAP unified inputs. Its outputs are the local atom energies, their
+        total, the pair forces, and then each of ``atom_properties`` for all atoms, ghosts included.
     """
-    required_nodes = [energy]
+    required_nodes = [energy, *atom_properties]
 
     why = "Generating LAMMPS Calculator interface"
     subgraph = get_subgraph(required_nodes)
@@ -76,7 +78,7 @@ def setup_LAMMPS_graph(energy):
             replace_node(pi.pair_dist, mapped_node.pair_dist, disconnect_old=False)
             pi.disconnect()
 
-    energy, *new_required = new_required
+    energy, *atom_properties = new_required
     try:
         atom_energies = energy.atom_energies
     except AttributeError:
@@ -93,7 +95,10 @@ def setup_LAMMPS_graph(energy):
     local_atom_energy = LocalAtomEnergyNode("local_atom_energy", (atom_energies, in_nlocal))
     grad_rij = GradientNode("grad_rij", (local_atom_energy.total_local_energy, in_pair_coord), -1)
 
-    implemented_nodes = local_atom_energy.local_atom_energies, local_atom_energy.total_local_energy, grad_rij
+    atom_properties = [index_type_coercion(node, IdxType.Atoms) for node in atom_properties]
+
+    implemented_nodes = (local_atom_energy.local_atom_energies, local_atom_energy.total_local_energy, grad_rij,
+                         *atom_properties)
 
     check_link_consistency((*new_inputs, *implemented_nodes))
     mod = GraphModule(new_inputs, implemented_nodes)
