@@ -92,7 +92,8 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
     parent_expander.require_idx_states(IdxType.Atoms, IdxType.Atoms, None, None)
 ```
 
-- Call them `expansion0`, `expansion1`, ... in the order in which they apply, and give each its own name. A later method with the same name hides
+- Call them `expand0`, `expand1`, ... or `expansion0`, `expansion1`, ..., as in the rest of the file, in the order in which they apply.
+  Give each its own name. A later method with the same name hides
   the earlier one from subclasses.
 - Forms of a base class are applied before those of its subclass.
 - Pass `why_desc=purpose` to searches, so that an error says which node was being built.
