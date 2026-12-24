@@ -109,7 +109,6 @@
              
   <h1>Source code for hippynn.interfaces.ase_interface.calculator</h1><div class="highlight"><pre>
 <span></span><span class="kn">import</span><span class="w"> </span><span class="nn">functools</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">math</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
@@ -119,6 +118,7 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hippynn.graphs</span><span class="w"> </span><span class="kn">import</span> <span class="n">find_relatives</span><span class="p">,</span> <span class="n">find_unique_relative</span><span class="p">,</span> <span class="n">get_subgraph</span><span class="p">,</span> <span class="n">copy_subgraph</span><span class="p">,</span> <span class="n">replace_node</span><span class="p">,</span> <span class="n">GraphModule</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hippynn.graphs.gops</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_link_consistency</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">hippynn.tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">check_valid_unit</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">hippynn.graphs.nodes.base.node_functions</span><span class="w"> </span><span class="kn">import</span> <span class="n">NodeOperationError</span><span class="p">,</span> <span class="n">NodeNotFound</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">hippynn.graphs.nodes.base</span><span class="w"> </span><span class="kn">import</span> <span class="n">InputNode</span>
@@ -355,11 +355,7 @@
 <span class="sd">            distance unit used in training. If not given, defaults to Angstrom</span>
 <span class="sd">        """</span>
 
-        <span class="k">if</span> <span class="n">dist_unit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">dist_unit</span><span class="p">)</span> <span class="ow">and</span> <span class="n">dist_unit</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
-            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
-                <span class="sa">f</span><span class="s2">"dist_unit must be a positive, finite number, the model's distance unit in ASE distance units "</span>
-                <span class="sa">f</span><span class="s2">"(e.g. ase.units.Bohr for a model in Bohr), not </span><span class="si">{</span><span class="n">dist_unit</span><span class="si">!r}</span><span class="s2">."</span>
-            <span class="p">)</span>
+        <span class="n">check_valid_unit</span><span class="p">(</span><span class="n">dist_unit</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">min_radius</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">implemented_properties</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">module</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">pbc</span> <span class="o">=</span> <span class="n">setup_ASE_graph</span><span class="p">(</span>
             <span class="n">energy</span><span class="p">,</span> <span class="n">charges</span><span class="o">=</span><span class="n">charges</span><span class="p">,</span> <span class="n">extra_properties</span><span class="o">=</span><span class="n">extra_properties</span><span class="p">,</span> <span class="n">species_set</span><span class="o">=</span><span class="n">species_set</span><span class="p">,</span><span class="n">indexer</span><span class="o">=</span><span class="n">indexer</span><span class="p">,</span>

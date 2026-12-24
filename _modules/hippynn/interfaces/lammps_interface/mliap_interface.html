@@ -112,6 +112,7 @@
 <span class="sd">Interface for creating LAMMPS MLIAP Unified models.</span>
 <span class="sd">"""</span>
 <span class="c1"># builtins</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">copy</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
 
 <span class="c1"># base requirements</span>
@@ -122,7 +123,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">lammps.mliap.mliap_unified_abc</span><span class="w"> </span><span class="kn">import</span> <span class="n">MLIAPUnified</span>
 
 <span class="c1"># hippynn things.</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">...tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">device_fallback</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">...tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">device_fallback</span><span class="p">,</span> <span class="n">check_valid_unit</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">...</span><span class="w"> </span><span class="kn">import</span> <span class="n">settings</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.graph_setup</span><span class="w"> </span><span class="kn">import</span> <span class="n">setup_LAMMPS_graph</span>
 
@@ -150,19 +151,28 @@
         <span class="n">compute_dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">float32</span><span class="p">,</span>
         <span class="n">energy_unit</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">distance_unit</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">copy_model</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="p">):</span>
 <span class="w">        </span><span class="sd">"""</span>
 <span class="sd">        :param energy_node: Node for energy</span>
-<span class="sd">        :param element_types: list of atomic symbols corresponding to element types</span>
+<span class="sd">        :param element_types: list of element names for LAMMPS ``pair_coeff``, one per species of the model,</span>
+<span class="sd">            in the order of the model's ``possible_species`` without the padding species 0.</span>
+<span class="sd">            ``element_types[k]`` is the name of species ``possible_species[k + 1]``.</span>
 <span class="sd">        :param ndescriptors: the number of descriptors to report to LAMMPS</span>
 <span class="sd">        :param model_device: the device to send torch data to (cpu or cuda)</span>
 <span class="sd">        :param energy_unit: If present, multiply the result by the given energy units.</span>
 <span class="sd">            If your model was trained in Hartree and your lammps script will operate in eV,</span>
 <span class="sd">            use energy_unit = ase.units.Ha = 27.211386024367243</span>
-<span class="sd">        :param distance_unit: If present, multi input distances by this much as well as dividing into output forces.</span>
-<span class="sd">            If your model was trained to accept nm as input and lammps uses Angstroms,</span>
+<span class="sd">        :param distance_unit: If present, the model's distance unit in LAMMPS distance units. LAMMPS distances</span>
+<span class="sd">            are divided by it, forces are divided by it, and the model's cutoff (``rcutfac``) is multiplied by it.</span>
+<span class="sd">            If your model was trained to accept nm as input and LAMMPS uses angstroms,</span>
 <span class="sd">            use distance_unit = ase.units.nm = 10.</span>
+<span class="sd">        :param copy_model: If True, the interface works on a copy of the model, and the original model is unchanged.</span>
+<span class="sd">            If False, it uses the model's own modules: it moves them to ``model_device``, casts them to</span>
+<span class="sd">            ``compute_dtype``, and adds LAMMPS communication hooks to them, which other uses of the model</span>
+<span class="sd">            then also run.</span>
 <span class="sd">        """</span>
+        <span class="n">check_valid_unit</span><span class="p">(</span><span class="n">distance_unit</span><span class="p">)</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
         <span class="k">if</span> <span class="n">settings</span><span class="o">.</span><span class="n">PYTORCH_GPU_MEM_FRAC</span> <span class="o">&lt;</span> <span class="mf">1.0</span><span class="p">:</span>
             <span class="n">torch</span><span class="o">.</span><span class="n">cuda</span><span class="o">.</span><span class="n">set_per_process_memory_fraction</span><span class="p">(</span><span class="n">settings</span><span class="o">.</span><span class="n">PYTORCH_GPU_MEM_FRAC</span><span class="p">)</span>
@@ -174,9 +184,14 @@
 
         <span class="c1"># Build the calculator</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">rcutfac</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">graph</span> <span class="o">=</span> <span class="n">setup_LAMMPS_graph</span><span class="p">(</span><span class="n">energy_node</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">copy_model</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">graph</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">distance_unit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">rcutfac</span> <span class="o">*=</span> <span class="n">distance_unit</span>  <span class="c1"># LAMMPS takes the cutoff in its own distance units.</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">nparams</span> <span class="o">=</span> <span class="nb">sum</span><span class="p">(</span><span class="n">p</span><span class="o">.</span><span class="n">nelement</span><span class="p">()</span> <span class="k">for</span> <span class="n">p</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="o">.</span><span class="n">parameters</span><span class="p">())</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">compute_dtype</span> <span class="o">=</span> <span class="n">compute_dtype</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">compute_dtype</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">model_device</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="n">model_device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">compute_dtype</span><span class="p">)</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">clear_runtime_variables</span><span class="p">()</span>
 
@@ -265,7 +280,8 @@
 <a class="viewcode-back" href="../../../../api_documentation/hippynn.interfaces.lammps_interface.mliap_interface.html#hippynn.interfaces.lammps_interface.mliap_interface.MLIAPInterface.uninstall_hooks">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">uninstall_hooks</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
         <span class="k">for</span> <span class="n">handle</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="p">:</span>
-            <span class="n">handle</span><span class="o">.</span><span class="n">remove</span><span class="p">()</span></div>
+            <span class="n">handle</span><span class="o">.</span><span class="n">remove</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">handles</span><span class="o">.</span><span class="n">clear</span><span class="p">()</span></div>
 
 
 <div class="viewcode-block" id="MLIAPInterface.comms_forward_pre_hook">
@@ -327,35 +343,46 @@
 <span class="sd">        This function writes results to the input `data`.</span>
 <span class="sd">        """</span>
 
-        <span class="c1"># If there are no local atoms, do nothing</span>
+        <span class="c1"># Ranks without local atoms run the model too, as the feature exchange needs every rank.</span>
+        <span class="n">has_local_atoms</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">nlistatoms</span> <span class="o">&gt;</span> <span class="mi">0</span>
         <span class="n">nlocal</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">nlistatoms</span><span class="p">)</span>
-        <span class="k">if</span> <span class="n">nlocal</span><span class="o">.</span><span class="n">item</span><span class="p">()</span> <span class="o">&lt;=</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="k">return</span>
 
         <span class="bp">self</span><span class="o">.</span><span class="n">mliap_data</span> <span class="o">=</span> <span class="n">data</span>  <span class="c1"># hook data onto the (persistent) object for, e.g., comms hooks. This is needed!</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">perform_setup</span><span class="p">()</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">perform_setup</span><span class="p">()</span>
 
-        <span class="n">elems</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">ntotal</span><span class="p">)</span>
-        <span class="n">z_vals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="p">[</span><span class="n">elems</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
-        <span class="n">npairs</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">npairs</span>
+            <span class="c1"># LAMMPS data may live on a different device than the model; results are written back to its device.</span>
+            <span class="n">elems</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">elems</span><span class="p">)</span> <span class="k">if</span> <span class="n">data</span><span class="o">.</span><span class="n">ntotal</span> <span class="o">&gt;</span> <span class="mi">0</span> <span class="k">else</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">elems</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="c1"># The graph's padding indexer expects a species slot. Species zero is masked</span>
+                <span class="c1"># out before interaction layers, so communication still gets zero atom rows.</span>
+                <span class="n">z_vals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="o">.</span><span class="n">new_zeros</span><span class="p">((</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">))</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">species_index</span> <span class="o">=</span> <span class="n">elems</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">device</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">model_device</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">ntotal</span><span class="p">)</span>
+                <span class="n">z_vals</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="p">[</span><span class="n">species_index</span> <span class="o">+</span> <span class="mi">1</span><span class="p">]</span>
+            <span class="n">npairs</span> <span class="o">=</span> <span class="n">data</span><span class="o">.</span><span class="n">npairs</span>
 
-        <span class="k">if</span> <span class="n">npairs</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-            <span class="n">pair_i</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">pair_i</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
-            <span class="n">pair_j</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">pair_j</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
-            <span class="n">rij</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">rij</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">compute_dtype</span><span class="p">)</span>
-        <span class="k">else</span><span class="p">:</span>
-            <span class="n">pair_i</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">empty_tensor</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
-            <span class="n">pair_j</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">empty_tensor</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
-            <span class="n">rij</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">empty_tensor</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">compute_dtype</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">npairs</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+                <span class="n">pair_i</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">pair_i</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+                <span class="n">pair_j</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">pair_j</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+                <span class="n">rij</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">rij</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">compute_dtype</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">pair_i</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">empty_tensor</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+                <span class="n">pair_j</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">empty_tensor</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">int64</span><span class="p">)</span>
+                <span class="n">rij</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">empty_tensor</span><span class="p">([</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">])</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">compute_dtype</span><span class="p">)</span>
 
-        <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">distance_unit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
-            <span class="n">rij</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">distance_unit</span> <span class="o">*</span> <span class="n">rij</span>
+            <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">distance_unit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">rij</span> <span class="o">=</span> <span class="n">rij</span> <span class="o">/</span> <span class="bp">self</span><span class="o">.</span><span class="n">distance_unit</span>
 
-        <span class="c1"># note your sign for rij might need to be +1 or -1, depending on how your implementation works</span>
-        <span class="n">inputs</span> <span class="o">=</span> <span class="p">[</span><span class="n">z_vals</span><span class="p">,</span> <span class="n">pair_i</span><span class="p">,</span> <span class="n">pair_j</span><span class="p">,</span> <span class="o">-</span><span class="n">rij</span><span class="p">,</span> <span class="n">nlocal</span><span class="p">]</span>
-        <span class="n">atom_energy</span><span class="p">,</span> <span class="n">total_energy</span><span class="p">,</span> <span class="n">fij</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="p">(</span><span class="o">*</span><span class="n">inputs</span><span class="p">)</span>
+            <span class="c1"># note your sign for rij might need to be +1 or -1, depending on how your implementation works</span>
+            <span class="n">inputs</span> <span class="o">=</span> <span class="p">[</span><span class="n">z_vals</span><span class="p">,</span> <span class="n">pair_i</span><span class="p">,</span> <span class="n">pair_j</span><span class="p">,</span> <span class="o">-</span><span class="n">rij</span><span class="p">,</span> <span class="n">nlocal</span><span class="p">]</span>
+            <span class="n">atom_energy</span><span class="p">,</span> <span class="n">total_energy</span><span class="p">,</span> <span class="n">fij</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="p">(</span><span class="o">*</span><span class="n">inputs</span><span class="p">)</span>
+        <span class="k">finally</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">mliap_data</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># unhook data, see hooking above.</span>
 
-
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">has_local_atoms</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">npairs</span><span class="p">:</span>
+            <span class="n">data</span><span class="o">.</span><span class="n">energy</span> <span class="o">=</span> <span class="mf">0.0</span>
+            <span class="k">return</span>
 
         <span class="c1"># convert units</span>
         <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">energy_unit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
@@ -376,8 +403,11 @@
         <span class="n">total_energy</span> <span class="o">=</span> <span class="n">total_energy</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">return_device</span><span class="p">)</span>
         <span class="n">data</span><span class="o">.</span><span class="n">energy</span> <span class="o">=</span> <span class="n">total_energy</span><span class="o">.</span><span class="n">item</span><span class="p">()</span>
 
-        <span class="n">f</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">f</span><span class="p">)</span>
+        <span class="n">f</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">f</span><span class="p">)</span>
         <span class="n">fij</span> <span class="o">=</span> <span class="n">fij</span><span class="o">.</span><span class="n">type</span><span class="p">(</span><span class="n">f</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span><span class="o">.</span><span class="n">detach</span><span class="p">()</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">return_device</span><span class="p">)</span>
+
+        <span class="k">if</span> <span class="n">npairs</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">add_ghost_pair_forces</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">pair_i</span><span class="p">,</span> <span class="n">pair_j</span><span class="p">,</span> <span class="n">fij</span><span class="p">,</span> <span class="n">data</span><span class="o">.</span><span class="n">nlocal</span><span class="p">)</span>
 
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">using_kokkos</span><span class="p">:</span>
             <span class="c1"># write back to data.eatoms directly.</span>
@@ -387,21 +417,46 @@
                 <span class="n">data</span><span class="o">.</span><span class="n">update_pair_forces</span><span class="p">(</span><span class="n">fij</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="c1"># view to data.eatoms using pytorch, and write into the view.</span>
-            <span class="n">eatoms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">eatoms</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">return_device</span><span class="p">)</span>
-            <span class="n">eatoms</span><span class="o">.</span><span class="n">copy_</span><span class="p">(</span><span class="n">atom_energy</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">has_local_atoms</span><span class="p">:</span>
+                <span class="n">eatoms</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">as_tensor</span><span class="p">(</span><span class="n">data</span><span class="o">.</span><span class="n">eatoms</span><span class="p">,</span> <span class="n">device</span><span class="o">=</span><span class="n">return_device</span><span class="p">)</span>
+                <span class="n">eatoms</span><span class="o">.</span><span class="n">copy_</span><span class="p">(</span><span class="n">atom_energy</span><span class="p">)</span>
             <span class="k">if</span> <span class="n">npairs</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">:</span>
-                <span class="k">if</span> <span class="n">return_device</span> <span class="o">==</span> <span class="s2">"cpu"</span><span class="p">:</span>
+                <span class="k">if</span> <span class="n">return_device</span><span class="o">.</span><span class="n">type</span> <span class="o">==</span> <span class="s2">"cpu"</span><span class="p">:</span>
                     <span class="n">data</span><span class="o">.</span><span class="n">update_pair_forces_cpu</span><span class="p">(</span><span class="n">fij</span><span class="p">)</span>
                 <span class="k">else</span><span class="p">:</span>
-                    <span class="n">data</span><span class="o">.</span><span class="n">update_pair_forces_gpu</span><span class="p">(</span><span class="n">fij</span><span class="p">)</span>
+                    <span class="n">data</span><span class="o">.</span><span class="n">update_pair_forces_gpu</span><span class="p">(</span><span class="n">fij</span><span class="p">)</span></div>
 
-        <span class="bp">self</span><span class="o">.</span><span class="n">mliap_data</span> <span class="o">=</span> <span class="kc">None</span>  <span class="c1"># unhook data, see hooking above.</span></div>
+
+<div class="viewcode-block" id="MLIAPInterface.add_ghost_pair_forces">
+<a class="viewcode-back" href="../../../../api_documentation/hippynn.interfaces.lammps_interface.mliap_interface.html#hippynn.interfaces.lammps_interface.mliap_interface.MLIAPInterface.add_ghost_pair_forces">[docs]</a>
+    <span class="nd">@staticmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">add_ghost_pair_forces</span><span class="p">(</span><span class="n">f</span><span class="p">,</span> <span class="n">pair_i</span><span class="p">,</span> <span class="n">pair_j</span><span class="p">,</span> <span class="n">fij</span><span class="p">,</span> <span class="n">nlocal</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""</span>
+<span class="sd">        Add the forces of pairs whose first atom is a ghost to the LAMMPS forces ``f``, in place.</span>
+
+<span class="sd">        LAMMPS' ``update_pair_forces`` skips these pairs, as it takes their forces to come from the energy of the</span>
+<span class="sd">        ghost atom. Here they come from the energy of local atoms: with ``ghostneigh 1``, a multilayer model's</span>
+<span class="sd">        local energy depends on pairs between ghosts. LAMMPS sums the forces on ghost atoms into their owners,</span>
+<span class="sd">        and computes the global virial from all forces, ghosts included.</span>
+<span class="sd">        The per-atom virial still leaves these pairs out.</span>
+<span class="sd">        """</span>
+        <span class="n">ghost_pairs</span> <span class="o">=</span> <span class="p">(</span><span class="n">pair_i</span> <span class="o">&gt;=</span> <span class="n">nlocal</span><span class="p">)</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">fij</span><span class="o">.</span><span class="n">device</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">ghost_pairs</span><span class="o">.</span><span class="n">any</span><span class="p">():</span>
+            <span class="k">return</span>
+        <span class="n">ghost_fij</span> <span class="o">=</span> <span class="n">fij</span><span class="p">[</span><span class="n">ghost_pairs</span><span class="p">]</span>
+        <span class="n">f</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">pair_i</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">fij</span><span class="o">.</span><span class="n">device</span><span class="p">)[</span><span class="n">ghost_pairs</span><span class="p">],</span> <span class="n">ghost_fij</span><span class="p">)</span>
+        <span class="n">f</span><span class="o">.</span><span class="n">index_add_</span><span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="n">pair_j</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">fij</span><span class="o">.</span><span class="n">device</span><span class="p">)[</span><span class="n">ghost_pairs</span><span class="p">],</span> <span class="o">-</span><span class="n">ghost_fij</span><span class="p">)</span></div>
 
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__getstate__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">))</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="o">.</span><span class="n">to</span><span class="p">(</span><span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="s2">"cpu"</span><span class="p">))</span>
-        <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">uninstall_hooks</span><span class="p">()</span>  <span class="c1"># The next step installs them again.</span>
+        <span class="n">state</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+        <span class="c1"># LAMMPS attaches a live Cython object here and supplies a new one when it loads the model.</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"interface"</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span>
+        <span class="c1"># Save CPU copies, so the file loads without the model device and this interface and its model stay put.</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"species_set"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">species_set</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span>
+        <span class="n">state</span><span class="p">[</span><span class="s2">"graph"</span><span class="p">]</span> <span class="o">=</span> <span class="n">copy</span><span class="o">.</span><span class="n">deepcopy</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">graph</span><span class="p">)</span><span class="o">.</span><span class="n">cpu</span><span class="p">()</span>
+        <span class="k">return</span> <span class="n">state</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">__setstate__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">state</span><span class="p">):</span>
         <span class="bp">self</span><span class="o">.</span><span class="vm">__dict__</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">state</span><span class="p">)</span>

@@ -17,6 +17,9 @@ Example::
     unified = MLIAPInterface(energy_node, ["Al"], model_device=torch.device("cuda"))
     torch.save(unified, "mliap_unified_hippynn_Al_multilayer.pt")
 
+The interface copies the model, moves the copy to ``model_device`` and casts its parameters to ``compute_dtype``.
+Pass ``copy_model=False`` to use the original model's modules instead.
+
 After creating the Unified object, to perform a LAMMPS simulation you may ``pickle`` or
 ``torch.save`` it for use with a LAMMPS input script.
 Example::

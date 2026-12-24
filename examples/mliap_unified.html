@@ -132,6 +132,8 @@ species atomic symbols (whose order must agree with the order of the training hy
 <span class="n">torch</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">unified</span><span class="p">,</span> <span class="s2">"mliap_unified_hippynn_Al_multilayer.pt"</span><span class="p">)</span>
 </pre></div>
 </div>
+<p>The interface copies the model, moves the copy to <code class="docutils literal notranslate"><span class="pre">model_device</span></code> and casts its parameters to <code class="docutils literal notranslate"><span class="pre">compute_dtype</span></code>.
+Pass <code class="docutils literal notranslate"><span class="pre">copy_model=False</span></code> to use the original model’s modules instead.</p>
 <p>After creating the Unified object, to perform a LAMMPS simulation you may <code class="docutils literal notranslate"><span class="pre">pickle</span></code> or
 <code class="docutils literal notranslate"><span class="pre">torch.save</span></code> it for use with a LAMMPS input script.
 Example:</p>

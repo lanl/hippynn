@@ -114,7 +114,7 @@
 <span class="sd">"""</span>
 <span class="c1"># Dev Note: functions placed here should not have any dependency on internal</span>
 <span class="c1"># hippynn packages. This is the place for misc. pytorch/numpy/pure-python code.</span>
-<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">pathlib</span><span class="o">,</span><span class="w"> </span><span class="nn">traceback</span><span class="o">,</span><span class="w"> </span><span class="nn">warnings</span><span class="o">,</span><span class="w"> </span><span class="nn">functools</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">sys</span><span class="o">,</span><span class="w"> </span><span class="nn">os</span><span class="o">,</span><span class="w"> </span><span class="nn">pathlib</span><span class="o">,</span><span class="w"> </span><span class="nn">traceback</span><span class="o">,</span><span class="w"> </span><span class="nn">warnings</span><span class="o">,</span><span class="w"> </span><span class="nn">functools</span><span class="o">,</span><span class="w"> </span><span class="nn">math</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">collections</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">contextlib</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">contextvars</span><span class="w"> </span><span class="kn">import</span> <span class="n">ContextVar</span>
@@ -392,6 +392,15 @@
     <span class="nb">print</span><span class="p">(</span><span class="s2">"Device was not specified. Attempting to default to device:"</span><span class="p">,</span> <span class="n">device</span><span class="p">)</span>
     <span class="n">device</span> <span class="o">=</span> <span class="n">torch</span><span class="o">.</span><span class="n">device</span><span class="p">(</span><span class="n">device</span><span class="o">.</span><span class="n">type</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">device</span></div>
+
+
+
+<div class="viewcode-block" id="check_valid_unit">
+<a class="viewcode-back" href="../../api_documentation/hippynn.tools.html#hippynn.check_valid_unit">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">check_valid_unit</span><span class="p">(</span><span class="n">unit</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Raise ``ValueError`` unless ``unit`` is ``None`` or a positive, finite number."""</span>
+    <span class="k">if</span> <span class="n">unit</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="ow">not</span> <span class="p">(</span><span class="n">math</span><span class="o">.</span><span class="n">isfinite</span><span class="p">(</span><span class="n">unit</span><span class="p">)</span> <span class="ow">and</span> <span class="n">unit</span> <span class="o">&gt;</span> <span class="mi">0</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"A unit must be a positive, finite number, not </span><span class="si">{</span><span class="n">unit</span><span class="si">!r}</span><span class="s2">."</span><span class="p">)</span></div>
 
 
 
