@@ -1,4 +1,4 @@
-# Check that package builds
+# Check that the package and docs build, and run the tests
 name: Build Checks
 
 on:
@@ -7,7 +7,26 @@ on:
     workflow_dispatch:
 
 jobs:
-  build:
+  docs:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.14"
+
+    - name: Install minimal pytorch, hippynn and documentation dependencies
+      run: |
+        python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+        python -m pip install .[docs]
+
+    - name: Check documentation builds
+      run: |
+        cd docs
+        make html_all
+
+  tests:
     runs-on: ubuntu-latest
 
     steps:
@@ -20,7 +39,7 @@ jobs:
       run: >-
         python -m pip install --user --upgrade setuptools wheel build
 
-    - name: Check package builds
+    - name: Build package
       run: >-
         python -m build
 
@@ -38,15 +57,6 @@ jobs:
       run: >-
         python -c "import hippynn"
 
-    - name: Install documentation dependencies
-      run: >-
-        python -m pip install .[docs]
-
-    - name: Check documentation builds
-      run: |
-        cd docs
-        make html_all
-
     - name: Install test dependencies
       run: >-
         python -m pip install .[tests]
@@ -55,6 +65,31 @@ jobs:
       run: pytest
       env:
         HIPPYNN_USE_CUSTOM_KERNELS: "false"
+
+  # Only the tests which use the custom kernels, with every implementation available on the runner.
+  # The tests job runs the full suite with pytorch kernels.
+  custom_kernels_cpu:
+    runs-on: ubuntu-latest
+    env:
+      HIPPYNN_USE_CUSTOM_KERNELS: "true"  # Select automatically, but fail if only pytorch is available.
+
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.14"
+
+    - name: Install minimal pytorch, hippynn and numba
+      run: |
+        python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+        python -m pip install .[tests] numba
+
+    - name: Run the custom kernel tests
+      run: >-
+        python -m pytest -rs
+        tests/test_kernels_*.py
+        tests/test_run_nodes.py
+        tests/test_training.py
 
   # conda-forge's CPU LAMMPS has no KOKKOS, so the KOKKOS tests skip here.
   lammps:
@@ -81,7 +116,7 @@ jobs:
         python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
         python -m pip install .[tests]
 
-    - name: Check LAMMPS can run ML-IAP, so the tests don't just skip
+    - name: Check LAMMPS can run ML-IAP
       run: |
         python - <<'PY'
         import lammps.mliap.mliap_unified_abc

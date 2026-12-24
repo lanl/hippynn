@@ -1,3 +1,4 @@
+import warnings
 from types import SimpleNamespace
 
 import pytest
@@ -12,18 +13,26 @@ CUDA_STATUSES = [False]
 if torch.cuda.is_available():
     CUDA_STATUSES.append(True)
 
-ENV_KERNELS_AVAILABLE = MessagePassingKernels.get_available_implementations()
-TEST_KERNELS = sorted(set(ENV_KERNELS_AVAILABLE).union(MessagePassingKernels.recommended))
+ENV_KERNELS_AVAILABLE = MessagePassingKernels.get_available_implementations(hidden=True)
 
 KERNEL_PARAMETRIZATION = []
-for kname in TEST_KERNELS:
+for kname in ENV_KERNELS_AVAILABLE:
     for cuda_status in CUDA_STATUSES:
-        marks = []
-        if kname not in ENV_KERNELS_AVAILABLE:
-            marks.append(pytest.mark.skip(reason=f"envsum kernels implementation {kname!r} not available"))
-        elif cuda_status or kname in {"pytorch_compile", "sparse"}:
-            marks.append(pytest.mark.slow)
+        slow = cuda_status or kname in {"pytorch_compile", "_legacy_compile", "sparse"}
+        marks = pytest.mark.slow if slow else ()
         KERNEL_PARAMETRIZATION.append(pytest.param(kname, cuda_status, marks=marks))
+
+
+def test_kernels_import():
+    """
+    Every kernel should import if its package is installed. Otherwise we only warn the user,
+    and the other kernel tests would leave it out, since they use the available implementations.
+    """
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        custom_kernels.populate_custom_kernel_availability()  # Tries again to import any kernels which failed.
+    failures = [str(w.message) for w in caught if "could not be used" in str(w.message)]
+    assert not failures, "\n".join(failures)
 
 
 def test_pair_sort_after_inference():
