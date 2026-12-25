@@ -106,7 +106,8 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
 - **Lines** are up to 120 characters. Indent with 4 spaces. Formatting follows `black` at that length. Don't reformat code that you aren't changing.
 - **Quotes** are double. Docstrings have three double quotes, with the text starting on the next line.
 - **Blank lines:** two between classes and functions, one between methods. Within a function, blank lines separate steps.
-- **Names:** `CamelCase` for classes, `snake_case` for the rest, and a leading underscore for helpers of one module. Counts are `n_atoms`, `n_systems`,
+- **Names:** `CamelCase` for classes, `snake_case` for the rest. Give each function a name that says what it does, and a clear reason to exist.
+  Avoid hiding functions behind a leading underscore. If something isn't meant for users, don't import it at the higher levels. Counts are `n_atoms`, `n_systems`,
   `n_features`, `n_target`. Distances are `dist_hard_max`, `dist_soft_min`. Pairs are `pair_first`, `pair_second`, `pair_dist`, `pair_coord`.
   "System" replaces the older "molecule". Physics symbols (`R`, `Z`, `chi`) are fine where a formula uses them.
 - **Imports:** relative within the library, in the order standard library, third party, hippynn. An import inside of a function is for optional
