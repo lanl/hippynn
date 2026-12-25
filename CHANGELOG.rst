@@ -251,6 +251,7 @@ Bug Fixes:
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
 - Fix ``HippynnLightningModule`` never changing the batch size with ``RaiseBatchSizeOnPlateau``, including when
   resuming from a checkpoint.
+- Fix ``RaiseBatchSizeOnPlateau`` with ``threshold_mode="abs"``.
 
 
 0.1.0
