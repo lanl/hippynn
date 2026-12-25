@@ -204,6 +204,8 @@ Improvements:
 Bug Fixes:
 ----------
 - Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
+- Fix ``import hippynn`` failing with versions of PYSEQM that the PYSEQM interface does not support. It now
+  warns, and the rest of ``hippynn`` works as usual.
 - Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
   are on different devices, and failing to pickle after an error.
 - Fix ``MLIAPInterface`` forces disagreeing with the energy when ``distance_unit`` is set.
