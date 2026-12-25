@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import threading
 from pathlib import Path
@@ -83,3 +84,15 @@ def test_train_in_directory(temporary_directory, example_training_setup):
     with active_directory("run1", create=False):
         assert isinstance(hippynn.load_model_from_active_directory(), hippynn.GraphModule)
     assert "training_modules" in hippynn.load_checkpoint("experiment_structure.pt", "best_checkpoint.pt", directory="run1")
+
+
+def test_import_with_unsupported_pyseqm(tmp_path):
+    """A PYSEQM that lacks what the interface imports leaves the rest of hippynn usable."""
+    (tmp_path / "seqm").mkdir()
+    (tmp_path / "seqm" / "__init__.py").touch()
+    root = str(Path(hippynn.__file__).parents[1])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join([str(tmp_path), root])}
+    code = "import hippynn; hippynn.GraphModule; assert not hasattr(hippynn, 'pyseqm_interface')"
+    result = subprocess.run([sys.executable, "-c", code], env=env, cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert "does not support the installed version of PYSEQM" in result.stderr

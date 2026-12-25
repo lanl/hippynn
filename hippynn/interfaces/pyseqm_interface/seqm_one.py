@@ -1,8 +1,8 @@
 import seqm
 import torch
-from seqm.seqm_functions.fock import fock
 from seqm.seqm_functions.hcore import hcore
-from seqm.seqm_functions.diag import sym_eig_trunc1
+from seqm.seqm_functions.scf_loop import build_fock, final_orbital_analysis, make_scf_problem
+from seqm.seqm_functions.scf_loop import normalize_scf_configuration, reshape_Hcore
 from seqm.basics import Hamiltonian, Energy
 
 
@@ -10,68 +10,18 @@ class Hamiltonian_One(Hamiltonian):
     def __init__(self, seqm_parameters):
         super().__init__(seqm_parameters)
 
-    def forward(
-        self,
-        const,
-        molsize,
-        nHeavy,
-        nHydro,
-        nOccMO,
-        Z,
-        maskd,
-        mask,
-        atom_molid,
-        pair_molid,
-        idxi,
-        idxj,
-        ni,
-        nj,
-        xij,
-        rij,
-        parameters,
-        P0,
-    ):
-        beta = torch.cat((parameters["beta_s"].unsqueeze(1), parameters["beta_p"].unsqueeze(1)), dim=1)
-        nmol = nOccMO.shape[0]
-        zetas = parameters["zeta_s"]
-        zetap = parameters["zeta_p"]
-        uss = parameters["U_ss"]
-        upp = parameters["U_pp"]
-        gss = parameters["g_ss"]
-        gsp = parameters["g_sp"]
-        gpp = parameters["g_pp"]
-        gp2 = parameters["g_p2"]
-        hsp = parameters["h_sp"]
-        M, w = hcore(
-            const,
-            nmol,
-            molsize,
-            maskd,
-            mask,
-            idxi,
-            idxj,
-            ni,
-            nj,
-            xij,
-            rij,
-            Z,
-            zetas,
-            zetap,
-            uss,
-            upp,
-            gss,
-            gpp,
-            gp2,
-            hsp,
-            beta,
+    def forward(self, molecule, themethod, P0=None):
+        if molecule.has_d:
+            raise NotImplementedError("SEQM_One modules do not support d orbitals.")
+        M, w, rho0xi, rho0xj, riXH, ri = hcore(molecule)
+        configuration = normalize_scf_configuration(
+            molecule.has_d, self.sp2, self.scf_converger, self.eps, self.scf_backward_eps, molecule.verbose
         )
-        F = fock(nmol, molsize, P0, M, maskd, mask, idxi, idxj, w, gss, gpp, gsp, gp2, hsp)
-        Hcore = M.reshape(nmol, molsize, molsize, 4, 4).transpose(2, 3).reshape(nmol, 4 * molsize, 4 * molsize)
-        if self.eig:
-            e, v = sym_eig_trunc1(F, nHeavy, nHydro, nOccMO, eig_only=True)
-            return F, e, P0, Hcore, w, None, None
-        else:
-            return F, None, P0, Hcore, w, None, None
+        problem = make_scf_problem(molecule, M, w, None)
+        F = build_fock(problem, configuration, P0)
+        Hcore = reshape_Hcore(M, molecule.nmol, molecule.molsize, molecule.has_d)
+        e, charge, v = final_orbital_analysis(problem, configuration, F, self.eig)
+        return F, e, P0, Hcore, w, charge, rho0xi, rho0xj, riXH, ri, None, v
 
 
 class Energy_One(Energy):
@@ -81,6 +31,7 @@ class Energy_One(Energy):
 
 
 from hippynn.interfaces.pyseqm_interface.seqm_modules import SEQM_Energy, SEQM_All, pack_par
+from hippynn.interfaces.pyseqm_interface.seqm_modules import atomic_charges, compute_energy
 
 
 class SEQM_One_Energy(SEQM_Energy):
@@ -91,13 +42,8 @@ class SEQM_One_Energy(SEQM_Energy):
     def forward(self, par_atom, coordinates, species, single_particle_density_matrix):
         learned_parameters = pack_par(self, species, par_atom)
 
-        Etot_m_Eiso, Etot = self.energy(
-            self.const,
-            coordinates,
-            species,
-            learned_parameters=learned_parameters,
-            all_terms=True,
-            P0=single_particle_density_matrix,
+        Etot_m_Eiso, Etot = compute_energy(
+            self.energy, self.const, coordinates, species, learned_parameters, P0=single_particle_density_matrix
         )[:2]
         return Etot.reshape(-1, 1), Etot_m_Eiso.reshape(-1, 1)
 
@@ -110,17 +56,10 @@ class SEQM_One_All(SEQM_All):
     def forward(self, par_atom, coordinates, species, single_particle_density_matrix):
         learned_parameters = pack_par(self, species, par_atom)
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const,
-            coordinates,
-            species,
-            learned_parameters=learned_parameters,
-            all_terms=True,
-            P0=single_particle_density_matrix,
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = compute_energy(
+            self.energy, self.const, coordinates, species, learned_parameters, P0=single_particle_density_matrix
         )
-
-        n_systems, n_atom = species.shape
-        atomic_charge = self.const.tore[species] - P.diagonal(dim1=1, dim2=2).reshape(n_systems, n_atom, -1).sum(dim=2)
+        atomic_charge = atomic_charges(self.const, species, P)
 
         return (
             Etot.reshape(-1, 1),

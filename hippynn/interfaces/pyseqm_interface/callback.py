@@ -1,7 +1,7 @@
 import torch
 import time
 import copy
-from hippynn.experiment import serialization
+from hippynn.experiment import checkpoints
 from hippynn.tools import active_directory
 
 time_stamps = [time.time()]
@@ -57,7 +57,7 @@ def save_and_stop_after(
             with open(active_directory / "last_model.pt", "wb") as pfile:
                 torch.save(copy.deepcopy(model.state_dict()), pfile)
 
-            state = serialization.create_state(model, controller, metric_tracker)
+            state = checkpoints.create_state(model, controller, metric_tracker)
 
             # Write the checkpoint
             with open(active_directory / "last_checkpoint.pt", "wb") as pfile:
@@ -79,7 +79,7 @@ def save_and_stop_after(
                     with open(active_directory / "best_model.pt", "wb") as pfile:
                         torch.save(best_model, pfile)
 
-                    state = serialization.create_state(model, controller, metric_tracker)
+                    state = checkpoints.create_state(model, controller, metric_tracker)
 
                     # Write the checkpoint
                     with open(active_directory / "best_checkpoint.pt", "wb") as pfile:
