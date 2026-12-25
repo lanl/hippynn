@@ -1,5 +1,6 @@
 import torch
 from seqm.basics import Energy
+from seqm.Molecule import Molecule
 from seqm.seqm_functions.constants import Constants
 from seqm.seqm_functions.parameters import params
 from seqm.seqm_functions.energy import elec_energy_isolated_atom
@@ -193,6 +194,35 @@ def pack_par(obj, species, par_atom, par_bond=None):
     return learned_parameters
 
 
+def compute_energy(energy, const, coordinates, species, learned_parameters, P0=None):
+    """
+    Evaluate a PYSEQM ``Energy`` module and return all of its terms.
+
+    In each row of ``species``, PYSEQM needs the atoms in order of decreasing atomic number, with padding last.
+    """
+    molecule = Molecule(const, energy.seqm_parameters, coordinates, species, learned_parameters=learned_parameters)
+    # Molecule stores the coordinates as a new parameter, so the energy would lose its direct dependence on them, and
+    # the forces would be wrong. Energy computes the distances again, so give it the original tensor.
+    del molecule.coordinates
+    molecule.coordinates = coordinates
+    molecule.verbose = False  # Otherwise, PYSEQM prints a line for each SCF calculation.
+
+    Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e_gap, e, P, charge, notconverged = energy(
+        molecule, learned_parameters=learned_parameters, all_terms=True, P0=P0
+    )
+    return Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged
+
+
+def atomic_charges(const, species, P):
+    """
+    Core charge of each atom minus its electrons in the density matrix ``P``.
+    """
+    electrons = P.diagonal(dim1=-2, dim2=-1)
+    if electrons.dim() == 3:  # With UHF, P has a dimension for spin.
+        electrons = electrons.sum(dim=1)
+    return const.tore[species] - electrons.reshape(*species.shape, -1).sum(dim=2)
+
+
 class SEQM_Energy(torch.nn.Module):
     def __init__(self, seqm_parameters):
         """
@@ -231,8 +261,8 @@ class SEQM_Energy(torch.nn.Module):
         """
         learned_parameters = pack_par(self, species, par_atom)
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const, coordinates, species, learned_parameters=learned_parameters, all_terms=True
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = compute_energy(
+            self.energy, self.const, coordinates, species, learned_parameters
         )
 
         return Etot.reshape(-1, 1), Etot_m_Eiso.reshape(-1, 1), notconverged.reshape(-1, 1)
@@ -275,11 +305,10 @@ class SEQM_All(torch.nn.Module):
         """
         learned_parameters = pack_par(self, species, par_atom)
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const, coordinates, species, learned_parameters=learned_parameters, all_terms=True
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = compute_energy(
+            self.energy, self.const, coordinates, species, learned_parameters
         )
-        n_systems, n_atom = species.shape
-        atomic_charge = self.const.tore[species] - P.diagonal(dim1=1, dim2=2).reshape(n_systems, n_atom, -1).sum(dim=2)
+        atomic_charge = atomic_charges(self.const, species, P)
 
         return (
             Etot.reshape(-1, 1),
