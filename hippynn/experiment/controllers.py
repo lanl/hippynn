@@ -255,7 +255,7 @@ class RaiseBatchSizeOnPlateau(ReduceLROnPlateau):
 
         if self.inner.threshold_mode == "rel":
             better = self.best_metric * (1 - self.inner.threshold) > metrics
-        elif self.inner.treshold_mode == "abs":
+        elif self.inner.threshold_mode == "abs":
             better = self.best_metric - self.inner.threshold > metrics
 
         if better:
