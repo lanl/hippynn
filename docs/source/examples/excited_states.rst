@@ -48,7 +48,8 @@ in the following way
 
 :math:`E_{ij}` is energy difference between state `i` and `j`, which is
 calculated internally in the NACR node based on the input of the ``energy``
-node. :math:`\boldsymbol{R}` corresponding the ``positions`` node in the code.
+node. If this includes the ground state, as above, it must come first.
+:math:`\boldsymbol{R}` corresponding the ``positions`` node in the code.
 :math:`\boldsymbol{q}_{i}` and :math:`\boldsymbol{q}_{j}` are the transition
 atomic charges for state `i` and `j` contained in the ``charge`` node. This
 charge node can be constructed from scratch or reused from the dipole
