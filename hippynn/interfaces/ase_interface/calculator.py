@@ -361,6 +361,9 @@ class HippynnCalculator(Calculator): # Calculator inheritance required for ASE M
 
         self.results = {k: r.detach().cpu().numpy() for k, r in zip(self.implemented_properties, results)}
 
+        if self.results["potential_energy"].shape[1] != 1:
+            raise ValueError("The energy has more than one target. Use a StateEnergyNode to select one of them.")
+
         # Convert units
         self.results["potential_energy"] = self.results["potential_energy"][0, 0] * self.en_unit
         self.results["energy"] = self.results["potential_energy"] # Required for using ASE mixing calculators, which assume potential energy is under the property "energy"

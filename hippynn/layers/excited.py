@@ -3,6 +3,21 @@ from . import indexers
 from torch import Tensor
 
 
+class StateEnergy(torch.nn.Module):
+    """
+    Select the energy of one state from a multi-target energy.
+    """
+
+    def __init__(self, state):
+        super().__init__()
+        self.state = state
+
+    def forward(self, energies: Tensor):
+        # energies shape: n_molecules, n_targets
+        # output shape: n_molecules, 1
+        return energies[:, self.state, None]
+
+
 class NACR(torch.nn.Module):
     """
     Compute NAC vector * ΔE. Originally in hippynn.layers.physics.

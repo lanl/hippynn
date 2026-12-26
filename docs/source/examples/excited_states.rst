@@ -22,6 +22,21 @@ Note that a `multi-target node` is used here, defined by the keyword
 useful. The database name is simply `E` with a shape of ``(n_molecules,
 n_states+1)``.
 
+To train to the forces of the states, select the energy of each state with a
+:class:`~hippynn.graphs.nodes.excited.StateEnergyNode`::
+
+    for i in range(n_states + 1):
+        state_energy = excited.StateEnergyNode(f"E{i}", energy, state=i)
+        force = physics.GradientNode(f"F{i}", (state_energy, positions), sign=-1, db_name=f"F{i}")
+
+The database names are `F0`, `F1`, etc., each with a shape of ``(n_molecules, n_atoms, 3)``.
+Note that a ``GradientNode`` of the multi-target energy itself gives the force of the sum of the states.
+
+The selected energy can also be used to run dynamics on that state, for example with an
+:doc:`ASE calculator </examples/ase_calculator>`. These dynamics are adiabatic: they do not include
+hops between the states. Where two states cross, their energies have a kink that the model smooths out.
+The forces are less accurate there, and the predicted gap between the states is too large.
+
 Predicting the transition dipoles is also similar to the ground-state permanent
 dipole::
 
@@ -67,6 +82,7 @@ Due to the phase problem, when the loss function is constructed, the
 and MSE, which take the minimum error over the possible signs of the output.
 
 For a complete script, please take a look at ``examples/excited_states_azomethane.py``.
+For training to forces and running dynamics, see ``examples/excited_states_dynamics.py``.
 
 .. [Li2023] | Machine Learning Framework for Modeling Exciton-Polaritons in Molecular Materials.
             | Li et. al, 2023. https://arxiv.org/abs/2306.02523

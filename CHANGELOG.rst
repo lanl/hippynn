@@ -174,6 +174,8 @@ New Features:
 - ``QM9_example.py`` regularizes the charges with their batch hierarchicality (``--charge_hier_weight``) when
   training to charges or dipoles, initializes them with ``hierarchical_charge_initialization``, and uses
   ``AtomizationChargeNode`` with ``--atomization_consistent``.
+- Added ``StateEnergyNode``, which selects one state from a multi-target energy to compute its forces or
+  run dynamics on it, and an example, ``excited_states_dynamics.py``.
 
 
 
@@ -247,6 +249,9 @@ Bug Fixes:
   silently ignoring non-orthorhombic cell angles (now a ``ValueError``).
 - Fix ``HippynnCalculator`` with a ``dist_unit`` other than angstroms using the wrong
   neighbor-list cutoff and periodic cell. Invalid values of ``dist_unit`` are rejected.
+- ``HippynnCalculator`` with a multi-target energy combined the energy of the first target with the forces
+  of the sum. It now raises an error.
+- Fix ``hierarchical_energy_initialization`` failing for a multi-target ``HEnergy``.
 - Fix pair-list reuse check in ``PairMemory`` to use per-atom displacement.
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
 
