@@ -61,7 +61,7 @@ and the library works out which tensors that needs. New features should keep to 
 - **Names:** Counts are `n_atoms`, `n_systems`, `n_features`, `n_target`.
   Distances are `dist_hard_max`, `dist_soft_min`. Pairs are `pair_first`, `pair_second`, `pair_dist`, `pair_coord`.
   "System" replaces the older "molecule". Physics symbols (`R`, `Z`, `chi`) are fine where a formula uses them.
-- **No underscore functions.** Avoid hiding functions behind a leading underscore. Give each one a name that says what it does, and a clear
+- **Minimize underscore functions.** Prefer plain names over a leading underscore. Give each function a name that says what it does, and a clear
   reason to exist. If something isn't meant for users, don't import it at the higher levels.
 - **Imports:** relative within the library, in the order standard library, third party, hippynn. An import inside of a function is for optional
   packages and cycles. Import modules under a descriptive name: `from ....layers import physics as physics_layers`.
