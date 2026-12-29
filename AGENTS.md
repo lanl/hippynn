@@ -13,7 +13,7 @@ pip install -e ".[tests]"                         # or ".[full]" for all optiona
 pytest                                            # all tests
 pytest tests/test_run_nodes.py -k predictor       # one file, some tests
 pytest -m "not slow"                              # without the slow ones
-black -l 140 path/to/new_file.py                  # formatting
+black -l 140 path/to/edited_file.py               # only the files you edit for your change
 pip install ".[docs]" && cd docs && make html_all # documentation
 ```
 
@@ -142,7 +142,8 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
 
 ## Style
 
-- **Lines** are up to 140 characters. Indent with 4 spaces. Formatting follows `black` at that length. Don't reformat code that you aren't changing.
+- **Lines** are up to 140 characters. Indent with 4 spaces. Run `black -l 140` on the files that you deliberately edit for your change.
+  Leave all other files as they are, and never reformat the whole repository.
 - **Quotes** are double. Docstrings have three double quotes, with the text starting on the next line.
 - **Blank lines:** two between classes and functions, one between methods. Within a function, blank lines separate steps.
 - **Names:** `CamelCase` for classes, `snake_case` for the rest. Give each function a name that says what it does, and a clear reason to exist.
