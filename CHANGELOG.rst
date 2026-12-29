@@ -236,6 +236,9 @@ Bug Fixes:
   of the xyz components.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
+- ``LocalEnergyNode`` did not build its module, so no model could be made with it. The example
+  ``singlet_triplet_model.py``, which uses it, runs again, and ``process_singlet_triplet_data.py``
+  prepares the data for it (#111).
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.
 - Fixed ``Database`` split-mask comparison (tensor cast, ``.any()`` instead of
   ``.all()``) and a ``torch.sum`` reduction bug when trimming outliers on

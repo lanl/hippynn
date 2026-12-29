@@ -1,7 +1,7 @@
 import pytest
 
 import hippynn
-from hippynn.graphs import networks, targets, physics
+from hippynn.graphs import excited, networks, targets, physics
 
 
 @pytest.mark.parametrize(
@@ -32,6 +32,7 @@ def test_build_network(net_class, network_parameters):
         targets.HChargeNode,
         targets.AtomizationEnergyNode,
         targets.AtomizationChargeNode,
+        excited.LocalEnergyNode,
     ],
 )
 def test_build_atom_target(target_cls, neural_network_node):

@@ -7,13 +7,14 @@ from conftest import ignore_sensitivity_warning
 
 @pytest.fixture
 def example_all_target_nodes(neural_network_node, bond_parameters):
-    from hippynn.graphs import inputs, targets, physics
+    from hippynn.graphs import excited, inputs, targets, physics
 
     network = neural_network_node
     henergy = targets.HEnergyNode("E", network)
     aenergy = targets.AtomizationEnergyNode("T", network)
     hcharge = targets.HChargeNode("C", network)
     acharge = targets.AtomizationChargeNode("AC", network)
+    lenergy = excited.LocalEnergyNode("LE", network)
 
 
     bonds = targets.HBondNode("B", network, module_kwargs=bond_parameters)
@@ -31,7 +32,21 @@ def example_all_target_nodes(neural_network_node, bond_parameters):
     stress_s, force_s = physics.setup_stressforce_nodes(henergy)
     
 
-    all_targets = [henergy, aenergy, hcharge, acharge, bonds, dipole, quadrupole, cheq, force_h, force_a, force_s, stress_s]
+    all_targets = [
+        henergy,
+        aenergy,
+        hcharge,
+        acharge,
+        lenergy,
+        bonds,
+        dipole,
+        quadrupole,
+        cheq,
+        force_h,
+        force_a,
+        force_s,
+        stress_s,
+    ]
     quadrupole.index_state = hippynn.graphs.IdxType.Systems  # hack to avoid db_form conversion
 
     return all_targets

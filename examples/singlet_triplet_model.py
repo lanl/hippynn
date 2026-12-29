@@ -1,4 +1,9 @@
-# NOTE: This script needs revision before it will run
+"""
+Train to singlet and triplet energies and forces, where the excitation energy
+is localized on part of the molecule with a LocalEnergyNode.
+
+To get the data for this example, see process_singlet_triplet_data.py.
+"""
 
 import torch
 
@@ -12,8 +17,8 @@ import argparse
 
 parser = argparse.ArgumentParser(prog="singlet_triplet_model")
 
-parser.add_argument("-d", "--directory", action="store", type=str)
-parser.add_argument("-n", "--name", action="store", type=str)
+parser.add_argument("-d", "--directory", type=str, default="../../datasets/singlet_triplet")
+parser.add_argument("-n", "--name", type=str, default="singlet_triplet-")
 
 args = parser.parse_args()
 db_path = args.directory
@@ -44,7 +49,7 @@ with hippynn.tools.active_directory(netname, create=True):
         }
 
         # define a model with links to the database names
-        from hippynn.graphs import inputs, networks, targets, physics
+        from hippynn.graphs import inputs, networks, targets, physics, excited
 
         species = inputs.SpeciesNode(db_name="Z")
         positions = inputs.PositionsNode(db_name="R")
@@ -52,31 +57,30 @@ with hippynn.tools.active_directory(netname, create=True):
         network = networks.HipnnVec("HIPNN", (species, positions), module_kwargs=network_params)
 
         henergy = targets.HEnergyNode("HEnergyS", network)
-        singlet_energy = henergy.mol_energy
+        singlet_energy = henergy.system_energy
         hierarchicality = henergy.hierarchicality
 
-        dscf = targets.LocalEnergyNode("DeltaSCF", network, first_is_interacting=False)
+        dscf = excited.LocalEnergyNode("DeltaSCF", network, first_is_interacting=False)
         excitation_energy = dscf.mol_energy
         excitation_energy.db_name = "excitation_energy"
 
         triplet_energy = excitation_energy + singlet_energy
 
-        singlet_energy.set_dbname("singlet_T")
+        singlet_energy.db_name = "singlet_T"
         singlet_energy.name = "singlet energy"
 
-        triplet_energy = triplet_energy
-        triplet_energy.set_dbname("triplet_T")
+        triplet_energy.db_name = "triplet_T"
         triplet_energy.name = "triplet energy"
 
         forces_singlet = physics.GradientNode("gradientsS", (singlet_energy, positions), sign=-1)
-        forces_singlet.set_dbname("singlet_Grad")
+        forces_singlet.db_name = "singlet_Grad"
 
         forces_excitation = physics.GradientNode("gradientsDSCF", (excitation_energy, positions), sign=-1)
-        forces_excitation.set_dbname("excitation_Grad")
+        forces_excitation.db_name = "excitation_Grad"
 
         forces_triplet = forces_singlet + forces_excitation
         forces_triplet.name = "gradientsT"
-        forces_triplet.set_dbname("triplet_Grad")
+        forces_triplet.db_name = "triplet_Grad"
 
         from hippynn.graphs import loss
 
@@ -174,7 +178,7 @@ with hippynn.tools.active_directory(netname, create=True):
             "name": db_name,
             "directory": db_path,
             "quiet": False,
-            "split_seed": 8000,
+            "seed": 8000,
             "test_size": 0.1,
             "valid_size": 0.1,
             **db_variable_info,  # adds inputs and targets into database
@@ -210,9 +214,7 @@ with hippynn.tools.active_directory(netname, create=True):
 
         from hippynn.experiment import setup_and_train, SetupParams
 
-        experiment_params = SetupParams(
-            controller=controller, device=torch.device("cuda"), stopping_key=early_stopping_key
-        )
+        experiment_params = SetupParams(controller=controller)
 
         experiment_state = setup_and_train(
             training_modules=training_modules,

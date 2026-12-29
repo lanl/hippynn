@@ -76,6 +76,51 @@ def energy_node(neural_network_node):
     return henergy
 
 
+@pytest.fixture
+def example_all_target_nodes(neural_network_node, bond_parameters):
+    from hippynn.graphs import excited, inputs, targets, physics
+
+    network = neural_network_node
+    henergy = targets.HEnergyNode("E", network)
+    aenergy = targets.AtomizationEnergyNode("T", network)
+    hcharge = targets.HChargeNode("C", network)
+    acharge = targets.AtomizationChargeNode("AC", network)
+    lenergy = excited.LocalEnergyNode("LE", network)
+
+    bonds = targets.HBondNode("B", network, module_kwargs=bond_parameters)
+
+    dipole = physics.DipoleNode("dipole", hcharge)
+    quadrupole = physics.QuadrupoleNode("quadrupole", hcharge)
+    cheq = physics.ChEQNode("c", network).dipole
+
+    from hippynn.graphs import find_unique_relative
+
+    positions = find_unique_relative(network, inputs.PositionsNode)
+
+    force_h = physics.GradientNode("F_E", (henergy, positions), sign=-1)
+    force_a = physics.GradientNode("F_T", (aenergy, positions), sign=-1)
+    stress_s, force_s = physics.setup_stressforce_nodes(henergy)
+
+    all_targets = [
+        henergy,
+        aenergy,
+        hcharge,
+        acharge,
+        lenergy,
+        bonds,
+        dipole,
+        quadrupole,
+        cheq,
+        force_h,
+        force_a,
+        force_s,
+        stress_s,
+    ]
+    quadrupole.index_state = hippynn.graphs.IdxType.Systems  # hack to avoid db_form conversion
+
+    return all_targets
+
+
 @pytest.fixture()
 def energy_graph(input_nodes, energy_node):
     from hippynn.graphs import GraphModule

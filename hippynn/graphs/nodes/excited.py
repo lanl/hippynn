@@ -93,7 +93,7 @@ class NACRMultiStateNode(AutoModule, SingleNode):
         super().__init__(name, parents, module=module, **kwargs)
 
 
-class LocalEnergyNode(Energies, ExpandParents, HAtomRegressor, MultiNode):
+class LocalEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode):
     """
     Predict a localized energy, with contributions from implicitly computed atoms.
     """
@@ -103,6 +103,7 @@ class LocalEnergyNode(Energies, ExpandParents, HAtomRegressor, MultiNode):
     main_output_name = "mol_energy"
     output_index_states = IdxType.Systems, IdxType.Atoms, IdxType.Atoms, IdxType.Atoms, IdxType.Atoms
     auto_module_class = excited_layers.LocalEnergy
+    auto_module_kwargs = "first_is_interacting", "feature_sizes"
 
     @parent_expander.match(Network)
     def expansion0(self, net, *, purpose, **kwargs):
@@ -111,18 +112,15 @@ class LocalEnergyNode(Energies, ExpandParents, HAtomRegressor, MultiNode):
 
     @parent_expander.match(Network, AtomIndexer)
     def expansion1(self, net, pdindexer, **kwargs):
+        if "feature_sizes" not in self.module_kwargs:
+            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
         return net, pdindexer.system_index, pdindexer.atom_index, pdindexer.n_systems, pdindexer.n_atoms_max
 
     parent_expander.assertlen(5)
 
-    def __init__(self, name, parents, first_is_interacting=False, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        self.module_kwargs = {"first_is_interacting": first_is_interacting}
-        super().__init__(name, parents, module=module, **kwargs)
-
-    def auto_module(self):
-        network = find_unique_relative(self, Network).torch_module
-        return self.auto_module_class(network.feature_sizes, **self.module_kwargs)
+    def __init__(self, name, parents, first_is_interacting=False, module_kwargs=None, **kwargs):
+        self.module_kwargs = module_kwargs or {}
+        super().__init__(name, parents, first_is_interacting=first_is_interacting, **kwargs)
 
 
 def _mae_with_phases(predict: torch.Tensor, true: torch.Tensor):
