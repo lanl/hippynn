@@ -192,6 +192,7 @@ New Features:
 Improvements:
 -------------
 
+- The README in ``examples`` lists all of the example scripts by topic (#113).
 - ``Predictor.apply_to_database`` works with databases which do not hold their arrays in memory,
   by taking batches from ``make_generator`` (#192).
 - Checkpoints of ``HippynnLightningModule`` can be loaded without an additional structure file (#207).
