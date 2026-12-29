@@ -4,21 +4,28 @@ Custom Kernels
 Bottom line up front
 --------------------
 
-If possible, install ``triton`` and ``numba``, as they will accelerate HIP-NN networks
-and reduce memory cost on GPU and CPU, respectively.
+If you can, install ``triton`` and ``numba``. They make HIP-NN networks faster and save memory,
+on the GPU and the CPU respectively. hippynn finds them by itself, so usually there's
+nothing else you need to do.
 
 
 Brief Description
 -----------------
 
-We use custom kernels in hippynn to accelerate the HIP-NN neural network message passing and
-to significantly reduce the amount of memory required in passing messages.
-On the GPU, the best implementation to select is ``"triton"``, followed by ``"cupy"``,
-followed by ``"numba"``. ``"triton"`` comes with recent versions of ``"pytorch"``, so
-optimistically you may already be configured to use the custom kernels.
-On the CPU, we recommend ``"numba"``. If you can't install numba, you can also use the
-sparse matrix operations in pytorch for the environment sums and indexmul.
-See `The indexmul Kernel`_ below.
+Most of the time and memory in a HIP-NN type network goes into passing messages between
+neighboring atoms. Custom kernels are faster versions of those sums, and they need much less memory.
+
+On the GPU, the best choice is ``"triton"``, followed by ``"cupy"`` and then ``"numba"``. Recent versions
+of pytorch come with ``"triton"``, so you may already be using it. On the CPU, we recommend ``"numba"``.
+If you can't install it, the sparse matrix operations in pytorch also save memory, see
+`The indexmul Kernel`_ below. On Apple GPUs, ``"mps"`` works without any other package.
+
+To see what you have, and what you're using::
+
+    import hippynn
+
+    print(hippynn.custom_kernels.CUSTOM_KERNELS_AVAILABLE)
+    print(hippynn.custom_kernels.CUSTOM_KERNELS_ACTIVE)
 
 
 Comparison Table
@@ -44,7 +51,7 @@ Comparison Table
      - Yes
      - Yes
      - None
-     - lowest overhead, gauranteed to run, but poorest performance
+     - lowest overhead, guaranteed to run, but poorest performance
        for large data
    * - triton
      - CSR-dense with OpenAI's triton compiler
@@ -78,7 +85,7 @@ Comparison Table
      - Yes
      - Yes
      - pytorch
-     - Select separately for the environment sums or indexmul.
+     - You select it separately, for the environment sums or for indexmul.
    * - mps
      - CSR-dense with Metal shaders compiled by pytorch.
      - Yes
@@ -88,45 +95,68 @@ Comparison Table
      - pytorch
      - Indexmul and the polynomials. The environment sums use indexmul. No double precision.
 
-.. note::
-   For the ordinary environment sums, the triton implementation uses numba on the CPU
-   if it is available, and pytorch otherwise. The cupy implementation uses numba on the CPU.
+A few things to watch out for:
 
-.. note::
-   Custom Kernels do come with some launch overheads compared to the pytorch implementation.
-   If your workload is small (small batch sizes, networks, and/or small systems)
-   and you're using a GPU, then you may find best performance with kernels set to ``"pytorch"``.
-
-.. note::
-   ``USE_ENV_KERNELS = "sparse"`` does not handle repeated pairs of atoms, as can occur
-   in small systems with periodic boundary conditions. To use sparse matrix multiplication
-   in this case, set ``USE_ENV_KERNELS = "indexmul"`` and ``USE_INDEXMUL_KERNELS = "sparse"``.
+* Custom kernels take some time to launch. If your workload is small (small batches, networks
+  or systems) and you're using a GPU, plain ``"pytorch"`` may be faster.
+* The first batches may be slow, because each kernel has to compile the first time you use it.
+  See `Autotuning the triton kernels`_.
+* ``"triton"`` and ``"cupy"`` only work on the GPU. If your model is on the CPU, they use numba instead.
+  Without numba, triton uses pytorch.
+* ``USE_ENV_KERNELS = "sparse"`` can't handle two atoms that are neighbors more than once, which can happen
+  in small periodic systems. In that case, set ``USE_ENV_KERNELS = "indexmul"`` and
+  ``USE_INDEXMUL_KERNELS = "sparse"``.
 
 
 Selecting Custom Kernels
 ------------------------
 
-With the default setting of ``USE_CUSTOM_KERNELS = "auto"``, we choose an implementation
-separately for each family of kernels. For the ordinary environment sums we try triton,
-cupy, ``"mps_indexmul"``, numba and pytorch, in that order. ``"mps_indexmul"`` computes the
-environment sums with the mps implementation of indexmul, since the numba kernels support only
-the CPU and CUDA GPUs. If we can use triton for envsum but not for the
-polynomials, we can still use numba for the polynomials. We don't need to time any
-calculations to make this choice.
+By default, ``USE_CUSTOM_KERNELS`` is ``"auto"``, and hippynn picks the best kernels it can find.
+If you'd like to choose the package yourself, you can do that in a script::
 
-If you specify a package instead (``"triton"``, ``"numba"``, ``"cupy"``, ``"mps"`` or ``"pytorch"``),
-it must be available. We use its recommended implementations, reverting to pytorch for
-operations for which it doesn't provide one. For example, with ``USE_CUSTOM_KERNELS = "triton"``
-we try ``"triton_codegen"`` for the polynomials, followed by ``"triton"`` and then ``"pytorch"``.
+    hippynn.custom_kernels.set_custom_kernels("numba")
 
-You can also select particular implementations using ``USE_ENV_KERNELS``, ``USE_TENSOR_ENV_KERNELS``,
-``USE_INDEXMUL_KERNELS`` and ``USE_POLYNOMIAL_KERNELS``. These default to ``"auto"``, meaning
-to follow the rule above. If you set ``USE_POLYNOMIAL_KERNELS = "triton"``,
-we use that particular implementation even if ``"triton_codegen"`` is available. If you ask for
-an implementation that is unavailable, we raise an error.
+or before you start python, with ``HIPPYNN_USE_CUSTOM_KERNELS=numba``. See :doc:`settings` for the
+other ways to change a setting. You can ask for ``"triton"``, ``"numba"``, ``"cupy"``, ``"mps"`` or ``"pytorch"``.
+You'll get an error if the package isn't available. If the package is there but doesn't have some of the
+kernels, those use pytorch.
 
-For example, to use the triton implementation of indexmul for the ordinary environment
-sums, you could do the following::
+If you want to be sure that you're not running on plain pytorch by accident, use ``True``. It works
+like ``"auto"``, but raises an error if there is nothing faster than pytorch. This is also what you get from
+``set_custom_kernels()`` without an argument. ``False`` is the same as ``"pytorch"``.
+
+Choosing for one type of kernel
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+There are four families of kernels, and each has a setting of its own. You probably won't need these
+unless you're comparing kernels, or working around a problem with one of them.
+
+.. list-table::
+   :widths: 28 32 40
+   :header-rows: 1
+
+   * - Setting
+     - What it's for
+     - What ``"auto"`` tries, in order
+   * - USE_ENV_KERNELS
+     - The sum over neighbors in HIP-NN
+     - triton, cupy, mps_indexmul, numba, pytorch
+   * - USE_TENSOR_ENV_KERNELS
+     - The same for tensors, in HIP-NN-TS and HIP-HOP-NN
+     - triton_indexmul, triton, mps_indexmul, pytorch
+   * - USE_INDEXMUL_KERNELS
+     - `The indexmul Kernel`_
+     - triton, mps, numba, sparse, pytorch
+   * - USE_POLYNOMIAL_KERNELS
+     - `Polynomial Invariants`_ in HIP-HOP-NN
+     - triton_codegen, triton, mps, numba, pytorch
+
+If you choose a package with ``USE_CUSTOM_KERNELS``, hippynn goes down the same list, but only tries that package
+and pytorch. If you name a kernel in one of these four settings, you get exactly that one, or an error if it isn't
+available. ``True`` means that anything on the list will do, except for ``"pytorch"``.
+
+hippynn reads these settings when you call :func:`~hippynn.custom_kernels.set_custom_kernels`, so call it after
+you change them. For example, let's use the triton version of indexmul for the sums in HIP-NN::
 
     import hippynn
 
@@ -134,94 +164,72 @@ sums, you could do the following::
     hippynn.settings.USE_INDEXMUL_KERNELS = "triton"
     hippynn.custom_kernels.set_custom_kernels("auto")
 
-For the postmix calculation in HIP-NN-TS and HIP-HOP-NN, with automatic selection we try ``"triton_indexmul"``
-first, then the fused tensor kernel (``"triton"``), then ``"mps_indexmul"`` and finally ``"pytorch"``.
-``"triton_indexmul"`` and ``"mps_indexmul"`` use the triton and mps implementations of indexmul,
-respectively, independently of ``USE_INDEXMUL_KERNELS``.
-Set ``USE_TENSOR_ENV_KERNELS`` to ``"envsum"`` (or equivalently ``"pytorch"``) to use
-the ordinary ``envsum`` selected by ``USE_ENV_KERNELS``.
+Names such as ``"triton_indexmul"`` and ``"mps_indexmul"`` always use the triton or mps version of indexmul,
+whatever ``USE_INDEXMUL_KERNELS`` is. With ``USE_TENSOR_ENV_KERNELS = "envsum"``, tensors use the same kernel as
+the ordinary sums.
 
-Setting ``USE_CUSTOM_KERNELS`` to ``True`` is like using ``"auto"``, except that we raise
-an error if there are no recommended implementations available from triton, numba or cupy.
-For an individual family, ``True`` means to try all the recommendations for that family,
-regardless of the global setting, but to raise an error rather than revert to ``"pytorch"``.
-For example, sparse pytorch will suffice for indexmul. In either case ``False`` is equivalent
-to ``"pytorch"``.
+If something goes wrong
+^^^^^^^^^^^^^^^^^^^^^^^
 
-:func:`~hippynn.custom_kernels.set_custom_kernels` reads the individual kernel settings
-when it is called. Its argument takes the place of ``USE_CUSTOM_KERNELS`` and defaults
-to ``True``, not ``"auto"``. See :doc:`settings` for a list of the available options.
+If you suspect a problem with your installation of numba, cupy or triton, run the same calculation with
+``USE_CUSTOM_KERNELS = "pytorch"``, and leave the four settings above at ``"auto"``. The results should agree up to roundoff.
+
+With ``"pytorch"``, hippynn compiles the sums with ``torch.compile`` if your system supports it. If that fails,
+set ``USE_ENV_KERNELS = "pytorch_raw"``.
 
 
 Autotuning the triton kernels
 -----------------------------
 
-The first time we use ``envsum``, ``tensor_envsum``, ``indexmul`` or their derivatives
-for a given layer size, triton tries a few configurations and uses the fastest one.
-This is the default (``TRITON_AUTOTUNE = "fast"``). We group the numbers of atoms
-or pairs by factors of 16 so we can tune separately for small and large batches.
+The first time a triton kernel meets a new layer size, triton tries a few configurations and keeps the fastest one.
+It tunes separately for small and large batches, so you may see a short delay a few times during a run.
+You can change how hard it tries with ``TRITON_AUTOTUNE``:
 
-We narrow down the list of configurations for each kernel based on the layer size,
-floating point type and GPU. To reduce the start-up time, set ``TRITON_AUTOTUNE = "off"``.
-We then choose one configuration without timing it, but still have to compile the kernel.
-To try more configurations, use ``"moderate"`` or ``"full"``. The latter can take several
-minutes. This setting is independent of ``INTERACTION_SCHEDULE``.
+* ``"off"`` takes one configuration without timing it. The kernel still has to compile.
+* ``"fast"`` tries a few, and is the default.
+* ``"moderate"`` and ``"full"`` try more. ``"full"`` can take several minutes.
 
-Triton reuses the choice made on the first GPU for a given problem size. If you
-change ``TRITON_AUTOTUNE`` or switch to a different type of GPU, call
-``hippynn.custom_kernels.clear_caches()`` to choose again. This also clears the
-sorted pairs, interaction schedules and cached polynomials, but leaves compiled
-kernels and timings on disk.
+If you change this setting, or switch to a different type of GPU in the same run, choose again with::
+
+    hippynn.custom_kernels.clear_caches()
+
+This also clears the sorted pairs, the orders of summation and the polynomials that hippynn keeps between batches.
+Compiled kernels and timings stay on disk.
 
 .. note::
-   Before capturing a CUDA graph, run the calculation once with the same input shapes
-   and data types, including any derivatives you want to capture. Both autotuning and
-   preparing the polynomial tables can require synchronization, which CUDA does not
-   allow during graph capture. Repeat the warmup if you clear the caches.
+   If you capture a CUDA graph, first run the calculation once with the same shapes and data types, including
+   any derivatives that you want to capture. Autotuning may need to synchronize with the GPU, and CUDA doesn't
+   allow that during the capture. Do this again if you clear the caches.
 
 
 Detailed Explanation
 --------------------
-Analogs of convolutional layers that apply to continuously variable points in space, such as the
-HIP-NN interaction layer, can be awkward to write in pure pytorch.
 
-The :mod:`~hippynn.custom_kernels` subpackage implements some more efficient kernels for both the forward
-and backward pass of the sum over neighbors. This is implemented, more or less, as a CSR-type
-sparse sum over the set of pairs of atoms, which, depending on the kernel, utilizes some
-mixture of inner products and outer products on the remaining "feature" and "sensitivity" axes.
-To use dense pytorch operations instead, set ``USE_CUSTOM_KERNELS = "pytorch"`` and leave
-the individual kernel settings at ``"auto"``.
+You don't need the rest of this page to use the kernels. Read on if you'd like to know how they work,
+or if you want to write one.
 
-The custom kernels provide *much* better memory footprint than the pure pytorch implementation,
-and a very good amount of speedup on those core operations. The memory footprint of the pytorch
-implementation is approximately:
+Layers like the HIP-NN interaction layer are similar to convolutions, but for points that can be anywhere in space.
+They can be awkward to write in pure pytorch. The simple way is to compute the message for every pair of atoms,
+store them all, and then add them up. The memory this takes is approximately
 
 .. math::
 
-    O(N_\mathrm{pairs}N_\mathrm{sensitivities}N_\mathrm{features}),
+    O(N_\mathrm{pairs}N_\mathrm{sensitivities}N_\mathrm{features}).
 
-whereas the memory footprint of the custom kernels is approximately
+The custom kernels add up each message as soon as they compute it, more or less like a multiplication
+with a sparse matrix. Their memory is approximately
 
 .. math::
 
     O(N_\mathrm{pairs}N_\mathrm{sensitivities} +
       N_\mathrm{atoms}N_\mathrm{features}N_\mathrm{sensitivities}).
 
-The custom kernels are implemented using ``triton``, ``cupy`` and/or ``numba``, depending
-on what is installed in your python environment.
-However, there are certain overheads in using them.
-In particular, if you are using a GPU and your batch size is small,
-the pytorch implementations may actually be faster, because they launch more quickly.
-This is especially true if you use a shallow HIP-NN type model (one interaction layer) with
-a small number of elements, because the memory waste in a pure pytorch
-implementation is proportional to the number of input features.
-Nonetheless, for most purposes we recommend leaving the custom kernels on.
-If you suspect problems with the installation of ``numba`` or ``cupy``, it can be
-useful to compare the results with pytorch.
+An atom usually has many neighbors, so this is *much* less. The waste in pytorch grows with the
+number of input features, so it matters least for a network with one interaction layer and few elements.
+That's also the case where pytorch may be faster on a GPU, if your batches are small.
 
-The three environment kernels correspond to the interaction sum in HIP-NN.
-For a pair :math:`p`, let :math:`p_i` and :math:`p_j` denote the first and second atoms
-of the pair, respectively. We can write the interaction sum as follows:
+Now, let's look at the sum itself. For a pair :math:`p`, let :math:`p_i` and :math:`p_j` be the first
+and second atom. The interaction sum is then
 
 .. math::
 
@@ -230,12 +238,12 @@ of the pair, respectively. We can write the interaction sum as follows:
     e^{\nu}_{i,b} = \sum_{p:p_i=i} s^\nu_{p} z_{p_j,b}
 
 Here :math:`z` are the input features, :math:`s` are the sensitivities and :math:`V` are the
-interaction weights. The contribution to the pre-activation from the neighbors of atom
-:math:`i` is :math:`a'_{i,a}`. The intermediate quantity :math:`e` is referred to as the environment.
+interaction weights. The result :math:`a'_{i,a}` is what the neighbors of atom :math:`i` contribute to the pre-activation.
+We call the quantity in between, :math:`e`, the environment.
 
-We use ``envsum`` to compute :math:`e`. In the backwards pass, let :math:`g^\nu_{i,b}`
-be the derivative of the loss :math:`L` with respect to :math:`e^\nu_{i,b}`.
-We use ``sensesum`` and ``featsum``, respectively, to compute
+The kernel ``envsum`` computes :math:`e`. For the backwards pass, let :math:`g^\nu_{i,b}`
+be the derivative of the loss :math:`L` with respect to :math:`e^\nu_{i,b}`. There are two more kernels,
+``sensesum`` and ``featsum``, which compute
 
 .. math::
 
@@ -243,55 +251,40 @@ We use ``sensesum`` and ``featsum``, respectively, to compute
 
     \frac{\partial L}{\partial z_{j,b}} = \sum_{p:p_j=j}\sum_\nu g^\nu_{p_i,b} s^\nu_p.
 
-These three functions form a closed system under automatic differentiation. For example,
-in the backwards pass for ``sensesum`` we need ``envsum`` and ``featsum``. We register the
-three sums together as pytorch custom operators, so we can use the same kernels in the
-backwards pass and again in the double-backwards pass when training to forces.
-
-For pytorch we try ``"pytorch_compile"`` first, then ``"pytorch_raw"``. Both use the
-same differentiation rules. In ``"pytorch_compile"`` we use ``torch.compile`` on the
-three sums individually, not on their differentiation rules. We only register this
-implementation if pytorch reports that it supports Inductor and we can set up ``torch.compile``.
-If compiule fails at runtime, set ``USE_ENV_KERNELS = "pytorch_raw"`` to use the uncompiled sums.
-
-Custom kernels can be set ahead of time using :doc:`/user_guide/settings` and dynamically
-using :func:`~hippynn.custom_kernels.set_custom_kernels`.
+These three functions form a closed system under automatic differentiation: you can compute
+the derivatives of each one with the other two. That's why the same kernels also work when you train to forces,
+which needs a second backwards pass.
 
 
 Tensor Message Passing
 ----------------------
 
-In HIP-NN-TS and HIP-HOP-NN, we also have a tensor associated with each pair of atoms.
-For example, for the vector interaction, this is just the unit vector :math:`\hat{r}_p`
-pointing along the line joining the two atoms. If we denote the components of the tensor
-by :math:`T^t_p`, the sum over neighbors becomes
+In HIP-NN-TS and HIP-HOP-NN, each pair of atoms also has a tensor.
+For the vector interaction, for example, this is just the unit vector :math:`\hat{r}_p`
+along the line joining the two atoms. If we call the components of the tensor
+:math:`T^t_p`, the sum over neighbors becomes
 
 .. math::
 
     e^{t,\nu}_{i,a} = \sum_{p:p_i=i} T^t_p s^\nu_p z_{p_j,a}.
 
-With ``"triton_indexmul"``, :func:`~hippynn.custom_kernels.tensor_envsum` takes the outer product
-of :math:`T` with :math:`s` for each pair and uses indexmul to sum over neighbors. We can also use this
-product in place of the sensitivities in :func:`~hippynn.custom_kernels.envsum`. In either
-case we have to store :math:`N_\mathrm{tensor}` times as many sensitivities for each pair of atoms.
+The kernel for this is :func:`~hippynn.custom_kernels.tensor_envsum`. There are two ways to go about it:
 
-The dedicated triton tensor kernel computes the outer product inside the loop over neighbors,
-so that we don't have to store it for all of the pairs. As with envsum, we can use the
-same products and sums, with different indices summed over, to compute the derivatives
-with respect to the pair tensors, sensitivities and features. We compute the contributions
-from each pair to whichever derivatives we need in a single call to the triton kernel.
-For the features we still have to add these contributions onto the second atom of each pair.
-On the CPU we revert to the pytorch implementation of tensor_envsum, which can still use
-a custom kernel for envsum.
+* Multiply :math:`T` and :math:`s` for each pair first, and use the product in place of the sensitivities.
+  This is what ``"triton_indexmul"``, ``"mps_indexmul"`` and ``"envsum"`` do. It's simple, and takes
+  :math:`N_\mathrm{tensor}` times as much memory for the sensitivities.
+* Multiply them inside of the loop over neighbors, so that you never store the product. This is what
+  ``"triton"`` does.
+
+On the CPU, hippynn uses the first way, with the kernel that you have for the ordinary sums.
 
 
 Order of the Interaction Sum
 ----------------------------
 
-In writing the interaction sum above, we first summed over the neighbors of each atom
-and then multiplied the environment by the interaction weights. We could just as well
-have multiplied the features of each atom by the weights *before* summing over its neighbors.
-For example, in the case of HIP-HOP-NN we have
+Above, we first summed over the neighbors of each atom, and then multiplied by the interaction weights.
+We could just as well multiply the features of each atom by the weights *before* summing over its neighbors.
+For HIP-HOP-NN, that looks like this:
 
 .. math::
 
@@ -301,176 +294,117 @@ For example, in the case of HIP-HOP-NN we have
 
     a'_{i,t,a} = \sum_{p:p_i=i} T^t_p m_{p,a}.
 
-Notice that the matrix multiplication involving :math:`V` now needs to be done only once
-per atom, rather than once per atom for each tensor component. Also, we no longer have to
-store the tensor environment. For scalar HIP-NN, we omit :math:`T` and use ``featsum``
-with the pair indices interchanged to accumulate :math:`m` directly onto the first atom
-of each pair. In this case, the sum over neighbors involves the *output* features instead
-of the *input* features. This can be considerably more work, for example in the first
-interaction layer of a network with very few elements.
+We call the first order ``"postmix"``, and the second one ``"premix"``. They give the same network with the same
+parameters, up to roundoff, so you can switch at any time.
 
-We refer to these two orders of summation as ``"postmix"`` and ``"premix"``, respectively.
-You can select either one using ``INTERACTION_SCHEDULE``. The default is ``"auto"``.
-Changing the order does not change the network or its parameters, although there can be
-differences due to roundoff. This setting applies to HIP-NN, HIP-NN-TS and HIP-HOP-NN, but not
-to the calculation of invariants.
+Which one is faster depends on your network. ``"premix"`` multiplies by :math:`V` only once per atom,
+where ``"postmix"`` does it for each component of the tensor. It also has no environment to store.
+On the other hand, its sum over neighbors involves the *output* features instead of the *input* features.
+That can be a lot more work, for example in the first interaction layer of a network with few elements.
 
-If you would rather not choose the order yourself, there are two other options:
+You can pick one with the setting ``INTERACTION_SCHEDULE``, or let hippynn decide:
 
-* ``"heuristic"`` estimates the number of multiplications and additions in the forward pass
-  and uses the order requiring fewer of them. If the estimates are equal, we use ``"postmix"``.
-* ``"auto"`` uses the same estimate if one order requires more than ten times as much work
-  as the other. Otherwise, we run both calculations once to allow for compilation, then time
-  three forward passes of each and use the one with the shorter median time.
+* ``"auto"``, the default, times both and keeps the faster one. If one of them needs more than ten times
+  as much arithmetic as the other, hippynn skips the timing and takes the cheaper one.
+* ``"heuristic"`` only compares the amount of arithmetic, so it never runs both.
 
-We save the chosen order for subsequent batches with similar numbers of atoms and neighbors,
-for the same layer dimensions, device and floating point type. To choose again, e.g. after
-changing ``INTERACTION_SCHEDULE``, call ``hippynn.custom_kernels.clear_caches()``.
+hippynn keeps this choice for later batches of a similar size. If you change the setting, call
+``hippynn.custom_kernels.clear_caches()`` to choose again.
 
-With ``"auto"``, if one order runs out of memory during timing, we issue a warning and
-select the other. We do not switch orders if the forward pass itself fails.
+Some limits to keep in mind:
 
-In eager mode both options use ``"postmix"`` if there are no pairs. Neither takes the time for the backwards
-pass into account. With ``"heuristic"`` we only run one of the two calculations, but there
-may still be some start-up time associated with compilation and autotuning of the kernels.
+* Both options only look at the forward pass.
+* If one order runs out of memory during the timing, you'll get a warning, and hippynn uses the other one.
+  If you run out of memory later on, hippynn doesn't switch.
+* With ``torch.compile``, the choice can't depend on sizes that vary between batches, so hippynn uses a simpler estimate.
+* This applies to the interaction layers of HIP-NN, HIP-NN-TS and HIP-HOP-NN, but not to the invariants.
 
-If you are running ``torch.compile``, a dynamic shape can't be used to define dispatch,
-so the dispatch will estimate using a simplified heurstic that doesn't require dynamic shapes.
 
 The indexmul Kernel
 -------------------
 
-Consider the last two sums in the premix calculation above. In the first, ``mixmsg``, we
-take an inner product over sensitivities, much as we do in featsum. In the second, ``angsum``,
-we take an outer product for each pair and accumulate the result onto the first atom, as in envsum.
-The difference is that :math:`m` is already specified for each *pair*, whereas the features
-in envsum are specified for each *atom*.
+All of the sums above have something in common. For each pair, you take a row from one array and a row from another,
+multiply them, and add the result to a row of the output. :func:`~hippynn.custom_kernels.indexmul` does just that,
+and you tell it which rows to use.
 
-We can do all of these operations with one kernel, :func:`~hippynn.custom_kernels.indexmul`.
-For each pair, we specify which rows of the two inputs to multiply, and which row of the
-output to add the result to. For example, to compute envsum, we use the sensitivities of
-pair :math:`p`, the features of atom :math:`p_j`, and add the outer product to the environment
-of atom :math:`p_i`. To compute sensesum, we use the environment of atom :math:`p_i` and
-the features of atom :math:`p_j`, and store their inner product over features for pair :math:`p`.
-As with the three environment kernels, the backwards and double-backwards passes can be
-written in terms of the same operation. For the derivatives of ``angsum`` we gather
-the gradient of the tensor features at :math:`p_i` and take an inner product with a quantity
-specified for each pair, either :math:`m` or :math:`T`. We call this operation ``angdot``.
+For example, to compute ``envsum``, take the sensitivities of pair :math:`p` and the features of atom :math:`p_j`,
+and add their outer product to the environment of atom :math:`p_i`. For ``sensesum``, take the environment of
+atom :math:`p_i` and the features of atom :math:`p_j`, and store their inner product for pair :math:`p`.
+You can write the derivatives of ``indexmul`` with ``indexmul`` too, so training to forces also works.
 
-We use indexmul for ``mixmsg`` and ``angsum`` in HIP-HOP-NN. You can also use it for
-``envsum``, ``sensesum`` and ``featsum`` by setting ``USE_ENV_KERNELS`` to ``"indexmul"``.
-With automatic selection we try triton, mps, numba, sparse and finally dense pytorch.
-For CPU tensors the triton and mps implementations try numba, sparse and dense pytorch, in
-that order. For GPU tensors the numba implementation uses sparse pytorch if available,
-and dense pytorch otherwise.
+HIP-HOP-NN uses it for the last two sums of ``"premix"``, which the code calls ``mixmsg`` and ``angsum``.
+You can also use it for the ordinary sums in HIP-NN, with ``USE_ENV_KERNELS = "indexmul"``.
 
-On Apple GPUs, ``"mps"`` uses Metal shaders compiled at import time by ``torch.mps.compile_shader``,
-so no other package is needed. This uses similar tiling to the triton implementation. The lanes of each
-SIMD group share the lookups of the pairs. Metal has no double precision support.
+If you don't have numba or a GPU, ``"sparse"`` is worth a try. It uses the sparse matrices of pytorch, so it doesn't
+need to store the products for all pairs. For small systems, setting up the matrix can take longer than the sum
+itself. In that case, use ``"pytorch"``.
 
-With ``"sparse"`` we use sparse matrix multiplication in pytorch so we don't need to
-store the products for all pairs before summing. For small systems it can take longer
-to set up the sparse matrix than to do the sum directly. Set ``USE_INDEXMUL_KERNELS``
-to ``"pytorch"`` to use the dense implementation instead.
+On Apple GPUs, ``"mps"`` uses Metal, which has no double precision.
 
-To compare the speed of the indexmul implementations in each of these operations, including
-the derivatives of ``mixmsg`` and ``angsum``, run for example::
+To compare the speed of the different versions on your machine, run for example::
 
     python -m hippynn.custom_kernels.indexed_bilinear.test_speed_indexmul --all-cpu --accelerator cpu --medium 10
 
-The options are the same as for ``hippynn.custom_kernels.env.test_speed_env``.
+For the ordinary sums, use ``hippynn.custom_kernels.env.test_speed_env``, which takes the same options.
 
 
 Polynomial Invariants
 ---------------------
 
-In HIP-HOP-NN we use :func:`~hippynn.custom_kernels.hop_invariants` to compute rotationally
-invariant quantities from the tensor features. For example, if one of the features is a
-vector :math:`v`, one such quantity is
+HIP-HOP-NN takes the tensor features of each atom and computes quantities from them that don't change when you
+rotate the system. For example, if one of the features is a vector :math:`v`, one of these is
 
 .. math::
 
     v \cdot v = v_x^2 + v_y^2 + v_z^2.
 
 On the left we have an inner product, and on the right we have a polynomial in the components
-of :math:`v`. The same is true of the more complicated sums over tensor indices used in
-HIP-HOP-NN. The pytorch implementation, :func:`~hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`,
-performs these sums directly. For the custom kernels we work out the coefficients of the
-polynomials once, and then evaluate the same polynomials for every feature of every atom.
+of :math:`v`. The same is true for the more complicated sums over tensor indices in HIP-HOP-NN.
+The pytorch version, :func:`~hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants`,
+does these sums directly. The custom kernels work out the coefficients of the polynomials once,
+and then evaluate the same polynomials for every feature of every atom. You can call the one in use as
+:func:`~hippynn.custom_kernels.hop_invariants`.
 
-There is a further convenience in writing the invariants this way. If the invariants are
+Polynomials have another advantage. If the invariants are
 :math:`P_j(x)`, and :math:`g_j` is the derivative of the loss with respect to :math:`P_j`,
-then in the backwards pass we need to compute
+then the backwards pass needs
 
 .. math::
 
     \frac{\partial L}{\partial x_i} = \sum_j g_j \frac{\partial P_j}{\partial x_i}.
 
-This is itself a polynomial in :math:`x` and :math:`g`, so we can use the same kernel for
-the backwards pass, and again for the double-backwards pass when training to forces.
+This is itself a polynomial in :math:`x` and :math:`g`, so the same kernel works for
+the backwards pass, and again when you train to forces.
 
-For higher orders it can be much cheaper to work out some of the sums over tensor indices
-before expanding the polynomials. For example, in Eq. (9) of
-`Bolton et al. <https://arxiv.org/abs/2611.21308v1>`_ we need the same sum three times:
+For higher orders, some sums show up more than once. For example, Eq. (9) of
+`Bolton et al. <https://arxiv.org/abs/2611.21308v1>`_ needs the same sum three times:
 
 .. math::
 
     U_{xyz} = \sum_{ij} T^{(3)}_{xij} T^{(4)}_{ijyz}.
 
-We can evaluate the 15 independent components of :math:`U` with one set of polynomials,
-then use those components along with the original features in a second set. We can also
-reuse :math:`U` in a fourth-degree invariant, :math:`\sum_{xyz} U_{xyz}^2`. In the numba
-and table-based triton implementations this costs an extra kernel and we have to store
-:math:`U` for every feature of every atom. We therefore look for at least three
-non-overlapping uses in a single invariant before adding this step.
+It can be much cheaper to compute :math:`U` first, and then use its components like any other feature.
+The kernels do this for you where it pays off. If you're curious how they decide, see
+:mod:`hippynn.custom_kernels.polynomials.hop_polynomials` and
+:mod:`hippynn.custom_kernels.polynomials.fused_polynomials`.
 
-With ``"triton_codegen"`` each thread computes the intermediate components it needs
-as local variables. Now even two uses can be worthwhile. We count how many monomials
-we save across the invariants, subtracting the number needed to compute the intermediate
-once. We choose the pair of tensors with the largest positive saving and repeat for the
-remaining invariants, allowing up to 32 intermediate components in total.
+On NVIDIA and AMD GPUs, there are three options for ``USE_POLYNOMIAL_KERNELS``:
 
-In the backwards pass we first collect all the contributions to :math:`\partial L/\partial U_{xyz}`
-and use this as another local variable wherever we need it. This way we still need only
-one polynomial kernel per pass. By the double-backwards pass there can be four local
-variables for each original intermediate component. We use the same limit in single
-and double precision to balance the arithmetic saved against the extra registers needed.
+* ``"triton_codegen"`` writes and compiles code for your set of polynomials. This is the one you get by default, if it's
+  available. It needs an NVIDIA GPU and triton's experimental Gluon package. Compiling can take a few seconds,
+  the first time that you need each order of derivative.
+* ``"triton"`` looks up the coefficients in a table, and computes a group of invariants in one program.
+* ``"triton_parallel"`` runs a separate program for each invariant. This may help if you have very few atoms or features.
 
-The higher-order contractions are available to the polynomial kernels given the
-corresponding tensor features and Cartesian bases; this does not extend the orders
-accepted by the network layers.
+The last two need ``triton>=3.3``. On Apple GPUs, ``"mps"`` works like ``"triton_codegen"``. On the CPU, all of them use numba
+if you have it, and pytorch if you don't.
 
-Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same ``l_max``
-and ``n_max`` on the same device and with the same floating point type share the polynomials
-and their derivatives. To clear these tables and the triton and Metal evaluators built from them, call
-``hippynn.custom_kernels.clear_caches()``.
+For ``l_max <= 1`` there are so few invariants that pytorch is faster, so the kernels use it for you.
 
-If you use ``torch.compile`` with ``fullgraph=True``, run the calculation once without
-compilation so we can construct the polynomials before pytorch traces the calculation.
-If you clear the caches, repeat this step and recompile, since the compiled calculation
-may refer to the old polynomials.
-
-On the CPU we use numba. On NVIDIA and AMD GPUs there are three options for ``USE_POLYNOMIAL_KERNELS``:
-
-* ``"triton"`` computes all the invariants for a group of tensor features in one triton program.
-* ``"triton_parallel"`` uses a separate program for each polynomial in the group. This gives
-  us more parallelism if there are very few atoms or features.
-* ``"triton_codegen"`` generates the code to evaluate the polynomials, rather than looking up
-  the coefficients and indices during the calculation. We generate a new kernel the first time
-  each order of derivative is needed, but not for different batch sizes or strides of the input.
-  Compilation can take a few seconds for the orders used in HIP-HOP-NN.
-  This option requires triton's experimental Gluon package and an NVIDIA GPU.
-  With automatic selection we use this implementation whenever it is available.
-
-The first two implementations use ``tl.gather``, which requires ``triton>=3.3``.
-
-On Apple GPUs, ``"mps"`` generates the same code as ``"triton_codegen"``, this time in the
-Metal shading language, and compiles it with ``torch.mps.compile_shader``.
-
-All of these implementations revert to numba on the CPU if it is available, and otherwise to pytorch. For
-``l_max <= 1`` there are so few invariants that it is faster to use pytorch directly.
-The numba, triton and mps implementations share this cutoff (see
-``hippynn.custom_kernels.polynomials.PYTORCH_L_MAX``).
+.. note::
+   If you use ``torch.compile`` with ``fullgraph=True``, run the calculation once without compiling it, so that
+   the polynomials are ready before pytorch traces the calculation. If you call
+   ``hippynn.custom_kernels.clear_caches()``, do this again and recompile.
 
 To compare the speed with pytorch for each value of ``l_max``, with ``n_max=4``, run::
 
