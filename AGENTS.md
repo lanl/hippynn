@@ -13,7 +13,6 @@ pip install -e ".[tests]"                         # or ".[full]" for all optiona
 pytest                                            # all tests
 pytest tests/test_run_nodes.py -k predictor       # one file, some tests
 pytest -m "not slow"                              # without the slow ones
-black -l 140 path/to/edited_file.py               # only the files you edit for your change
 pip install ".[docs]" && cd docs && make html_all # documentation
 ```
 
@@ -22,14 +21,17 @@ fastest one available, or a name such as `numba`. Other settings are in `docs/so
 
 ## Before you finish
 
-These are the checks of the CI, in `.github/workflows/build.yml`:
+Run `black -l 140` on the files that you deliberately edit for your change. Leave all other files as they are, and never reformat the
+whole repository.
+
+Then run the checks of the CI, from `.github/workflows/build.yml`:
 
 1. `HIPPYNN_USE_CUSTOM_KERNELS=false pytest`
 2. `HIPPYNN_USE_CUSTOM_KERNELS=true pytest tests/test_kernels_*.py tests/test_run_nodes.py tests/test_training.py`, with numba installed.
 3. The documentation builds, if you changed it or a docstring.
 4. `pytest tests/test_lammps_interface.py -rs`, if you changed pairs, forces or the LAMMPS interface.
 
-Then read your own diff, and say which checks you ran, which were skipped, and why.
+Finally, read your own diff, and say which checks you ran, which were skipped, and why.
 
 What an agent may do without asking, such as installing packages, pushing, or starting long trainings, is up to the person who runs it.
 Follow their instructions and settings.
@@ -135,8 +137,6 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
 
 ## Style
 
-- **Lines** are up to 140 characters. Run `black -l 140` on the files that you deliberately edit for your change.
-  Leave all other files as they are, and never reformat the whole repository.
 - **Names:** Counts are `n_atoms`, `n_systems`, `n_features`, `n_target`.
   Distances are `dist_hard_max`, `dist_soft_min`. Pairs are `pair_first`, `pair_second`, `pair_dist`, `pair_coord`.
   "System" replaces the older "molecule". Physics symbols (`R`, `Z`, `chi`) are fine where a formula uses them.
