@@ -7,7 +7,8 @@ Note: Only open boundary conditions are supported for now.
 try:
     import schnetpack
 except ImportError as ie:
-    raise ImportError("Schnetpack installation is required to use the schnetpack interface.") from ie
+    ie.add_note("Schnetpack installation is required to use the schnetpack interface.")
+    raise
 
 import torch
 

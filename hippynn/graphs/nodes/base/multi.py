@@ -78,14 +78,12 @@ class MultiNode(Node,_DeprecatedNamesMixin):  # Multinode
 
         # Enforce no name conflict between input names and output names
         if cls.input_names is not NotImplemented:
-            try:
-                assert all(o not in cls.input_names for o in cls.output_names)
-            except AssertionError as ae:
+            if any(o in cls.input_names for o in cls.output_names):
                 raise ValueError(
                     "Multi-node output names {} conflict with input names {}".format(
                         cls.output_names, cls.input_names
                     )
-                ) from ae
+                )
             
     @property
     def pred(self):

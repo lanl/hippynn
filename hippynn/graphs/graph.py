@@ -188,7 +188,8 @@ class _DebugGraphModule(GraphModule):
                     n,
                 )
                 print("\t\tValue:", v)
-            raise Exception("Something broke loading the values.") from ee
+            ee.add_note("Something broke loading the values.")
+            raise
 
         print("INPUTTED:")
         for k, v in computed.items():

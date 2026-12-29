@@ -18,11 +18,9 @@ def dispatch_indexing(input_is, output_is):
 
     """
     _debprint("dispatching:", input_is, output_is)
-    try:
-        func = _index_dispatch_table[input_is, output_is]
-    except KeyError as ke:
+    if (input_is, output_is) not in _index_dispatch_table:
         raise ValueError("No index conversion ({})->({}) found.".format(input_is, output_is))
-    return func
+    return _index_dispatch_table[input_is, output_is]
 
 
 def index_type_coercion(node, output_index_state, hints=None):
@@ -99,12 +97,11 @@ def get_reduced_index_state(*nodes_to_reduce):
     """
     typeset = frozenset(getattr(n,"index_state",IdxType.Unlabeled) for n in nodes_to_reduce)
     _debprint("Finding index comparison for for :", [n.name for n in nodes_to_reduce])
-    try:
-        coerced_type = elementwise_compare_rules[typeset]
-        _debprint("Coerced type found: {}->{}".format(set(typeset), coerced_type))
-    except KeyError as oke:
+    if typeset not in elementwise_compare_rules:
         _debprint("index rules:", elementwise_compare_rules)
-        raise KeyError("index rule not found for {}".format(typeset)) from oke
+        raise KeyError("index rule not found for {}".format(typeset))
+    coerced_type = elementwise_compare_rules[typeset]
+    _debprint("Coerced type found: {}->{}".format(set(typeset), coerced_type))
     return coerced_type
 
 
@@ -126,9 +123,9 @@ def elementwise_compare_reduce(*nodes_to_reduce):
         # Re-indexing a node is generally performed differently in the model graph compared 
         # to the loss graph.
         is_in_loss_graph(nodes_to_reduce) 
-    except NodeAmbiguityError:
-        raise NodeAmbiguityError("Combining nodes requires that they are in the same graph type (model or loss), " \
-        "but mixed types were found.")
+    except NodeAmbiguityError as ee:
+        ee.add_note("Combining nodes requires that they are in the same graph type (model or loss), but mixed types were found.")
+        raise
 
     coerced_type = get_reduced_index_state(*nodes_to_reduce)
     coerced_nodes = [index_type_coercion(node, coerced_type, hints=nodes_to_reduce) for node in nodes_to_reduce]
@@ -146,10 +143,9 @@ def db_state_of(idxt):
         This function is unlikely to be directed needed as a user.
         it's more likely you want to use :func:`db_form`.
     """
-    try:
-        return _db_index_states[idxt]
-    except KeyError:
+    if idxt not in _db_index_states:
         raise KeyError(f"No index state found for index type '{idxt}'")
+    return _db_index_states[idxt]
 
 
 def db_form(node):

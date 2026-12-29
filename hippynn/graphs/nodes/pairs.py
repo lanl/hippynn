@@ -416,6 +416,9 @@ class PaddedNeighborNode(ExpandParents, AutoModule, MultiNode):
             pad = pair_finder.find_unique_relative(AtomIndexer)
             atom_array = pad.indexed_features
         except NodeNotFound:
+            atom_array = None
+
+        if atom_array is None:
             # Fall back to finding -any- atom-indexed tensor.
             atom_arrays = pair_finder.find_relatives(
                 lambda node: hasattr(node, "index_state") and node.index_state == IdxType.Atoms
@@ -445,6 +448,9 @@ class MinDistNode(ExpandParents, AutoModule, MultiNode):
         try:
             neigh_list = pair_finder.find_unique_relative(PaddedNeighborNode)
         except NodeNotFound:
+            neigh_list = None
+
+        if neigh_list is None:
             neigh_list = PaddedNeighborNode("NeighList", pair_finder)
 
         return (neigh_list,)

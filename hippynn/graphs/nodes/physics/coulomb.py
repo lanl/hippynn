@@ -34,6 +34,9 @@ class ChargePairSetup(ExpandParents):
         try:
             pos_or_pair = find_unique_relative(charges, PairIndexer, why_desc=purpose)
         except NodeNotFound:
+            pos_or_pair = None
+
+        if pos_or_pair is None:
             pos_or_pair = find_unique_relative(charges, PositionsNode, why_desc=purpose)
         return charges, pos_or_pair
 
@@ -58,6 +61,9 @@ class ChargePairSetup(ExpandParents):
         try:
             pairfinder = find_unique_relative((charges, positions, pidxer), PairIndexer)
         except NodeNotFound:
+            pairfinder = None
+
+        if pairfinder is None:
             warnings.warn("Boundary conditions not specified, Building open boundary conditions.")
             encoder = find_unique_relative(pidxer, Encoder)
             pairfinder = OpenPairIndexer("PairIndexer", (positions, encoder, pidxer), dist_hard_max=_pe_cutoff_distance)

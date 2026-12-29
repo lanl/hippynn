@@ -64,7 +64,7 @@ def temporary_parents(child, parents):
         del child.children
 
 
-class TupleTypeMismatch(Exception):
+class TupleTypeMismatch(TypeError):
     pass
 
 
@@ -313,12 +313,11 @@ class FormTransformer(FormHandler):
         _debprint("Match function:", self.fn)
         _debprint("Supplied kwargs:", kwargs)
         if purpose is None:
-            purpose = "{}: Expanding parents {} based on form {}".format(type(self), parents, self.form)
+            purpose = f"expanding the parents of {type(node_self).__name__}"
         with temporary_parents(node_self, parents):
             # We have to pass self here explicitly because the form handler stores unbound functions.
             new_parents = self.fn(node_self, *parents, purpose=purpose, **kwargs)
         return new_parents
-        ### Note: used to exception chain here, was too verbose.
 
 
 class IndexFormTransformer(FormTransformer):
@@ -386,10 +385,7 @@ class FormAssertion(FormHandler):
 
     def __call__(self, self_cls, *parents, **kwargs):
         _debprint("Attempting Assertion", self)
-        try:
-            _assert_tupleform(parents, self.form)
-        except TupleTypeMismatch as ee:
-            raise TypeError("Input does not meet required form: \nInput: {} \nForm: {}".format(parents, self)) from ee
+        _assert_tupleform(parents, self.form)
         return parents
 
     def __repr__(self):
@@ -512,6 +508,7 @@ class ExpandParents(metaclass=ExpandParentMeta):
     def expand_parents(self, parents, *, purpose=None, **kwargs):
         if isinstance(parents, Node):
             parents = (parents,)
+        given_parents = parents
         for form_handler in self.parent_expander:
             _debprint("Processing form:")
             _debprint("\tForm:", form_handler.form)
@@ -519,8 +516,17 @@ class ExpandParents(metaclass=ExpandParentMeta):
             _debprint("\t\tkwargs:", kwargs)
             # We have to pass self here explicitly because the form handler stores unbound functions,
             # rather than bound methods.
-            ### Note: used to exception chain here, was too verbose.
-            parents = form_handler(self, *parents, purpose=purpose, **kwargs)
+            try:
+                parents = form_handler(self, *parents, purpose=purpose, **kwargs)
+            except Exception as ee:
+                # Describe the step, and let the original error continue. Raising a new one here makes long tracebacks.
+                ee.add_note(
+                    f"Raised while expanding the parents of {type(self).__name__}.\n"
+                    f"  Given parents: {given_parents}\n"
+                    f"  Current parents: {parents}\n"
+                    f"  Step: {form_handler.add_class_doc()}"
+                )
+                raise
 
         return parents
 

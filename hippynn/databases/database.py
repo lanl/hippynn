@@ -600,7 +600,8 @@ class Database:
         try:
             from .h5_pyanitools import write_h5 as write_h5_function
         except ImportError as ie:
-            raise ImportError("Writing h5 versions of databases not available.") from ie
+            ie.add_note("Writing h5 versions of databases not available.")
+            raise
 
         return write_h5_function(self, split=split, file=h5path, species_key=species_key, overwrite=overwrite)
 
