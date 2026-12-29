@@ -44,8 +44,10 @@ Follow their instructions and settings.
 A model is a graph of nodes. A user describes what they want by its physics ("the force is the negative gradient of the energy"),
 and the library works out which tensors that needs. New features should keep to this:
 
-- **A new capability is usually a new node.** Computation goes into nodes and their modules, where it can be composed, trained,
-  saved, and used from ASE and LAMMPS. Look for a node first, before a callback, a wrapper, a subclass of the trainer or a new command.
+- **A new capability is usually a new node, or a function that sets up a graph.** Computation goes into nodes and their modules, where it can
+  be composed, trained, saved, and used from ASE and LAMMPS. If the nodes exist already, write a function that builds or changes a graph
+  with them, such as `physics.setup_stressforce_nodes` or `make_ensemble`. Look for these first, before a callback, a wrapper, a subclass of
+  the trainer or a new command.
 - **The short form works, and the long form is always possible.** `HEnergyNode("energy", network)` finds the indexers by itself.
   The same node also accepts its three tensors directly, for the cases that the search can't resolve.
 - **Reuse what is in the graph.** Find the existing encoder, padding indexer and pair finder. Don't build a second one.
