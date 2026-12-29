@@ -3,7 +3,7 @@ Charge Equilibration
 
 `hippynn` has features for incorporating charge equilibration model (ChEQ) 
 to include long-range interactions. 
-These features can be found in :mod:`~hippynn.graphs.nodes.physics`.
+These features can be found in :mod:`~hippynn.graphs.nodes.physics.coulomb`.
 
 For a more detailed description, please see the paper [Li2025]_
 
@@ -55,7 +55,7 @@ Then, we need to define the total energy, forces, and dipoles for training::
 
     dipole = cheq.dipole
 
-    molecule_energy = cheq.coul_energy + henergy1.system_energy 
+    molecule_energy = cheq.coul_energy + henergy1.system_energy
     gradient = physics.GradientNode("Gradient", (molecule_energy, positions), sign=+1)
 
     molecule_energy.db_name="energies"

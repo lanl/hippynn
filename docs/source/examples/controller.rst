@@ -13,8 +13,7 @@ The following snippet shows how to set up a controller using a custom scheduler 
 
     scheduler =  RaiseBatchSizeOnPlateau(optimizer=optimizer,
                                          max_batch_size=80,
-                                         patience=5,
-                                         max_epochs=200)
+                                         patience=5)
 
     controller = PatienceController(optimizer=optimizer,
                                     scheduler=scheduler,
@@ -34,6 +33,8 @@ The following snippet shows how to set up a controller using a custom scheduler 
 The role of the controller is to govern the dynamics of training outside of the concerns
 of the optimizer (how to perform parameter updates) and the scheduler (how to modify the
 optimizer). The controller reports when to stop training.
+
+If you'd like to see what else you can change when you train, see :doc:`/user_guide/training`.
 
 Training also stops, with an error, if the training loss is NaN or infinite. The optimizer does not use
 such a loss. The error names the epoch, the batch, and the targets, predictions, or terms of the loss

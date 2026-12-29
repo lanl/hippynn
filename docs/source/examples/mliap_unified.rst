@@ -13,7 +13,7 @@ Example::
 
     bundle = load_checkpoint_from_active_directory(map_location="cpu", restart_db=False)
     model = bundle["training_modules"].model
-    energy_node = model.node_from_name("HEnergy")
+    energy_node = model.unique_node_from_name("HEnergy")
     unified = MLIAPInterface(energy_node, ["Al"], model_device=torch.device("cuda"))
     torch.save(unified, "mliap_unified_hippynn_Al_multilayer.pt")
 

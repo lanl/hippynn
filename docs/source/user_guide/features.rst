@@ -6,7 +6,9 @@ Modular set of pytorch layers for atomistic operations
 ----------------------------------------------------------
 - Atomistic operations can be tricky to write in native pytorch.
   Most operations provided here support linear-scaling models.
-- Model energy, force charge & charge moments, bond orders, and more!
+- Networks: HIP-NN, HIP-NN-TS with tensor sensitivities, and HIP-HOP-NN with higher order tensor products.
+- Model energy, forces, stress, charges & charge moments, bond orders, excited states, and more!
+- Pair finders for open and periodic systems, including triclinic cells.
 - nn.Modules are written with minimal reference to the rest of the library;
   if you want to use them in your scripts without using the rest of the features
   provided here -- no problem!
@@ -40,19 +42,41 @@ Plot level API for tracking your training.
 API documentation for :mod:`~hippynn.plotting`
 
 
+Databases
+----------------------------------------------------------
+- Load data from numpy arrays, HDF5 files (pyanitools format), FitSNAP JSON files, and any format ASE can read.
+- Split, filter, and cache datasets, and write them to npz, h5, and extended xyz files.
+
+API documentation for :mod:`~hippynn.databases`, see also :doc:`this page </user_guide/databases>`
+
+
 Training & Experiment API
 ----------------------------------------------------------
 - Integrated with graph level API
 - Pretty-printing loss metrics, generating plots periodically
-- Callbacks and checkpointing
+- Callbacks, checkpointing and restarting
+- Control of the batch size, learning rate and early stopping
+- Training on several GPUs or nodes with PyTorch Lightning
 
 API documentation for :mod:`~hippynn.experiment`
+
+
+Using trained models
+----------------------------------------------------------
+- Predict any quantity in the graph, for arrays or for a whole database.
+- Combine models into an ensemble with the mean and standard deviation of the predictions.
+- Molecular dynamics and geometry optimization for batches of systems, on the CPU or GPU.
+- Coarse graining of trajectories, and training and simulation of coarse-grained models.
+- Save graphs to pickle, pytorch, json, or yaml files.
+
+More information at :doc:`this page </user_guide/using_models>`
 
 
 Custom Kernels for fast execution
 ----------------------------------------------------------
 - Certain operations are not efficiently written in pure pytorch, we provide
-  alternative implementations.
+  alternative implementations with ``triton``, ``cupy``, ``numba``, Metal (on Apple GPUs),
+  and sparse pytorch operations.
 - These are directly linked in with pytorch Autograd -- use them like native pytorch functions.
 - These provide advantages in memory footprint and speed
 - Includes CPU and GPU execution for custom kernels
@@ -63,6 +87,7 @@ Interfaces
 ----------------------------------------------------------
 - ASE: Define ``ase`` calculators based on the graph-level API.
 - PYSEQM: Use ``pyseqm`` calculations as nodes in a graph.
+- SchNetPack: Use ``schnetpack`` models as nodes in a graph.
 - LAMMPS: Create a file for use as a `pair style mliap` object.
 
 API documentation for :mod:`~hippynn.interfaces`

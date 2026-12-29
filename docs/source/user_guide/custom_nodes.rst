@@ -109,13 +109,13 @@ a single parent with node type ``Network``. The function does two things.
    in the network, if they have not already been defined.
 
 2. It attempts to find a unique ``AtomIndexer`` object which is connected to the network node,
-   and gets the outputs ``mol_index`` and ``n_molecules`` from that object.
+   and gets the outputs ``system_index`` and ``n_systems`` from that object.
 
 A key aspect is that ``expansion0`` is only run if the parents match this form. If
 a different form is found, the function is skipped. This way if we arise at a complex
 model definition where there are multiple AtomIndexers or none whatsoever, but the inputs
 to the node can be provided by some other route, we can always pass the fully specified
-parents of the node, ``hier_features``, ``mol_index``, and ``n_molecules``.
+parents of the node, ``hier_features``, ``system_index``, and ``n_systems``.
 
 .. literalinclude:: ../../../tests/test_node_classes.py
    :language: python
@@ -130,9 +130,9 @@ Adding constraints to possible parents
 Finally, it is possible to add additional information to the parent expander
 to ensure that the final form of the parents is suitable for computation.
 
-Let's take a look at the code for :class:`~hippynn.graphs.nodes.physics.ChargeMomentNode`:
+Let's take a look at the code for :class:`~hippynn.graphs.nodes.physics.charges.ChargeMomentNode`:
 
-.. literalinclude:: ../../../hippynn/graphs/nodes/physics.py
+.. literalinclude:: ../../../hippynn/graphs/nodes/physics/charges.py
    :pyobject: ChargeMomentNode
 
 This is the base class for the Dipole and Quadrupole Nodes. It uses several parent expansion functions:

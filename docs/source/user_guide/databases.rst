@@ -79,4 +79,6 @@ as a Database for hippynn.
 
 The ASE database :class:`~hippynn.databases.AseDatabase` can be loaded with ASE installed.
 
-See ~/examples/ase_db_example.py for a basic example utilizing the class.
+For an example, see `allegro_ag_example.py`_. To get your data ready for training, see :doc:`/user_guide/preparing_data`.
+
+.. _allegro_ag_example.py: https://github.com/lanl/hippynn/blob/development/examples/allegro_ag_example.py

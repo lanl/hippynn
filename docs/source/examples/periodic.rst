@@ -14,13 +14,15 @@ Example::
                              periodic=True, module_kwargs = network_params)
 
 
-This will Generate a :class:`~hippynn.graphs.nodes.pairs.PeriodicPairIndexer`
-that searches image cells surrounding the data. It includes wrapping of coordinates
+This will generate a :class:`~hippynn.graphs.nodes.pairs.SparsePairIndexer`
+that searches image cells surrounding the data with a cell list. It includes wrapping of coordinates
 to within the unit cell. Because the nearest images (27 replicates of the cell at
 search radius 1) are numerous, periodic pair finding is noticeably more costly in terms of
-memory and time than open boundary conditions. The less skewed your cells are, as well as
-are the larger cells are compared to the cutoff distance required,
-the fewer images needed to be searched in finding pairs. 
+memory and time than open boundary conditions. The less skewed your cells are, and
+the larger the cells are compared to the cutoff distance required,
+the fewer images need to be searched in finding pairs.
+
+If you're not sure which pair finder to use, :doc:`/user_guide/pairs_and_index_types` compares them.
 
 
 Dynamic Pair Finder
@@ -44,8 +46,8 @@ and as such the pair finding can be a rather slow operation. This algorithm is
 more likely to show benefits when the number of atoms in a training system is highly
 variable. 
 
-For systems with orthorhombic cells and an interaction radius not greater than any of the 
-cell side lengths, the :class:`~hippynn.graphs.nodes.pairs.KDTreePairs` can be used 
+For systems with orthorhombic cells and an interaction radius less than half of the shortest
+cell side length, the :class:`~hippynn.graphs.nodes.pairs.KDTreePairs` can be used 
 alternatively. It should exhibit reduced computation times, especially for large systems.
 
 Pair Finder Memory
