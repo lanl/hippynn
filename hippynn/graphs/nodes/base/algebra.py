@@ -80,13 +80,6 @@ class UnaryNode(SerializableNode):
         super().__init__(self._classname, (in_node,), module=None)
         self.index_state = in_node.index_state
 
-    @classmethod
-    def from_record(cls, name, parents, db_name, **kwargs):
-        p, = parents
-        node = cls(p)
-        node.db_name = db_name
-        return node
-
 
 class BinNode(SerializableNode):
     def __init__(self, left, right):
@@ -96,13 +89,6 @@ class BinNode(SerializableNode):
         left, right = elementwise_compare_reduce(left, right)
         super().__init__(self._classname, (left, right), module=None)
         self.index_state = index_state
-
-    @classmethod
-    def from_record(cls, name, parents, db_name, **kwargs):
-        left, right = parents
-        node = cls(left, right)
-        node.db_name = db_name
-        return node
 
 def __getattr__(name: str):
     """

@@ -11,9 +11,14 @@ class SerializableNode:
         else:
             return None
 
-    def from_record(self):
-        # Interface contract, make sure you implement this if subclassing!
-        return NotImplemented
+    @classmethod
+    def from_record(cls, name, parents, db_name, **kwargs):
+        # Suitable for nodes which are determined by their class and parents.
+        # Override this if there are other arguments, such as settings or weights.
+        node = cls(*parents)
+        node.name = name
+        node.db_name = db_name
+        return node
     
     def __init_subclass__(cls, **kwargs):
             super().__init_subclass__(**kwargs)

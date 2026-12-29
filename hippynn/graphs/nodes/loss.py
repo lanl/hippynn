@@ -29,7 +29,7 @@ class _DebugBroadCast(torch.nn.Module):
         return self.inner(*inputs)
 
 
-class ReduceSingleNode(SingleNode):
+class ReduceSingleNode(SingleNode, SerializableNode):
     index_state = IdxType.Scalar
 
     def __init__(self, parent):
@@ -42,6 +42,7 @@ class ReduceSingleNode(SingleNode):
         return cls(node.pred)
 
     def __init_subclass__(cls, op=None, **kwargs):
+        super().__init_subclass__(**kwargs)
         if op is not None:
             cls._classname = op.__name__
             cls.torch_module = algebra_modules.LambdaModule(op)
@@ -67,7 +68,7 @@ class Var(ReduceSingleNode, op=torch.var):
     pass
 
 
-class _BaseCompareLoss(SingleNode):
+class _BaseCompareLoss(SingleNode, SerializableNode):
     index_state = IdxType.Scalar
 
     def __init__(self, predicted, true):
@@ -85,6 +86,7 @@ class _BaseCompareLoss(SingleNode):
         return cls(node.pred, node.true)
 
     def __init_subclass__(cls, op=None, **kwargs):
+        super().__init_subclass__(**kwargs)
         if op is not None:
             cls._classname = op.__name__
             if settings.DEBUG_LOSS_BROADCAST:
@@ -95,7 +97,8 @@ class _BaseCompareLoss(SingleNode):
                 # Add the lambda to the graph module instead to put the problem nearer to the solution?
                 cls.torch_module = algebra_modules.LambdaModule(op)
 
-class _WeightedCompareLoss(SingleNode):
+
+class _WeightedCompareLoss(SingleNode, SerializableNode):
     index_state = IdxType.Scalar
     def __init__(self, predicted,true, weight):
         name = "{}({},{},{})".format(self._classname, predicted.name, true.name, weight.name)

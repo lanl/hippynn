@@ -80,6 +80,7 @@ Breaking changes:
 New Features:
 -------------
 
+- ``savegraph`` and ``loadgraph`` support loss graphs.
 - ``active_directory`` can be used as a path, e.g. ``active_directory / "file.pt"``.
 - ``setup_and_train``, ``load_checkpoint``, and ``load_saved_tensors`` take a ``directory`` argument.
 - ``ContextDirectory`` in ``hippynn.tools`` provides context-local directories like ``active_directory``.
