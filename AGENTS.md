@@ -57,11 +57,12 @@ and the library works out which tensors that needs. New features should keep to 
 
 ## Style
 
+- **Keep code lean.** Every new function, option or file needs a clear reason to exist, so reuse what's already there before adding more.
 - **Names:** Counts are `n_atoms`, `n_systems`, `n_features`, `n_target`.
   Distances are `dist_hard_max`, `dist_soft_min`. Pairs are `pair_first`, `pair_second`, `pair_dist`, `pair_coord`.
   "System" replaces the older "molecule". Physics symbols (`R`, `Z`, `chi`) are fine where a formula uses them.
-- **Minimize underscore functions.** Prefer plain names over a leading underscore. Give each function a name that says what it does, and a clear
-  reason to exist. If something isn't meant for users, don't import it at the higher levels.
+- **Minimize underscore functions.** Prefer plain names over a leading underscore. Give each function a name that says what it does.
+  If something isn't meant for users, don't import it at the higher levels.
 - **Imports:** relative within the library, in the order standard library, third party, hippynn. An import inside of a function is for optional
   packages and cycles. Import modules under a descriptive name: `from ....layers import physics as physics_layers`.
 - **Functions** are short, about 8 lines in the median. Split off a helper if two callers need it, or if it has a name that explains the step.
@@ -74,8 +75,11 @@ and the library works out which tensors that needs. New features should keep to 
 
 ### Errors and warnings
 
-- Raise `ValueError`, `TypeError`, `KeyError` or a `NodeOperationError` on wrong input, as early as possible. Say what was given and what to do about it:
-  `f"Distance cutoff ({existing_cutoff}) is set to less than pair finder distance ({cutoff_distance})..."`. `assert` is for internal consistency.
+- Don't add an error check if the code would already raise without it. If it's going to fail, let it fail with its natural error.
+- Raise an error for input that would otherwise fail silently, with a wrong result. Use `ValueError`, `TypeError`, `KeyError` or a
+  `NodeOperationError`, and say what was given and what to do about it:
+  `f"Distance cutoff ({existing_cutoff}) is set to less than pair finder distance ({cutoff_distance})..."`.
+  `assert` is for internal consistency.
 - Use `warnings.warn` if the result may surprise the user but is still valid. Don't warn about normal use.
 - `print` is only for progress during training and loading, and respects `quiet`.
 - Catch the exception that you expect. To add context, such as the node being built, use `error.add_note(...)` and `raise` the same error.
