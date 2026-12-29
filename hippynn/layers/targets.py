@@ -280,7 +280,11 @@ class HBondSymmetric(torch.nn.Module):
 
         if self.n_terms > 1:
             partial_bsq = [b ** 2 for b in partial_bonds]
-            partial_hier = [x / (x + y) for x, y in zip(partial_bsq[1:], partial_bsq[:-1], strict=True)]
+            partial_hier = []
+            for x, y in zip(partial_bsq[1:], partial_bsq[:-1], strict=True):
+                total = x + y
+                # Pairs beyond the cutoff have no contributions at all, so avoid 0 / 0.
+                partial_hier.append(x / torch.where(total > 0, total, 1.0))
             bond_hier = sum(partial_hier)
         else:
             bond_hier = torch.zeros_like(total_bonds)

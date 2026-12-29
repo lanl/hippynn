@@ -221,6 +221,7 @@ Bug Fixes:
 - Fix ``MLIAPInterface`` forces of multilayer models with ``pair_style mliap unified ... 1`` (``ghostneigh``).
   LAMMPS drops the forces of pairs whose first atom is a ghost, and the interface now adds them itself.
   The per-atom virial still leaves these pairs out.
+- ``HBondNode`` gave NaN for the hierarchicality of pairs beyond its cutoff.
 - The stress had the wrong sign for cells with left-handed cell vectors.
 - ``hierarchical_energy_initialization`` and ``AtomizationEnergy`` decayed level N by ``df**(2**(N-1))``
   (``1e-2, 1e-4, 1e-8, ...``) rather than the documented ``df**N``. Both now use ``df**N``; only models
