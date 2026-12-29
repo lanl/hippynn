@@ -204,6 +204,8 @@ Improvements:
 Bug Fixes:
 ----------
 - Fix the unwrapped positions of ``ASELangevinDynamics`` leaving out a part of the random displacement.
+- Fix ``l1reg``, ``l2reg`` and ``lpreg`` failing in ``savegraph``.
+- Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
 - Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
 - Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
   are on different devices, and failing to pickle after an error.

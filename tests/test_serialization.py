@@ -504,6 +504,18 @@ def test_origin_node():
     assert rebuilt_pred.origin_node is rebuilt_true.origin_node
 
 
+@ignore_sensitivity_warning
+def test_regularization_roundtrip(neural_network_node):
+    from hippynn.graphs.nodes.loss import l1reg
+
+    (network, reg), _tensor_blob, _node_blob = _roundtrip([neural_network_node, l1reg(neural_network_node)])
+    # The rebuilt regularization must apply to the rebuilt network.
+    params = list(network.torch_module.regularization_params())
+    params[0].data.fill_(2.0)
+    expected = sum(x.abs().sum() for x in params)
+    assert torch.allclose(reg.origin_node.torch_module(), expected)
+
+
 @pytest.fixture
 def written_energy_graph(energy_graph):
     from hippynn.serializer.processor import CONTEXT_CONVERTER
