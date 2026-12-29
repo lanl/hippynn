@@ -140,7 +140,7 @@ def get_graphs(models: Union[List[Union[str, GraphModule, Node]], str], weights_
 
     graphs = []
     if isinstance(models, str):
-        models = glob.glob(models)
+        models = sorted(glob.glob(models))
 
     device = None
     for model in models:
@@ -237,7 +237,7 @@ def collate_targets(models: List[GraphModule], targets: List[str]) -> Dict[str, 
     """
     Internal function for ensembling.
 
-    Identify targets to ensemble.
+    Identify targets to ensemble. The nodes for each target are in the order of the models.
 
     :param models:
     :param targets:
@@ -245,12 +245,11 @@ def collate_targets(models: List[GraphModule], targets: List[str]) -> Dict[str, 
     """
     target_classes = collections.defaultdict(list)
 
-    all_nodes = [n for model in models for n in model.nodes_to_compute]
-
     target_classes = {}  # dict
     for t in targets:
-        found_nodes = find_relatives(all_nodes, lambda n: n.name == t or n.db_name == t)
-        target_classes[t] = list(set(f.main_output for f in found_nodes))
+        # Search one model at a time, so that member i is the same model for every target.
+        found_nodes = [n for m in models for n in find_relatives(m.nodes_to_compute, lambda n: n.name == t or n.db_name == t)]
+        target_classes[t] = list(dict.fromkeys(f.main_output for f in found_nodes))
 
     return target_classes
 
