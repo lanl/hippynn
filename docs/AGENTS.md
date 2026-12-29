@@ -14,6 +14,8 @@ The docs talk with the reader, like a colleague who shows you how something work
 - Say "you" for what the reader wants, has or chooses: "Often you'll want to make predictions based on the model."
 - Say "we" or "let's" for working through something together ("Now, let's create some nodes."), and for what the project recommends.
   If the software does something, name it: "hippynn saves a checkpoint".
+- Avoid the passive voice in most circumstances. "hippynn reads the settings when you call this" is better than "The settings are read when this
+  is called".
 - Open with what the reader wants to do, in a sentence or two.
 - Lead into each snippet with a plain sentence, and say what you assume: "Let's assume you have a ``molecule_energy`` node".
 - Give the common case first. Rare cases and how it works inside come later, or not at all. Don't list every branch of the code.
