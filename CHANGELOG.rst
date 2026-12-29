@@ -203,6 +203,7 @@ Improvements:
 
 Bug Fixes:
 ----------
+- Fix the unwrapped positions of ``ASELangevinDynamics`` leaving out a part of the random displacement.
 - Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
 - Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
   are on different devices, and failing to pickle after an error.
@@ -235,6 +236,8 @@ Bug Fixes:
   scalar per-system properties.
 - Fix issue with friction coefficient being calculated incorrectly in
   LangevinDynamics.
+- ``ASELangevinDynamics`` with ``fix_cm=True`` stopped with an error for several systems, or mixed up their
+  centers of mass if there were as many systems as atoms.
 - Fix issue with optional dependencies being required by molecular dynamics subpackage
 - Fix bug in Predictor.add_output
 - Fix ``calculate_rdf`` normalization. RDFs were normalized by the number of pairs
