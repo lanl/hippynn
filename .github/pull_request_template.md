@@ -1,6 +1,6 @@
-## New features
+## New features or bug fixes
 
-<!-- List any new features or fixes, with a short example if it helps. If there is an issue for this, link it here. -->
+<!-- List any new features or bug fixes, with a short example if it helps. If there is an issue for this, link it here. -->
 
 ## Backwards compatibility
 
