@@ -240,6 +240,10 @@ Bug Fixes:
 - ``LocalEnergyNode`` did not build its module, so no model could be made with it. The example
   ``singlet_triplet_model.py``, which uses it, runs again, and ``process_singlet_triplet_data.py``
   prepares the data for it (#111).
+- The PYSEQM interface works with current PYSEQM, where ``Energy`` and ``hcore`` take a ``Molecule`` and
+  ``sym_eig_trunc1`` was renamed (#223). With that PYSEQM installed, ``import hippynn`` failed.
+  A PYSEQM which cannot be used now gives a warning when importing hippynn.
+  Older versions of PYSEQM are no longer supported. The examples in ``examples/pyseqm`` run again.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.
 - Fixed ``Database`` split-mask comparison (tensor cast, ``.any()`` instead of
   ``.all()``) and a ``torch.sum`` reduction bug when trimming outliers on

@@ -29,7 +29,7 @@ import hippynn
 
 hippynn.custom_kernels.set_custom_kernels(False)
 
-parameter_file_dir = os.path.join(os.path.dirname(__file__), "../../../PYSEQM-master/seqm/params")
+parameter_file_dir = os.path.join(os.path.dirname(seqm.__file__), "params")
 dataset_name = "glycine_mp2-ccpvdz-"  # Prefix for arrays in folder
 dataset_path = os.path.join(os.path.dirname(__file__), "../../../data")
 
@@ -149,7 +149,7 @@ with hippynn.tools.log_terminal("training_log_tag_%d.txt" % TAG, "wt"):  # and t
     pred_per_atom1 = physics.PerAtom("PeratomPredicted", (molecule_energy, species))
     true_per_atom1 = physics.PerAtom("PeratomTrue", (molecule_energy.true, species.true))
     pred_per_atom = SEQM_MaskOnMolNode("SEQM_PerAtom_Pred", (pred_per_atom1, mol_mask)).pred
-    true_per_atom = SEQM_MaskOnMolNode("SEQM_PerAtom_True", (true_per_atom1.pred, mol_mask.pred))
+    true_per_atom = SEQM_MaskOnMolNode("SEQM_PerAtom_True", (true_per_atom1, mol_mask.pred))
     mae_per_atom = loss.MAELoss(pred_per_atom, true_per_atom)
 
     ### END SLIGHTLY MORE ADVANCED USAGE
@@ -245,7 +245,7 @@ with hippynn.tools.log_terminal("training_log_tag_%d.txt" % TAG, "wt"):  # and t
 
         experiment_params = hippynn.experiment.SetupParams(
             controller=controller,
-            device="cuda",
+            device=device,
         )
         print(experiment_params)
 
@@ -262,7 +262,7 @@ with hippynn.tools.log_terminal("training_log_tag_%d.txt" % TAG, "wt"):  # and t
         # load best model
         # structure = load_checkpoint_from_active_directory()
         # load last model
-        structure = load_checkpoint("experiment_structure.pt", "last_checkpoint.pt")
+        structure = load_checkpoint("experiment_structure.pt", "last_checkpoint.pt", restart_db=True)
         training_modules = structure["training_modules"]
         database = structure["database"]
         controller = structure["controller"]

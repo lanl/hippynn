@@ -1,11 +1,12 @@
 import torch
-from seqm.basics import Energy, Force, parameterlist
+from seqm.basics import Energy, parameterlist
 from seqm.seqm_functions.constants import Constants
 from seqm.seqm_functions.parameters import params
 import os
 from hippynn.graphs.nodes.base import MultiNode, AutoModule, find_unique_relative, ExpandParents, SingleNode
 from hippynn.graphs.indextypes import IdxType
 from hippynn.graphs.nodes.inputs import PositionsNode, SpeciesNode
+from .seqm_modules import make_molecule
 
 
 class MLSEQM(torch.nn.Module):
@@ -59,8 +60,9 @@ class MLSEQM(torch.nn.Module):
         for i in range(self.n_output_parameters):
             learned_parameters[self.learned[i]] = self.p[Z, i]
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const, coordinates, species, learned_parameters=learned_parameters, all_terms=True
+        molecule = make_molecule(self.energy, self.const, coordinates, species, learned_parameters)
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e_gap, e, P, charge, notconverged = self.energy(
+            molecule, learned_parameters=learned_parameters, all_terms=True
         )
         n_systems, n_atom = species.shape
         atomic_charge = self.const.tore[species] - P.diagonal(dim1=1, dim2=2).reshape(n_systems, n_atom, -1).sum(dim=2)
