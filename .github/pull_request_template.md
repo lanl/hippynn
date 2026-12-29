@@ -14,7 +14,4 @@ or saved models that no longer load. If so, explain how to get the old behavior 
 - [ ] The docstrings, `CHANGELOG.rst`, and optionally any relevant documentation pages are up to date
 - [ ] The changes to the hippynn source are economical and do not contain extraneous code or functions
 - [ ] Tests written with an AI assistant are in `tests/slop`
-
-## AI assistance
-
-<!-- If you used an AI assistant, say which one and what it helped with. -->
+- [ ] All contributors, including AI assistants, are credited through commit authorship and `Co-Authored-By` tags
