@@ -1,6 +1,7 @@
-## New features or bug fixes
+## Purpose of the pull request
 
-<!-- List any new features or bug fixes, with a short example if it helps. If there is an issue for this, link it here. -->
+<!-- Is this a new feature? If so, explain what it does and how to use it, with a short example if it helps.
+Is this a bug fix? If so, explain what went wrong and how this fixes it. If there is an issue for this, link it here. -->
 
 ## Backwards compatibility
 
