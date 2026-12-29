@@ -3,6 +3,44 @@
 This describes how the code in hippynn is written, for people and coding agents who add to it. It is based on the
 existing code, so when this file and a nearby module disagree, follow the module.
 
+## Setup and commands
+
+Needs Python 3.14 or later. Run these from the top of the repository:
+
+```bash
+pip install torch                                 # or a build for your GPU, see pytorch.org
+pip install -e ".[tests]"                         # or ".[full]" for all optional packages
+pytest                                            # all tests
+pytest tests/test_run_nodes.py -k predictor       # one file, some tests
+pytest -m "not slow"                              # without the slow ones
+black -l 140 path/to/new_file.py                  # formatting
+pip install ".[docs]" && cd docs && make html_all # documentation
+```
+
+The setting `HIPPYNN_USE_CUSTOM_KERNELS` chooses the implementation of message passing: `false` for plain pytorch, `auto` for the
+fastest one available, or a name such as `numba`. Other settings are in `docs/source/user_guide/settings.rst`.
+
+## Before you finish
+
+These are the checks of the CI, in `.github/workflows/build.yml`:
+
+1. `HIPPYNN_USE_CUSTOM_KERNELS=false pytest`
+2. `HIPPYNN_USE_CUSTOM_KERNELS=true pytest tests/test_kernels_*.py tests/test_run_nodes.py tests/test_training.py`, with numba installed.
+3. The documentation builds, if you changed it or a docstring.
+4. `pytest tests/test_lammps_interface.py -rs`, if you changed pairs, forces or the LAMMPS interface.
+
+Then read your own diff, and say which checks you ran, which were skipped, and why.
+
+## Ask first
+
+Coding agents need the approval of the person they work for before they:
+
+- install or upgrade packages, or add a dependency
+- push, open or comment on pull requests and issues, or publish anything
+- start long trainings or download large datasets
+- delete data, trained models or work which isn't their own
+- break the loading of saved models, or change the results of a default
+
 ## The idea of the library
 
 A model is a graph of nodes. A user describes what they want by its physics ("the force is the negative gradient of the energy"),
@@ -35,6 +73,7 @@ and the library works out which tensors that needs. New features should keep to 
 - Add to an existing file if the subject fits. Most files hold several related classes, and few are over 500 lines.
 - Export new classes in the `__init__.py` of the subpackage. Nodes are used as `physics.DipoleNode`, `targets.HEnergyNode`.
 - `graphs/nodes/tags.py` holds empty classes that say what a node is (`Energies`, `Charges`, `PairIndexer`). It imports no nodes.
+- Don't edit `versioneer.py`, `hippynn/_version.py`, or the generated `hippynn*.rst` in `docs/source/api_documentation` and `api_summary`.
 - Optional packages are imported in `hippynn/__init__.py` inside of `try: ... except ImportError: pass`, or in the function which needs them.
   `import hippynn` must work with only numpy and pytorch.
 
@@ -103,7 +142,7 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
 
 ## Style
 
-- **Lines** are up to 120 characters. Indent with 4 spaces. Formatting follows `black` at that length. Don't reformat code that you aren't changing.
+- **Lines** are up to 140 characters. Indent with 4 spaces. Formatting follows `black` at that length. Don't reformat code that you aren't changing.
 - **Quotes** are double. Docstrings have three double quotes, with the text starting on the next line.
 - **Blank lines:** two between classes and functions, one between methods. Within a function, blank lines separate steps.
 - **Names:** `CamelCase` for classes, `snake_case` for the rest. Give each function a name that says what it does, and a clear reason to exist.
@@ -128,7 +167,8 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
   `f"Distance cutoff ({existing_cutoff}) is set to less than pair finder distance ({cutoff_distance})..."`. `assert` is for internal consistency.
 - Use `warnings.warn` if the result may surprise the user but is still valid. Don't warn about normal use.
 - `print` is only for progress during training and loading, and respects `quiet`.
-- Catch the exception that you expect, and keep the cause with `raise ... from`.
+- Catch the exception that you expect. To add context, such as the node being built, use `error.add_note(...)` and `raise` the same error.
+  Use `raise ... from` if a different type of error is more useful to the caller.
 
 ### Docstrings
 
@@ -170,7 +210,7 @@ Networks have no units of their own: they produce what they are trained on. A ph
 - Use `pytest.mark.parametrize` for variants, and `torch.testing.assert_close` for numbers, in double precision if the tolerance is tight.
 - A bug fix comes with a test which fails without it.
 - Tests take about a second. Slower ones are marked with `@pytest.mark.slow`. Tests which need a package or a GPU skip without it.
-- Run `pytest`, and also the tests that build and run all nodes: `tests/test_build_nodes.py`, `tests/test_run_nodes.py`, `tests/test_serialization.py`.
+- `tests/test_build_nodes.py`, `tests/test_run_nodes.py` and `tests/test_serialization.py` cover all nodes, so add new nodes there.
 
 ## Documentation
 
@@ -181,11 +221,22 @@ Networks have no units of their own: they produce what they are trained on. A ph
 - `CHANGELOG.rst` gets an entry for each change that a user can notice, under Breaking changes, New Features, Improvements or Bug Fixes.
   Start with the name of the thing in double backticks, and say what a user can do now. One to three lines.
 
-## Changes and commits
+## Commits and pull requests
 
 - One subject for each branch and pull request. Fixes to unrelated problems get their own.
 - The first line of a commit says what changes, in the imperative: "Fix stress graph creation". The body says why, if that isn't clear.
+- Pull requests go to `development`. Describe what changes for a user, how it was tested, and any change to results or saved models.
+  Name the issue it solves, and say if an AI assistant wrote part of it.
 - Remove what a change makes unused. Don't leave commented-out code or debugging prints.
+
+## Common traps
+
+- **Padded and flat atoms.** Shapes `(n_systems, n_atoms_max)` and `(n_atoms,)` can broadcast without an error. Check the `IdxType`.
+  Blank atoms have species 0, and may not be last in a system.
+- **Pair direction.** `pair_coord` is `R[pair_first] - R[pair_second]`. The wrong sign flips forces, while energies stay right.
+- **Skipped tests.** Tests for GPUs, LAMMPS, PYSEQM and other optional packages skip if something is missing. Use `pytest -rs` to see which.
+- **Double backpropagation.** Training to forces differentiates twice. A `detach()` or an in-place change can give wrong gradients.
+- **Units.** `HippynnCalculator` assumes kcal/mol and Angstrom, unless `en_unit` and `dist_unit` are given.
 
 ## Things to avoid
 
