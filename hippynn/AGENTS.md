@@ -18,7 +18,7 @@ This adds to the `AGENTS.md` at the top of the repository. Each package below ha
 
 - A layer and its node live in files with matching names: `layers/physics/coulomb.py` and `graphs/nodes/physics/coulomb.py`.
 - Add to an existing file if the subject fits. Most files hold several related classes, and few are over 500 lines.
-- Export new classes in the `__init__.py` of the subpackage. Nodes are used as `physics.DipoleNode`, `targets.HEnergyNode`.
+- Export new classes in the `__init__.py` of the subpackage.
 - `graphs/nodes/tags.py` holds empty classes that say what a node is (`Energies`, `Charges`, `PairIndexer`). It imports no nodes.
 - Optional packages are imported in `hippynn/__init__.py` inside of `try: ... except ImportError: pass`, or in the function which needs them.
   `import hippynn` must work with only numpy and pytorch.

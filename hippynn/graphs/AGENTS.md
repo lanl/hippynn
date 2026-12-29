@@ -19,6 +19,8 @@ class DipoleNode(AutoModule, ChargeMomentNode):
 ```
 
 - The name ends in `Node`. Loss nodes (`MSELoss`), pair finders (`OpenPairIndexer`) and networks (`Hipnn`) are the exceptions.
+- Export each node from its subpackage of `graphs/nodes`, so that users write `physics.DipoleNode`. A node in `nodes/physics/charges.py` is
+  imported in `nodes/physics/__init__.py`. The serializer also finds nodes by this name, so it must be unique within the subpackage.
 - Bases go from the specific to the general: tags, `ExpandParents`, `AutoModule`, then `SingleNode` or `MultiNode`.
 - Class attributes describe the node: `input_names`, `output_names`, `output_index_states`, `main_output_name`, `auto_module_class`,
   `auto_module_kwargs`. Tuples are written without parentheses if they fit on one line.
