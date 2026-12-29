@@ -146,11 +146,11 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
   Leave all other files as they are, and never reformat the whole repository.
 - **Quotes** are double. Docstrings have three double quotes, with the text starting on the next line.
 - **Blank lines:** two between classes and functions, one between methods. Within a function, blank lines separate steps.
-- **Names:** `CamelCase` for classes, `snake_case` for the rest. Give each function a name that says what it does, and a clear reason to exist.
-  Avoid hiding functions behind a leading underscore. If something isn't meant for users, don't import it at the higher levels.
-  Counts are `n_atoms`, `n_systems`,
-  `n_features`, `n_target`. Distances are `dist_hard_max`, `dist_soft_min`. Pairs are `pair_first`, `pair_second`, `pair_dist`, `pair_coord`.
+- **Names:** `CamelCase` for classes, `snake_case` for the rest. Counts are `n_atoms`, `n_systems`, `n_features`, `n_target`.
+  Distances are `dist_hard_max`, `dist_soft_min`. Pairs are `pair_first`, `pair_second`, `pair_dist`, `pair_coord`.
   "System" replaces the older "molecule". Physics symbols (`R`, `Z`, `chi`) are fine where a formula uses them.
+- **No underscore functions.** Avoid hiding functions behind a leading underscore. Give each one a name that says what it does, and a clear
+  reason to exist. If something isn't meant for users, don't import it at the higher levels.
 - **Imports:** relative within the library, in the order standard library, third party, hippynn. An import inside of a function is for optional
   packages and cycles. Import modules under a descriptive name: `from ....layers import physics as physics_layers`.
 - **Functions** are short, about 8 lines in the median. Split off a helper if two callers need it, or if it has a name that explains the step.
