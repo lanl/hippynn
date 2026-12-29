@@ -1,19 +1,20 @@
-## What can you do now?
+## New features
 
-<!-- Tell us in a sentence or two what this adds or fixes. A short example helps. If there's an issue for it, link it here. -->
+<!-- List any new features or fixes, with a short example if it helps. If there is an issue for this, link it here. -->
 
-## Will anything change for people who already use hippynn?
+## Backwards compatibility
 
-<!-- For example: different results, new defaults, renamed things, or saved models that no longer load.
-If so, tell us how to get the old behavior back. If not, just say no. -->
+<!-- Will anything change for people who already use hippynn? For example: different results, new defaults, renamed things,
+or saved models that no longer load. If so, explain how to get the old behavior back. -->
 
-## What did you check?
+## Routine checklist
 
-<!-- Tell us which tests you ran, and if any were skipped, for example because you don't have a GPU or LAMMPS.
-Is there a part you'd like us to look at closely? -->
+<!-- Mention which tests you ran, and any that were skipped, for example because they need a GPU or LAMMPS. -->
 
-- [ ] I updated the docstrings, `CHANGELOG.rst`, and optionally any relevant documentation pages
+- [ ] The docstrings, `CHANGELOG.rst`, and optionally any relevant documentation pages are up to date
+- [ ] Tests written with an AI assistant are in `tests/slop`
+- [ ] The changes to the hippynn source are as small as the feature allows, without extraneous code
 
-## Did an AI assistant help?
+## AI assistance
 
-<!-- If so, which one, and with what? -->
+<!-- If you used an AI assistant, say which one and what it helped with. -->
