@@ -12,7 +12,7 @@ If so, tell us how to get the old behavior back. If not, just say no. -->
 <!-- Tell us which tests you ran, and if any were skipped, for example because you don't have a GPU or LAMMPS.
 Is there a part you'd like us to look at closely? -->
 
-- [ ] I updated the docstrings, `CHANGELOG.rst`, and any relevant documentation pages (optional)
+- [ ] I updated the docstrings, `CHANGELOG.rst`, and optionally any relevant documentation pages
 
 ## Did an AI assistant help?
 
