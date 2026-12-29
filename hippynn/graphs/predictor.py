@@ -10,8 +10,6 @@ from .graph import GraphModule
 from .gops import search_by_name
 from .indextypes import IdxType, db_form
 
-# TODO: batched prediction for scalars
-# It doesn't work for scalars! Right now they are just filtered out.
 
 
 class Predictor:
@@ -27,7 +25,7 @@ class Predictor:
     """
 
     def __init__(self, inputs, outputs, return_device=torch.device("cpu"), model_device=None, requires_grad=False,
-                 name=None):
+                 name=None, keep_index_states=False):
         """
 
         :param inputs: nodes to use as inputs
@@ -37,6 +35,9 @@ class Predictor:
         :param requires_grad: Default false -- detach predicted tensors. If true, do not detach predicted
          tensors -- this may lead to memory leaks if not done carefully.
         :param name: Optional name for formatting progress bars.
+        :param keep_index_states: Default false -- convert outputs to the form used in databases, which pads the values of
+         atoms and pairs. If true, all outputs keep the index state of their node, without padding.
+         A list of nodes or names applies this to only those outputs.
 
         """
 
@@ -45,15 +46,24 @@ class Predictor:
         outputs = [o.main_output for o in outputs] # Make sure not to directly include a MultiNode as an output.
         outputs = list(set(outputs))  # Remove any redundancies -- they will screw up the output name map.
 
-        outputs = [o for o in outputs if o.index_state is not IdxType.Scalar]
-
         self.out_names = [o.name for o in outputs]
         self.out_dbnames = [o.db_name for o in outputs]
-        # Nodes that a user can look up, and the computed node that has the value.
-        self.out_nodes = {n: db_form(o) for o in outputs for n in (o, *requested_nodes) if n.main_output is o}
 
-        outputs = [db_form(o) for o in outputs]
-        self.graph = GraphModule(inputs, outputs)
+        self.keep_index_states = keep_index_states
+        if keep_index_states is True:
+            kept_nodes = outputs
+        else:
+            kept_nodes = [search_by_name(inputs, o) if isinstance(o, str) else o for o in keep_index_states or ()]
+            kept_nodes = [o.main_output for o in kept_nodes]
+            for node in kept_nodes:
+                if node not in outputs:
+                    raise ValueError(f"Node {node} is in keep_index_states, but it is not an output of the predictor.")
+
+        computed_nodes = [o if o in kept_nodes else db_form(o) for o in outputs]
+        # Nodes that a user can look up, and the computed node that has the value.
+        self.out_nodes = {n: c for o, c in zip(outputs, computed_nodes) for n in (o, *requested_nodes) if n.main_output is o}
+
+        self.graph = GraphModule(inputs, computed_nodes)
 
         # User can supply kwargs using the node's name or db_name, the latter takes priority
         self.argmap = {
@@ -106,12 +116,20 @@ class Predictor:
         self.graph.to(device)
         self._model_device = device
 
-    def add_output(self, node):
+    def add_output(self, node, keep_index_state=False):
+        """
+        Add a node which the graph already computes to the outputs.
+
+        :param node: node or name of the node
+        :param keep_index_state: if True, do not convert the node to the form used in databases.
+         This is always the case if the predictor was created with ``keep_index_states=True``.
+        """
         if isinstance(node, str):
             node = self.graph.node_from_name(node)
 
         source = node
-        node = db_form(node)
+        keep_index_state = keep_index_state or self.keep_index_states is True
+        node = node.main_output if keep_index_state else db_form(node)
         if node not in self.graph.forward_output_list:
             raise ValueError(
                 "Node {} is not computed in graph. We suggest you make a ".format(node)
@@ -137,7 +155,9 @@ class Predictor:
         :param node_values: dict[node->tensor]
         :param single_prediction: (default false) if True, wrap a batch axis onto the input and off of the output
         :param batch_size: batch over groups of examples by splitting the inputs along the batch axis.
-                           does all computation as one batch if batch_size=None
+                           does all computation as one batch if batch_size=None.
+                           Scalar outputs then have one value per batch, along a new first axis. Outputs which are
+                           indices of atoms or systems, such as ``pair_first``, count from the start of their batch.
         :param kwargs: values for arguments, using either the input's name or dbname attribute
         :return: dictionary of output values. Contains db_name:value, name:value, and node:value pairs.
         """
@@ -164,8 +184,8 @@ class Predictor:
             out = self.predict_all(node_values)
 
         if single_prediction:
-            # Unlabeled outputs do not need to have a batch axis.
-            out = {n: v if n.index_state is IdxType.Unlabeled else v.squeeze(0) for n, v in out.items()}
+            no_batch_axis = IdxType.Unlabeled, IdxType.Scalar, IdxType.Atoms, IdxType.Pairs
+            out = {n: v if n.index_state in no_batch_axis else v.squeeze(0) for n, v in out.items()}
 
         out = self.wrap_outputs(out)
 
@@ -188,7 +208,11 @@ class Predictor:
         batched_outputs = [self.predict_all(b) for b in batched_inputs]
 
         # Concatenate the full set of outputs.
-        return {k: torch.cat([b[k] for b in batched_outputs]) for k in batched_outputs[0].keys()}
+        full_outputs = {}
+        for node in batched_outputs[0]:
+            combine = torch.stack if node.index_state is IdxType.Scalar else torch.cat
+            full_outputs[node] = combine([output[node] for output in batched_outputs])
+        return full_outputs
 
     def apply_to_database(self, db, *, batch_size=None, **kwargs):
         """
@@ -233,7 +257,8 @@ class Predictor:
 
         out_values = self.graph(*input_values)
 
-        out_dict = {k: v for k, v in zip(self.outputs, out_values, strict=True)}
+        # Scalars can be python numbers.
+        out_dict = {k: torch.as_tensor(v) for k, v in zip(self.outputs, out_values, strict=True)}
 
         if not self.requires_grad:
             out_dict = {k: v.detach() for k, v in out_dict.items()}

@@ -214,32 +214,12 @@ class AtomizationEnergyNode(Energies, HAtomRegressor, _AtomizationParents, AutoM
         # copy-out subgraph for vacuum computations.
         new_graph, other_nodes = copy_subgraph(vac_net.feature_nodes, assume_inputed=[])
 
-        # # This builds the graph for de-indexing atom to sysatom,
-        # # without having a paddingindexer.
-        # # Leaving this as reference in case it becomes necessary to do this later.
-        # from .base.algebra import ValueNode
-        # from .indexers import AtomDeIndexer
-        # species_set = vac_net.torch_module.species_set
-        # n_atom_types = len(species_set)-1
-        # system_index = ValueNode(torch.arange(n_atom_types, dtype=torch.int64, device=species_set.device))
-        # atom_index = ValueNode(torch.zeros(n_atom_types, dtype=torch.int64, device=species_set.device))
-        # n_systems = ValueNode(n_atom_types, convert=False)
-        # n_atoms_max = ValueNode(1, convert=False)
-        # from ..indextypes.registry import assign_index_aliases
-        # for n in new_graph:
-        #     index_node = AtomDeIndexer(f"{n.name}[SysAtom]", (n, system_index, atom_index, n_systems, n_atoms_max))
-        #     assign_index_aliases(n, index_node)
-
-        # Alternative hacky way to solve the problem is much simpler.
-        for n in new_graph:
-            n.index_state = IdxType.SysAtom
-
-        pred = Predictor(inputs=[], outputs=new_graph)
+        # The vacuum graph has no padding indexer, so keep the index state of the features.
+        pred = Predictor(inputs=[], outputs=new_graph, keep_index_states=True)
         outputs = pred()
 
         # Note that atomization ignores the first (raw vacuum) features of the network.
-        # Note that we squeeze because each system has 1 atom.
-        feature_list = [outputs[n.name].squeeze(1) for n in new_graph[1:]]
+        feature_list = [outputs[n.name] for n in new_graph[1:]]
         weights = [x.weight for x in self.torch_module.layers]
 
         # Calculate the total bias terms per species.

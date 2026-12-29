@@ -80,6 +80,8 @@ Breaking changes:
 New Features:
 -------------
 
+- ``Predictor`` has a new option ``keep_index_states`` to return the values of atoms and pairs without padding, for all outputs
+  or for a list of them. For periodic systems, this gives the values of all images of a pair, where the padded form only has room for one.
 - ``savegraph`` and ``loadgraph`` support loss graphs.
 - ``active_directory`` can be used as a path, e.g. ``active_directory / "file.pt"``.
 - ``setup_and_train``, ``load_checkpoint``, and ``load_saved_tensors`` take a ``directory`` argument.
@@ -215,6 +217,7 @@ Improvements:
 
 Bug Fixes:
 ----------
+- ``Predictor`` now returns scalar outputs. They were left out without a message. With ``batch_size``, there is one value per batch.
 - The result of an operation with a number on the left, such as ``-1 * node``, now has the index state of the node. It was
   ``Scalar``, so ``Predictor`` left out these outputs, and ``HessianNode`` failed for a ``GradientNode`` with ``sign=1``.
 - Fix the unwrapped positions of ``ASELangevinDynamics`` leaving out a part of the random displacement.
