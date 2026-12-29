@@ -9,14 +9,10 @@ If so, tell us how to get the old behavior back. If not, just say no. -->
 
 ## What did you check?
 
-- [ ] I ran `black` on the files I edited
-- [ ] The tests pass with `HIPPYNN_USE_CUSTOM_KERNELS=false pytest`
-- [ ] The tests for custom kernels pass
-- [ ] A short training on QM7 still works
-- [ ] I updated the docs and `CHANGELOG.rst`
+<!-- Tell us which tests you ran, and if any were skipped, for example because you don't have a GPU or LAMMPS.
+Is there a part you'd like us to look at closely? -->
 
-<!-- It's fine to leave a box empty, just tell us why. Were any tests skipped, for example because you don't have a GPU or LAMMPS?
-And is there a part you'd like us to look at closely? -->
+- [ ] I updated the docstrings, `CHANGELOG.rst`, and any relevant documentation pages (optional)
 
 ## Did an AI assistant help?
 
