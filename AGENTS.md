@@ -31,15 +31,8 @@ These are the checks of the CI, in `.github/workflows/build.yml`:
 
 Then read your own diff, and say which checks you ran, which were skipped, and why.
 
-## Ask first
-
-Coding agents need the approval of the person they work for before they:
-
-- install or upgrade packages, or add a dependency
-- push, open or comment on pull requests and issues, or publish anything
-- start long trainings or download large datasets
-- delete data, trained models or work which isn't their own
-- break the loading of saved models, or change the results of a default
+What an agent may do without asking, such as installing packages, pushing, or starting long trainings, is up to the person who runs it.
+Follow their instructions and settings.
 
 ## The idea of the library
 
