@@ -7,6 +7,10 @@ import warnings
 
 from ... import settings
 
+# Gaussians below this are set to zero. Otherwise, their tails have denormal numbers in single precision,
+# which are very slow on CPUs.
+GAUSSIAN_TRUNCATION_THRESHOLD = 1e-18
+
 
 def warn_if_under(distance, threshold):
     if len(distance) == 0:  # no pairs
@@ -69,7 +73,7 @@ class GaussianSensitivityModule(SensitivityModule):
         sig_ds = self.sigma
 
         nondim = (distflat_ds - mu_ds) ** 2 / (sig_ds**2)
-        base_sense = torch.exp(-0.5 * nondim)
+        base_sense = torch.nn.functional.threshold(torch.exp(-0.5 * nondim), GAUSSIAN_TRUNCATION_THRESHOLD, 0.0)
 
         total_sense = base_sense * self.cutoff(distflat).unsqueeze(1)
         return total_sense
@@ -99,7 +103,7 @@ class InverseSensitivityModule(SensitivityModule):
         distflat_ds = distflat.unsqueeze(1)
 
         nondim = (distflat_ds**-1 - self.mu**-1) ** 2 / (self.sigma**-2)
-        base_sense = torch.exp(-0.5 * nondim)
+        base_sense = torch.nn.functional.threshold(torch.exp(-0.5 * nondim), GAUSSIAN_TRUNCATION_THRESHOLD, 0.0)
 
         total_sense = base_sense * self.cutoff(distflat).unsqueeze(1)
 
