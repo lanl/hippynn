@@ -58,7 +58,7 @@ class OpenPairIndexer(_PairIndexer):
             pair_second = inv_real_atoms[pair_second]
 
         coordflat = coordinates.reshape(n_systems * n_atoms, 3)[real_atoms]
-        paircoord = coordflat[pair_second] - coordflat[pair_first]
+        paircoord = coordflat[pair_first] - coordflat[pair_second]
         distflat2 = paircoord.norm(dim=1)
 
         return distflat2, pair_first, pair_second, paircoord

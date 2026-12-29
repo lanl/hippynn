@@ -71,6 +71,8 @@ Breaking changes:
   of systems as inputs. Models with ``HChargeNode`` saved before this change cannot be loaded.
   The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
   deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
+- The ``pair_coord`` output of ``OpenPairIndexer`` and ``ExternalNeighborIndexer`` now points from the second atom to the first,
+  like in the other pair finders.
 - ``MLIAPInterface`` works on a copy of the model by default (``copy_model=True``), so it no longer
   moves, casts, or adds LAMMPS communication hooks to the model it is given, and later changes
   to that model do not reach the interface. Pass ``copy_model=False`` to use the model's own modules.

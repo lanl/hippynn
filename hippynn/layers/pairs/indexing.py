@@ -24,7 +24,7 @@ class ExternalNeighbors(_PairIndexer):
             cell = cell.squeeze(0)
             
         atom_coordinates = coordinates[real_atoms]
-        paircoord = atom_coordinates[pair_second] - atom_coordinates[pair_first] + shifts.to(cell.dtype) @ cell
+        paircoord = atom_coordinates[pair_first] - atom_coordinates[pair_second] - shifts.to(cell.dtype) @ cell
         distflat = paircoord.norm(dim=1)
         # We filter the lists to only send forward relevant pairs (those with distance under cutoff), improving performance.   
         return filter_pairs(self.dist_hard_max, distflat, pair_first, pair_second, paircoord)
