@@ -202,7 +202,7 @@ class FuzzyHistogrammer(AutoModule, SingleNode):
     auto_module_kwargs = "length", "vmin", "vmax"
 
     def __init__(self, name, parents, length, vmin, vmax, module="auto", **kwargs):
-        self.output_index_state = parents[0].index_state
+        self.index_state = parents[0].index_state
         super().__init__(name, parents, length=length, vmin=vmin, vmax=vmax, module=module, **kwargs)
 
 class SpeciesIndexer(AutoModule, SingleNode, ExpandParents):

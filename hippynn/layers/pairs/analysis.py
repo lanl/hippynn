@@ -43,12 +43,12 @@ def min_dist_info(rij_list, j_list, system_index, atom_index, inv_real_atoms, n_
         # empty neighbors list
         min_dist_mol = torch.zeros(n_systems, dtype=rij_list.dtype, device=dev)
         min_dist_atom = torch.zeros(n_atoms, dtype=rij_list.dtype, device=dev)
-        min_dist_mol_atom_locs = torch.zeros(n_systems, dtype=torch.int64, device=dev)
+        min_dist_mol_atom_locs = torch.zeros((n_systems, 2), dtype=torch.int64, device=dev)
         min_dist_atomneigh = torch.zeros((n_atoms), dtype=torch.int64, device=dev)
         return min_dist_mol, min_dist_mol_atom_locs, min_dist_atom, min_dist_atomneigh
 
     rmag_list = rij_list.norm(dim=2)
-    maxr = rmag_list.max()
+    maxr = rmag_list.max().detach()
 
     rmaglist_new = rmag_list.clone()
     rmaglist_new[rmaglist_new == 0] = maxr

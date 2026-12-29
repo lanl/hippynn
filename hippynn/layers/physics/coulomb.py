@@ -120,7 +120,7 @@ class WolfScreening(AlphaScreening):
 
     def forward(self, pair_dist, radius):
         q = pair_dist / radius
-        eta = self.alpha * radius
+        eta = torch.as_tensor(self.alpha * radius, dtype=pair_dist.dtype, device=pair_dist.device)
         return torch.erfc(eta * q) - q * torch.erfc(eta)
 
 

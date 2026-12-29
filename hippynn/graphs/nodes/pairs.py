@@ -230,6 +230,7 @@ class PairUncacher(ExpandParents, AutoModule, PairIndexer, MultiNode):
     output_names = "pair_dist", "pair_first", "pair_second", "pair_coord", "cell_offsets", "offset_index"
     output_index_states = (IdxType.Pairs,) * len(output_names)
     auto_module_class = pairs_modules.PairUncacher
+    auto_module_kwargs = "dist_hard_max",
     index_state = IdxType.Unlabeled
 
     @parent_expander.match(PairCache)
@@ -254,7 +255,7 @@ class PairUncacher(ExpandParents, AutoModule, PairIndexer, MultiNode):
         super().__init__(name, parents, dist_hard_max=dist_hard_max, **kwargs)
 
 
-class RDFBins(AutoModule, ExpandParents, SingleNode):
+class RDFBins(ExpandParents, AutoModule, SingleNode):
     input_names = "pair_dists", "pair_first", "pair_second", "one_hot", "n_systems"
     index_state = IdxType.Scalar # Computes over whole batch.
     auto_module_class = pairs_modules.RDFBins
@@ -297,8 +298,10 @@ class RDFBins(AutoModule, ExpandParents, SingleNode):
     parent_expander.require_idx_states(IdxType.Pairs, IdxType.Pairs, IdxType.Pairs, IdxType.Atoms, None)
     parent_expander.assertlen(5)
 
-    def __init__(self, name, parents, bins=None, **kwargs):
+    def __init__(self, name, parents, bins=None, module_kwargs=None, **kwargs):
         dist_hard_max = max(bins)
+        # The parent expansion adds the species set.
+        self.module_kwargs = module_kwargs or {}
         super().__init__(name, parents, bins=bins, dist_hard_max=dist_hard_max, **kwargs)
 
 
@@ -505,3 +508,9 @@ class PairFilter(AutoModule, PairIndexer, ExpandParents, MultiNode):
     def __init__(self, name, parents, dist_hard_max, module="auto", **kwargs):
         parents = self.expand_parents(parents)
         super().__init__(name, parents, dist_hard_max=dist_hard_max, module=module, **kwargs)
+
+    @classmethod
+    def from_record(cls, name, parents, **kwargs):
+        # The names of the outputs are taken from the pair finder.
+        (pair_indexer,) = parents[0].parents
+        return super().from_record(name, pair_indexer, **kwargs)

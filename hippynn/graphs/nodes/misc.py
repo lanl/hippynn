@@ -11,8 +11,8 @@ class ListNode(AutoModule, SingleNode):
     output_names = "wrapped_features"
     auto_module_class = algebra_modules.ListMod
 
-    def __init__(self, name, parents, module="auto"):
-        super().__init__(name, parents, module=module)
+    def __init__(self, name, parents, module="auto", **kwargs):
+        super().__init__(name, parents, module=module, **kwargs)
 
 
 class EnsembleTarget(ExpandParents, AutoModule, MultiNode):
@@ -23,7 +23,7 @@ class EnsembleTarget(ExpandParents, AutoModule, MultiNode):
     parent_expander.get_main_outputs()
     parent_expander.require_compatible_idx_states()
 
-    def __init__(self, name, parents, module="auto"):
+    def __init__(self, name, parents, module="auto", **kwargs):
 
         parents = self.expand_parents(parents)
 
@@ -33,7 +33,7 @@ class EnsembleTarget(ExpandParents, AutoModule, MultiNode):
         self.output_index_states = (index_state,)*3
         self.input_names = [f"input_{i}" for i in range(len(parents))]
 
-        super().__init__(name, parents, module=module)
+        super().__init__(name, parents, module=module, **kwargs)
         for c, out_name in zip(self.children, self.output_names, strict=True):
             c.db_name = f'{db_name}_{out_name}'
 

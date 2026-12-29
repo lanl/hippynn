@@ -175,22 +175,21 @@ class HippynnLightningModule(pl.LightningModule):
 
         if not self.structure_file:
             # Perform change on all ranks.
-            sf = DEFAULT_STRUCTURE_FNAME
-            self.structure_file = sf
+            self.structure_file = DEFAULT_STRUCTURE_FNAME
 
-        if self.global_rank == 0 and not self.structure_file:
-            self.print("creating structure file.")
-            structure = dict(
-                model=self.model,
-                loss=self.loss,
-                eval_loss=self.eval_loss,
-                controller=self.controller,
-                optimizer_list=self.optimizer_list,
-                scheduler_list=self.scheduler_list,
-            )
-            path: Path = Path(log_dir).joinpath(sf)
-            self.print("Saving structure file at", path)
-            torch.save(obj=structure, f=path)
+            if self.global_rank == 0:
+                self.print("creating structure file.")
+                structure = dict(
+                    model=self.model,
+                    loss=self.loss,
+                    eval_loss=self.eval_loss,
+                    controller=self.controller,
+                    optimizer_list=self.optimizer_list,
+                    scheduler_list=self.scheduler_list,
+                )
+                path: Path = Path(log_dir).joinpath(self.structure_file)
+                self.print("Saving structure file at", path)
+                torch.save(obj=structure, f=path)
 
         checkpoint["controller_state"] = self.controller.state_dict()
         return

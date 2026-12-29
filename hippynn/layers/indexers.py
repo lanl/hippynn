@@ -158,8 +158,7 @@ class SysMaxOfAtoms(torch.nn.Module):
 
 class AtomDeIndexer(torch.nn.Module):
     def forward(self, features, system_index, atom_index, n_systems, n_atoms_max):
-        featshape = 1 if features.ndimension() == 1 else features.shape[1:]
-        out_shape = (n_systems, n_atoms_max, *featshape)
+        out_shape = (n_systems, n_atoms_max, *features.shape[1:])
         result = torch.zeros(*out_shape, device=features.device, dtype=features.dtype)
         result[system_index, atom_index] = features
         return result
@@ -255,11 +254,10 @@ class FuzzyHistogram(torch.nn.Module):
                 f"Range of values: ({values.min().item():.2f}, {values.max().item():.2f})"
             )
 
-        if values.shape[-1] != 1:
+        if values.ndim == 1 or values.shape[-1] != 1:
             values = values[...,None]
         x = values - self.bins
-        histo = torch.exp(-((x / self.sigma) ** 2) / 4)
-        return torch.flatten(histo, end_dim=1)
+        return torch.exp(-((x / self.sigma) ** 2) / 4)
     
 class SpeciesIndexer(torch.nn.Module):
     def forward(self, values, onehot_encoding):

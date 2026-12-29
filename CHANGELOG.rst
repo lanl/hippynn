@@ -206,9 +206,27 @@ Improvements:
 
 Bug Fixes:
 ----------
+- The result of an operation with a number on the left, such as ``-1 * node``, now has the index state of the node. It was
+  ``Scalar``, so ``Predictor`` left out these outputs, and ``HessianNode`` failed for a ``GradientNode`` with ``sign=1``.
 - Fix the unwrapped positions of ``ASELangevinDynamics`` leaving out a part of the random displacement.
 - Fix ``l1reg``, ``l2reg`` and ``lpreg`` failing in ``savegraph``.
 - Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
+- Fix ``HChargeNode`` and other targets changing the ``module_kwargs`` of the user, so that a second node
+  with the same dictionary had the feature sizes of the first network.
+- Fix ``CoulombEnergyNode`` and ``ScreenedCoulombEnergyNode`` failing to build a pair finder when the graph has none.
+- Fix ``FuzzyHistogrammer`` joining the histograms of different atoms or systems into one axis. The output now has
+  the shape ``(n_atoms, length)`` for atom values, and the index state of the input.
+- Fix ``MolPairSummer`` failing for a batch with a single pair, unless the pair has a single feature.
+- Fix creating ``RDFBins`` nodes, which failed since ``species_set`` was missing.
+- Fix ``MinDistNode`` for positions which require gradients, and the shape of the locations when a batch has no pairs.
+- Fix ``loadgraph`` for graphs with ``PairFilter``, ``MultiGradientNode``, the ``feature_nodes`` of a network,
+  or ensembles from ``make_ensemble``.
+- Fix the ``periodic`` argument of networks for a class of pair finder, such as ``PeriodicPairIndexer``, or a pair finder node.
+- Fix looking up outputs of ``Predictor`` by the requested node, for nodes such as ``atom_energies`` that are converted
+  to the padded form. With ``single_prediction=True``, the batch axis is now removed from the outputs, as documented.
+- Fix ``WolfScreening`` failing when ``alpha`` is a number.
+- Fix ``ASELangevinDynamics`` overwriting the velocities of frames which were already recorded, when running on a CPU.
+- Fix ``WeightedMSELoss`` and ``WeightedMAELoss`` giving NaN for batches in which all weights are zero.
 - Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
 - Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
   are on different devices, and failing to pickle after an error.
@@ -268,6 +286,14 @@ Bug Fixes:
 - Fix the open and periodic pair indexers silently missing pairs, and ``HVPVector`` selecting blank atoms,
   when blank atoms were not after all the real atoms of a system.
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
+- Fix ``precompute_pairs``, which raised errors for all pair finders. It now also works with ``SparsePairIndexer``,
+  the default for periodic systems, and raises an error if ``n_images`` is too small.
+- Fix ``hippynn.optimizer.Optimizer`` moving atoms uphill in energy when ``force_sign`` was not given, and failing
+  when ``force_key`` was not given or was a node.
+- Fix ``Predictor`` for atom values without a feature axis, such as ``MinDistNode.min_dist_atom``.
+- Fix ``PairFilter`` for the pairs of ``SparsePairIndexer``.
+- Fix ``RaiseBatchSizeOnPlateau`` failing with ``threshold_mode="abs"``.
+- Correct the default of ``batches_per_epoch`` in the documentation of ``setup_and_profile``.
 
 
 0.1.0

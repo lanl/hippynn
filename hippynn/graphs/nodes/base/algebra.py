@@ -8,7 +8,7 @@ import operator
 from ....layers import algebra as algebra_mods
 
 
-from ...indextypes import elementwise_compare_reduce
+from ...indextypes import elementwise_compare_reduce, get_reduced_index_state
 from .serializable import SerializableNode
 
 
@@ -91,9 +91,11 @@ class UnaryNode(SerializableNode):
 class BinNode(SerializableNode):
     def __init__(self, left, right):
         left, right = left.main_output, right.main_output
+        # Scalars keep their own index state in the comparison, so the state of one parent is not enough.
+        index_state = get_reduced_index_state(left, right)
         left, right = elementwise_compare_reduce(left, right)
         super().__init__(self._classname, (left, right), module=None)
-        self.index_state = left.index_state
+        self.index_state = index_state
 
     @classmethod
     def from_record(cls, name, parents, db_name, **kwargs):

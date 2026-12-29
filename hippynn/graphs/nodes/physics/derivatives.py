@@ -49,7 +49,7 @@ class MultiGradientNode(AutoModule, MultiNode):
 
         self.signs = signs
 
-        parents = molecular_energies_parent, *generalized_coordinates_parents
+        parents = molecular_energies_parent.main_output, *generalized_coordinates_parents
 
         for parent in generalized_coordinates_parents:
             parent.requires_grad = True        
@@ -59,6 +59,12 @@ class MultiGradientNode(AutoModule, MultiNode):
         self.output_index_states = tuple(parent.index_state for parent in generalized_coordinates_parents)
 
         super().__init__(name, parents, signs=signs, **kwargs)
+
+    @classmethod
+    def from_record(cls, name, parents, module_kwargs, **kwargs):
+        # The energy and the coordinates are separate arguments of __init__.
+        energy, *coordinates = parents
+        return cls(name, energy, tuple(coordinates), **module_kwargs)
 
 
 class HessianNode(ExpandParents, AutoModule, MultiNode):

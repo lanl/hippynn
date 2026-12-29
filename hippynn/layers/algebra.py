@@ -34,7 +34,8 @@ class _WeightedLoss(torch.nn.Module):
         # Convert mask to float
         weights = weights.to(dtype=unweighted_loss.dtype)
 
-        normalized_weights = weights/torch.mean(weights)
+        # If all weights are zero, the loss is zero.
+        normalized_weights = weights/torch.mean(weights).clamp(min=torch.finfo(weights.dtype).tiny)
         weighted_loss = (normalized_weights*unweighted_loss).mean()
         return weighted_loss
 

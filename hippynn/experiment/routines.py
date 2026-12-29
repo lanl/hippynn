@@ -596,7 +596,7 @@ def setup_and_profile(
     :param database: see :func:`train_model`
     :param setup_params: see :func:`setup_training`
     :param profile_epochs: Number of epochs to profile (default: 3)
-    :param batches_per_epoch: Number of batches per epoch to profile (default: 5)
+    :param batches_per_epoch: Number of batches per epoch to profile (default: 3)
     :param trace_file: Output path for Chrome trace file (default: "profile_trace.json")
 
     :return: Path to the saved trace file

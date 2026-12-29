@@ -403,7 +403,7 @@ class ASELangevinDynamics(VariableUpdater):
             mass = self.variable.data["mass"].clone().detach()
             self.rnd_vel -= (self.rnd_vel * mass).mean(axis=1, keepdim=True) / mass
 
-        self.variable.data["velocity"] += self.c1 * self.variable.data["acceleration"] - self.c2 * self.variable.data["velocity"] + self.rnd_vel        
+        self.variable.data["velocity"] = self.variable.data["velocity"] + self.c1 * self.variable.data["acceleration"] - self.c2 * self.variable.data["velocity"] + self.rnd_vel        
         self.variable.data["position"] = self.variable.data["position"] + self.variable.data["velocity"] * dt + self.rnd_pos
 
         if "cell" in self.variable.data.keys():
@@ -424,7 +424,7 @@ class ASELangevinDynamics(VariableUpdater):
 
         self.variable.data["acceleration"] = self.variable.data["force"].detach() / self.variable.data["mass"] * self.force_units / (self.position_units / self.time_units**2)
 
-        self.variable.data["velocity"] += self.c1 * self.variable.data["acceleration"] - self.c2 * self.variable.data["velocity"] + self.rnd_vel
+        self.variable.data["velocity"] = self.variable.data["velocity"] + self.c1 * self.variable.data["acceleration"] - self.c2 * self.variable.data["velocity"] + self.rnd_vel
 
 
 class MolecularDynamics:

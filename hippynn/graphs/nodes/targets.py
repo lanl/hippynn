@@ -42,7 +42,7 @@ class HEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode
         :param module_kwargs: other module keywords to use in initialization.
         :param kwargs:
         """
-        self.module_kwargs = module_kwargs or {}
+        self.module_kwargs = dict(module_kwargs or {})
         super().__init__(name, parents, first_is_interacting=first_is_interacting, **kwargs)
 
 
@@ -66,7 +66,7 @@ class HChargeNode(Charges, HAtomRegressor, ExpandParents, AutoModule, MultiNode,
         return net.main_output, pdindexer.system_index, pdindexer.n_systems
 
     def __init__(self, name, parents, module="auto", module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
+        self.module_kwargs = dict(module_kwargs or {})
         super().__init__(name, parents, module=module, **kwargs)
 
 
@@ -89,7 +89,7 @@ class LocalChargeEnergy(Energies, ExpandParents, AutoModule, HAtomRegressor, Mul
         return charge, network.main_output, pdxer.system_index, pdxer.n_systems
 
     def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
+        self.module_kwargs = dict(module_kwargs or {})
         super().__init__(name, parents, **kwargs)
 
 
@@ -179,7 +179,7 @@ class _AtomizationParents(ExpandParents):
     parent_expander.require_idx_states(None, None, IdxType.Atoms, None, None)
 
     def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
+        self.module_kwargs = dict(module_kwargs or {})
         super().__init__(name, parents, **kwargs)
 
 

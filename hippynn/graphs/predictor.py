@@ -41,6 +41,7 @@ class Predictor:
         """
 
         outputs = [search_by_name(inputs, o) if isinstance(o, str) else o for o in outputs]
+        requested_nodes = outputs
         outputs = [o.main_output for o in outputs] # Make sure not to directly include a MultiNode as an output.
         outputs = list(set(outputs))  # Remove any redundancies -- they will screw up the output name map.
 
@@ -48,6 +49,8 @@ class Predictor:
 
         self.out_names = [o.name for o in outputs]
         self.out_dbnames = [o.db_name for o in outputs]
+        # Nodes that a user can look up, and the computed node that has the value.
+        self.out_nodes = {n: db_form(o) for o in outputs for n in (o, *requested_nodes) if n.main_output is o}
 
         outputs = [db_form(o) for o in outputs]
         self.graph = GraphModule(inputs, outputs)
@@ -116,6 +119,7 @@ class Predictor:
             )
 
         self.outputs.append(node)
+        self.out_nodes[source] = node
         self.out_names.append(source.name)
         self.out_dbnames.append(source.db_name)
 
@@ -123,6 +127,8 @@ class Predictor:
         for (node, tensor), dbname, name in zip(out_dict.copy().items(), self.out_dbnames, self.out_names, strict=True):
             out_dict[name] = tensor
             out_dict[dbname] = tensor
+        for node, computed_node in self.out_nodes.items():
+            out_dict[node] = out_dict[computed_node]
         return out_dict
 
     def __call__(self, *, node_values=None, single_prediction=False, batch_size=None, **kwargs):
@@ -158,7 +164,8 @@ class Predictor:
             out = self.predict_all(node_values)
 
         if single_prediction:
-            out = {n: v.unsqueeze(0) for n, v in out.items()}
+            # Unlabeled outputs do not need to have a batch axis.
+            out = {n: v if n.index_state is IdxType.Unlabeled else v.squeeze(0) for n, v in out.items()}
 
         out = self.wrap_outputs(out)
 

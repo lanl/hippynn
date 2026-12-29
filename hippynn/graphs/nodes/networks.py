@@ -37,7 +37,8 @@ class DefaultNetworkExpansion(ExpandParents):
         """
         Setup pair finder if positions and cell are passed with encoding.
 
-        :param periodic: [bool | PairIndexer]: if True, use default pair indexer. if False, use open boundary conditions. If node, use that node for pair indexing.
+        :param periodic: if True, use the default pair indexer. If False, use open boundary conditions.
+         If a class of PairIndexer, build the pair indexer with it. If a PairIndexer node, use that node.
 
         :return: (padding_indexer, pairfinder)
         """
@@ -45,9 +46,8 @@ class DefaultNetworkExpansion(ExpandParents):
             assert isinstance(cell, CellNode), f"Processsing periodic data requires a cell input (got: {cell})"
 
             if isinstance(periodic, PairIndexer):
-                pair_cls = periodic
-            elif isinstance(periodic,bool):
-                pair_cls = SparsePairIndexer                
+                return pidxer, periodic
+            pair_cls = SparsePairIndexer if isinstance(periodic, bool) else periodic
             pair_parents = (positions, encoder, pidxer, cell)
         else:
             assert cell is None, "When providing a cell node, periodic must be set to true"
@@ -95,8 +95,15 @@ class _FeatureNodesMixin:
             feature_nodes.append(fnode)
         self._feature_nodes = feature_nodes
 
+    @classmethod
+    def from_record(cls, *args, **kwargs):
+        # Saved feature nodes are looked up in the children of the network, so they have to exist.
+        node = super().from_record(*args, **kwargs)
+        node._make_feature_nodes()
+        return node
 
-class Hipnn(AutoModule, DefaultNetworkExpansion,  Network, SingleNode, _FeatureNodesMixin):
+
+class Hipnn(_FeatureNodesMixin, AutoModule, DefaultNetworkExpansion, Network, SingleNode):
     """
     Node for HIP-NN neural networks
     """
@@ -118,7 +125,7 @@ class Hipnn(AutoModule, DefaultNetworkExpansion,  Network, SingleNode, _FeatureN
 
 
 
-class HipnnVec(AutoModule, DefaultNetworkExpansion, Network, SingleNode, _FeatureNodesMixin):
+class HipnnVec(_FeatureNodesMixin, AutoModule, DefaultNetworkExpansion, Network, SingleNode):
     """
     Node for HIP-NN-TS neural network, l=2
     """

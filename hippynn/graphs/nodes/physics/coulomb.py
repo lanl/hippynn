@@ -12,7 +12,7 @@ from ...indextypes import IdxType
 from ..networks import Network
 from ..targets import HChargeNode
 from ..inputs import PositionsNode, SpeciesNode, CellNode
-from ..tags import Charges, Energies, PairIndexer, AtomIndexer
+from ..tags import Charges, Encoder, Energies, PairIndexer, AtomIndexer
 from ..indexers import acquire_encoding_padding
 from ..pairs import OpenPairIndexer
 
