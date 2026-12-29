@@ -255,6 +255,8 @@ Bug Fixes:
 - Fix ``HippynnCalculator`` with a ``dist_unit`` other than angstroms using the wrong
   neighbor-list cutoff and periodic cell. Invalid values of ``dist_unit`` are rejected.
 - Fix pair-list reuse check in ``PairMemory`` to use per-atom displacement.
+- Fix the open and periodic pair indexers silently missing pairs, and ``HVPVector`` selecting blank atoms,
+  when blank atoms were not after all the real atoms of a system.
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
 
 

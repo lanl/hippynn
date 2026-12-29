@@ -3,6 +3,16 @@ import torch
 from ..._deprecations import _DeprecatedNamesMixin
 
 
+def trimmed_length(nonblank):
+    """
+    Number of columns to keep so that no real atom is trimmed.
+
+    Blank atoms can be in any position, so this may be larger than the number of atoms in the largest system.
+    """
+    occupied = torch.nonzero(nonblank.any(dim=0))
+    return int(occupied[-1]) + 1 if len(occupied) else 0
+
+
 class _PairIndexer(_DeprecatedNamesMixin, torch.nn.Module):
     _DEPRECATED_NAMES = {"hard_dist_cutoff": "dist_hard_max"}
 
@@ -23,8 +33,7 @@ class OpenPairIndexer(_PairIndexer):
             atom_index = torch.reshape(
                 torch.arange(n_systems * n_atoms, dtype=torch.long, device=cur_device), (n_systems, n_atoms)
             )
-            n_atoms_max_batch = int(nonblank.sum(axis=1).max())
-            namax_box = n_atoms_max_batch
+            namax_box = trimmed_length(nonblank)
 
             coordinates_trimmed = coordinates[:, :namax_box]
             atom_index = atom_index[:, :namax_box]
