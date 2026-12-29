@@ -107,6 +107,8 @@ class LocalEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, Multi
 
     @parent_expander.match(Network)
     def expansion0(self, net, *, purpose, **kwargs):
+        if "feature_sizes" not in self.module_kwargs:
+            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
         pdindexer = find_unique_relative(net, AtomIndexer, why_desc=purpose)
         return net, pdindexer
 

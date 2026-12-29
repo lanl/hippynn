@@ -144,11 +144,12 @@ class HCharge(torch.nn.Module):
             torch.nn.Linear(nf, n_target, bias=bias) for nf, bias in zip(feature_sizes, biases, strict=True)
         )
 
-    def forward(self, all_features, system_index, n_systems):
+    def forward(self, all_features, system_index=None, n_systems=None):
         """
         :param all_features: a list of feature tensors
         :param system_index: system index for each atom
-        :param n_systems: number of systems in the batch
+        :param n_systems: number of systems in the batch. Older saved models do not have this and ``system_index``,
+           and only use the first three outputs.
         :return: charges, predicted charges summed at each layer, atom hierarchicality, system hierarchicality
            (sum of atom ratios), system hierarchicality (ratio of system sums), and batch hierarchicality
            (ratio of batch sums).
@@ -156,6 +157,11 @@ class HCharge(torch.nn.Module):
         partial_charges = [lay(x) for x, lay in zip(all_features, self.layers, strict=True)]
         partial_sums = _partial_sums(partial_charges)
         total_charges = sum(partial_charges)
+
+        if system_index is None:
+            system_index = torch.zeros(len(total_charges), dtype=torch.long, device=total_charges.device)
+            _, atom_hier, _, _ = _hierarchicality(partial_charges, indexers.MolSummer(), system_index, 1)
+            return total_charges, partial_sums, atom_hier
 
         total_hier, atom_hier, mol_hier, batch_hier = _hierarchicality(partial_charges, self.summer, system_index, n_systems)
 

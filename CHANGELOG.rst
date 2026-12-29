@@ -68,7 +68,7 @@ Breaking changes:
   without an E0 fit (no database is needed).
 - ``HChargeNode`` computes all the hierarchicality forms of ``HEnergyNode``: it gains the ``hierarchicality``
   (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now requires the system index and number
-  of systems as inputs. Models with ``HChargeNode`` saved before this change cannot be loaded.
+  of systems as inputs. Models with ``HChargeNode`` saved before this change can still be loaded.
   The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
   deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
 - The ``pair_coord`` output of ``OpenPairIndexer`` and ``ExternalNeighborIndexer`` now points from the second atom to the first,
@@ -231,6 +231,8 @@ Bug Fixes:
 - Fix ``HippynnLightningModule.load_from_checkpoint`` failing because the structure file was never saved.
 - Fix ``l1reg``, ``l2reg`` and ``lpreg`` failing in ``savegraph``.
 - Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
+- Load saved models with ``HChargeNode``, ``CombineScreenings``, or ``LocalDampingCosine`` from older versions.
+  The test ``tests/slop/test_saved_models.py`` compares models from older versions, made by ``make_saved_models.py``.
 - Errors while building a graph now reach the user as they were raised, in place of a chain of several errors. Notes on the
   error say which node was being built, its parents, and the step of the parent expansion. A ``NodeNotFound`` error also
   names the type of node that is missing. Some errors change type because of this: a missing encoder is a ``NodeNotFound``,
