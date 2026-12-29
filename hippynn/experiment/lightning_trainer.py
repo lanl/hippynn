@@ -27,7 +27,7 @@ from .routines import SetupParams, setup_training
 from ..graphs import GraphModule
 from .controllers import Controller
 from .metric_tracker import MetricTracker
-from .step_functions import get_step_function, StandardStep
+from .step_functions import check_loss, get_step_function, StandardStep
 from ..tools import print_lr
 from ..serializer.processor import CONTEXT_CONVERTER
 
@@ -384,6 +384,7 @@ class HippynnLightningModule(pl.LightningModule):
 
         batch_model_outputs = self.model(*batch_inputs)
         batch_train_loss = self.loss(*batch_model_outputs, *batch_targets)[0]
+        check_loss(batch_train_loss, self.model, self.loss, batch_inputs, batch_model_outputs, batch_targets)
 
         self.log("train_loss", batch_train_loss)
         return batch_train_loss

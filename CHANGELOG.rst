@@ -207,6 +207,8 @@ Improvements:
   and now defaults to ``--tensor_order 3`` (HIP-HOP-NN) and ``--init_lr 1e-4``.
 - ``HBondNode`` takes the number of sensitivity functions and the distances from the network, if they are not given
   in ``module_kwargs``.
+- Training now stops with an error if the training loss is NaN or infinite, before the optimizer uses its
+  gradient. The error names the epoch, the batch, and where in the loss the value first appears.
 
 
 Bug Fixes:

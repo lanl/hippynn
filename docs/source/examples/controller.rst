@@ -34,3 +34,7 @@ The following snippet shows how to set up a controller using a custom scheduler 
 The role of the controller is to govern the dynamics of training outside of the concerns
 of the optimizer (how to perform parameter updates) and the scheduler (how to modify the
 optimizer). The controller reports when to stop training.
+
+Training also stops, with an error, if the training loss is NaN or infinite. The optimizer does not use
+such a loss. The error names the epoch, the batch, and the targets, predictions, or terms of the loss
+where the value first appears. Checkpoints which were already saved are kept.
