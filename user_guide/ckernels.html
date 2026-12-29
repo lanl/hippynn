@@ -62,7 +62,11 @@
 <li class="toctree-l2"><a class="reference internal" href="#bottom-line-up-front">Bottom line up front</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#brief-description">Brief Description</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#comparison-table">Comparison Table</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#selecting-custom-kernels">Selecting Custom Kernels</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#selecting-custom-kernels">Selecting Custom Kernels</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#choosing-for-one-type-of-kernel">Choosing for one type of kernel</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#if-something-goes-wrong">If something goes wrong</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#autotuning-the-triton-kernels">Autotuning the triton kernels</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#detailed-explanation">Detailed Explanation</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#tensor-message-passing">Tensor Message Passing</a></li>
@@ -130,19 +134,25 @@
 <h1>Custom Kernels<a class="headerlink" href="#custom-kernels" title="Link to this heading"></a></h1>
 <section id="bottom-line-up-front">
 <h2>Bottom line up front<a class="headerlink" href="#bottom-line-up-front" title="Link to this heading"></a></h2>
-<p>If possible, install <code class="docutils literal notranslate"><span class="pre">triton</span></code> and <code class="docutils literal notranslate"><span class="pre">numba</span></code>, as they will accelerate HIP-NN networks
-and reduce memory cost on GPU and CPU, respectively.</p>
+<p>If you can, install <code class="docutils literal notranslate"><span class="pre">triton</span></code> and <code class="docutils literal notranslate"><span class="pre">numba</span></code>. They make HIP-NN networks faster and save memory,
+on the GPU and the CPU respectively. hippynn finds them by itself, so usually there’s
+nothing else you need to do.</p>
 </section>
 <section id="brief-description">
 <h2>Brief Description<a class="headerlink" href="#brief-description" title="Link to this heading"></a></h2>
-<p>We use custom kernels in hippynn to accelerate the HIP-NN neural network message passing and
-to significantly reduce the amount of memory required in passing messages.
-On the GPU, the best implementation to select is <code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code>, followed by <code class="docutils literal notranslate"><span class="pre">&quot;cupy&quot;</span></code>,
-followed by <code class="docutils literal notranslate"><span class="pre">&quot;numba&quot;</span></code>. <code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code> comes with recent versions of <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>, so
-optimistically you may already be configured to use the custom kernels.
-On the CPU, we recommend <code class="docutils literal notranslate"><span class="pre">&quot;numba&quot;</span></code>. If you can’t install numba, you can also use the
-sparse matrix operations in pytorch for the environment sums and indexmul.
-See <a class="reference internal" href="#the-indexmul-kernel">The indexmul Kernel</a> below.</p>
+<p>Most of the time and memory in a HIP-NN type network goes into passing messages between
+neighboring atoms. Custom kernels are faster versions of those sums, and they need much less memory.</p>
+<p>On the GPU, the best choice is <code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code>, followed by <code class="docutils literal notranslate"><span class="pre">&quot;cupy&quot;</span></code> and then <code class="docutils literal notranslate"><span class="pre">&quot;numba&quot;</span></code>. Recent versions
+of pytorch come with <code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code>, so you may already be using it. On the CPU, we recommend <code class="docutils literal notranslate"><span class="pre">&quot;numba&quot;</span></code>.
+If you can’t install it, the sparse matrix operations in pytorch also save memory, see
+<a class="reference internal" href="#the-indexmul-kernel">The indexmul Kernel</a> below. On Apple GPUs, <code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code> works without any other package.</p>
+<p>To see what you have, and what you’re using:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hippynn</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">CUSTOM_KERNELS_AVAILABLE</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">CUSTOM_KERNELS_ACTIVE</span><span class="p">)</span>
+</pre></div>
+</div>
 </section>
 <section id="comparison-table">
 <h2>Comparison Table<a class="headerlink" href="#comparison-table" title="Link to this heading"></a></h2>
@@ -177,7 +187,7 @@ See <a class="reference internal" href="#the-indexmul-kernel">The indexmul Kerne
 <td><p>Yes</p></td>
 <td><p>Yes</p></td>
 <td><p>None</p></td>
-<td><p>lowest overhead, gauranteed to run, but poorest performance
+<td><p>lowest overhead, guaranteed to run, but poorest performance
 for large data</p></td>
 </tr>
 <tr class="row-odd"><td><p>triton</p></td>
@@ -215,7 +225,7 @@ using autotuning.</p></td>
 <td><p>Yes</p></td>
 <td><p>Yes</p></td>
 <td><p>pytorch</p></td>
-<td><p>Select separately for the environment sums or indexmul.</p></td>
+<td><p>You select it separately, for the environment sums or for indexmul.</p></td>
 </tr>
 <tr class="row-odd"><td><p>mps</p></td>
 <td><p>CSR-dense with Metal shaders compiled by pytorch.</p></td>
@@ -228,44 +238,73 @@ using autotuning.</p></td>
 </tr>
 </tbody>
 </table>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>For the ordinary environment sums, the triton implementation uses numba on the CPU
-if it is available, and pytorch otherwise. The cupy implementation uses numba on the CPU.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Custom Kernels do come with some launch overheads compared to the pytorch implementation.
-If your workload is small (small batch sizes, networks, and/or small systems)
-and you’re using a GPU, then you may find best performance with kernels set to <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p><code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;sparse&quot;</span></code> does not handle repeated pairs of atoms, as can occur
-in small systems with periodic boundary conditions. To use sparse matrix multiplication
-in this case, set <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;indexmul&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;sparse&quot;</span></code>.</p>
-</div>
+<p>A few things to watch out for:</p>
+<ul class="simple">
+<li><p>Custom kernels take some time to launch. If your workload is small (small batches, networks
+or systems) and you’re using a GPU, plain <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code> may be faster.</p></li>
+<li><p>The first batches may be slow, because each kernel has to compile the first time you use it.
+See <a class="reference internal" href="#autotuning-the-triton-kernels">Autotuning the triton kernels</a>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;cupy&quot;</span></code> only work on the GPU. If your model is on the CPU, they use numba instead.
+Without numba, triton uses pytorch.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;sparse&quot;</span></code> can’t handle two atoms that are neighbors more than once, which can happen
+in small periodic systems. In that case, set <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;indexmul&quot;</span></code> and
+<code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;sparse&quot;</span></code>.</p></li>
+</ul>
 </section>
 <section id="selecting-custom-kernels">
 <h2>Selecting Custom Kernels<a class="headerlink" href="#selecting-custom-kernels" title="Link to this heading"></a></h2>
-<p>With the default setting of <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;auto&quot;</span></code>, we choose an implementation
-separately for each family of kernels. For the ordinary environment sums we try triton,
-cupy, <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code>, numba and pytorch, in that order. <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code> computes the
-environment sums with the mps implementation of indexmul, since the numba kernels support only
-the CPU and CUDA GPUs. If we can use triton for envsum but not for the
-polynomials, we can still use numba for the polynomials. We don’t need to time any
-calculations to make this choice.</p>
-<p>If you specify a package instead (<code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;numba&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;cupy&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>),
-it must be available. We use its recommended implementations, reverting to pytorch for
-operations for which it doesn’t provide one. For example, with <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;triton&quot;</span></code>
-we try <code class="docutils literal notranslate"><span class="pre">&quot;triton_codegen&quot;</span></code> for the polynomials, followed by <code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code> and then <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
-<p>You can also select particular implementations using <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span></code>, <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span></code>,
-<code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span></code> and <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span></code>. These default to <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, meaning
-to follow the rule above. If you set <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;triton&quot;</span></code>,
-we use that particular implementation even if <code class="docutils literal notranslate"><span class="pre">&quot;triton_codegen&quot;</span></code> is available. If you ask for
-an implementation that is unavailable, we raise an error.</p>
-<p>For example, to use the triton implementation of indexmul for the ordinary environment
-sums, you could do the following:</p>
+<p>By default, <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span></code> is <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, and hippynn picks the best kernels it can find.
+If you’d like to choose the package yourself, you can do that in a script:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">set_custom_kernels</span><span class="p">(</span><span class="s2">"numba"</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>or before you start python, with <code class="docutils literal notranslate"><span class="pre">HIPPYNN_USE_CUSTOM_KERNELS=numba</span></code>. See <a class="reference internal" href="settings.html"><span class="doc">Library Settings</span></a> for the
+other ways to change a setting. You can ask for <code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;numba&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;cupy&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.
+You’ll get an error if the package isn’t available. If the package is there but doesn’t have some of the
+kernels, those use pytorch.</p>
+<p>If you want to be sure that you’re not running on plain pytorch by accident, use <code class="docutils literal notranslate"><span class="pre">True</span></code>. It works
+like <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, but raises an error if there is nothing faster than pytorch. This is also what you get from
+<code class="docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code> without an argument. <code class="docutils literal notranslate"><span class="pre">False</span></code> is the same as <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
+<section id="choosing-for-one-type-of-kernel">
+<h3>Choosing for one type of kernel<a class="headerlink" href="#choosing-for-one-type-of-kernel" title="Link to this heading"></a></h3>
+<p>There are four families of kernels, and each has a setting of its own. You probably won’t need these
+unless you’re comparing kernels, or working around a problem with one of them.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 32.0%" />
+<col style="width: 40.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Setting</p></th>
+<th class="head"><p>What it’s for</p></th>
+<th class="head"><p>What <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> tries, in order</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>USE_ENV_KERNELS</p></td>
+<td><p>The sum over neighbors in HIP-NN</p></td>
+<td><p>triton, cupy, mps_indexmul, numba, pytorch</p></td>
+</tr>
+<tr class="row-odd"><td><p>USE_TENSOR_ENV_KERNELS</p></td>
+<td><p>The same for tensors, in HIP-NN-TS and HIP-HOP-NN</p></td>
+<td><p>triton_indexmul, triton, mps_indexmul, pytorch</p></td>
+</tr>
+<tr class="row-even"><td><p>USE_INDEXMUL_KERNELS</p></td>
+<td><p><a class="reference internal" href="#the-indexmul-kernel">The indexmul Kernel</a></p></td>
+<td><p>triton, mps, numba, sparse, pytorch</p></td>
+</tr>
+<tr class="row-odd"><td><p>USE_POLYNOMIAL_KERNELS</p></td>
+<td><p><a class="reference internal" href="#polynomial-invariants">Polynomial Invariants</a> in HIP-HOP-NN</p></td>
+<td><p>triton_codegen, triton, mps, numba, pytorch</p></td>
+</tr>
+</tbody>
+</table>
+<p>If you choose a package with <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span></code>, hippynn goes down the same list, but only tries that package
+and pytorch. If you name a kernel in one of these four settings, you get exactly that one, or an error if it isn’t
+available. <code class="docutils literal notranslate"><span class="pre">True</span></code> means that anything on the list will do, except for <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
+<p>hippynn reads these settings when you call <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a>, so call it after
+you change them. For example, let’s use the triton version of indexmul for the sums in HIP-NN:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">hippynn</span>
 
 <span class="n">hippynn</span><span class="o">.</span><span class="n">settings</span><span class="o">.</span><span class="n">USE_ENV_KERNELS</span> <span class="o">=</span> <span class="s2">"indexmul"</span>
@@ -273,268 +312,187 @@ sums, you could do the following:</p>
 <span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">set_custom_kernels</span><span class="p">(</span><span class="s2">"auto"</span><span class="p">)</span>
 </pre></div>
 </div>
-<p>For the postmix calculation in HIP-NN-TS and HIP-HOP-NN, with automatic selection we try <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code>
-first, then the fused tensor kernel (<code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code>), then <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code> and finally <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.
-<code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code> use the triton and mps implementations of indexmul,
-respectively, independently of <code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span></code>.
-Set <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;envsum&quot;</span></code> (or equivalently <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>) to use
-the ordinary <code class="docutils literal notranslate"><span class="pre">envsum</span></code> selected by <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span></code>.</p>
-<p>Setting <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span></code> to <code class="docutils literal notranslate"><span class="pre">True</span></code> is like using <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, except that we raise
-an error if there are no recommended implementations available from triton, numba or cupy.
-For an individual family, <code class="docutils literal notranslate"><span class="pre">True</span></code> means to try all the recommendations for that family,
-regardless of the global setting, but to raise an error rather than revert to <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.
-For example, sparse pytorch will suffice for indexmul. In either case <code class="docutils literal notranslate"><span class="pre">False</span></code> is equivalent
-to <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
-<p><a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a> reads the individual kernel settings
-when it is called. Its argument takes the place of <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span></code> and defaults
-to <code class="docutils literal notranslate"><span class="pre">True</span></code>, not <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>. See <a class="reference internal" href="settings.html"><span class="doc">Library Settings</span></a> for a list of the available options.</p>
+<p>Names such as <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code> always use the triton or mps version of indexmul,
+whatever <code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span></code> is. With <code class="docutils literal notranslate"><span class="pre">USE_TENSOR_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;envsum&quot;</span></code>, tensors use the same kernel as
+the ordinary sums.</p>
+</section>
+<section id="if-something-goes-wrong">
+<h3>If something goes wrong<a class="headerlink" href="#if-something-goes-wrong" title="Link to this heading"></a></h3>
+<p>If you suspect a problem with your installation of numba, cupy or triton, run the same calculation with
+<code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;pytorch&quot;</span></code>, and leave the four settings above at <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>. The results should agree up to roundoff.</p>
+<p>With <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>, hippynn compiles the sums with <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> if your system supports it. If that fails,
+set <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;pytorch_raw&quot;</span></code>.</p>
+</section>
 </section>
 <section id="autotuning-the-triton-kernels">
 <h2>Autotuning the triton kernels<a class="headerlink" href="#autotuning-the-triton-kernels" title="Link to this heading"></a></h2>
-<p>The first time we use <code class="docutils literal notranslate"><span class="pre">envsum</span></code>, <code class="docutils literal notranslate"><span class="pre">tensor_envsum</span></code>, <code class="docutils literal notranslate"><span class="pre">indexmul</span></code> or their derivatives
-for a given layer size, triton tries a few configurations and uses the fastest one.
-This is the default (<code class="docutils literal notranslate"><span class="pre">TRITON_AUTOTUNE</span> <span class="pre">=</span> <span class="pre">&quot;fast&quot;</span></code>). We group the numbers of atoms
-or pairs by factors of 16 so we can tune separately for small and large batches.</p>
-<p>We narrow down the list of configurations for each kernel based on the layer size,
-floating point type and GPU. To reduce the start-up time, set <code class="docutils literal notranslate"><span class="pre">TRITON_AUTOTUNE</span> <span class="pre">=</span> <span class="pre">&quot;off&quot;</span></code>.
-We then choose one configuration without timing it, but still have to compile the kernel.
-To try more configurations, use <code class="docutils literal notranslate"><span class="pre">&quot;moderate&quot;</span></code> or <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code>. The latter can take several
-minutes. This setting is independent of <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>.</p>
-<p>Triton reuses the choice made on the first GPU for a given problem size. If you
-change <code class="docutils literal notranslate"><span class="pre">TRITON_AUTOTUNE</span></code> or switch to a different type of GPU, call
-<code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.clear_caches()</span></code> to choose again. This also clears the
-sorted pairs, interaction schedules and cached polynomials, but leaves compiled
-kernels and timings on disk.</p>
+<p>The first time a triton kernel meets a new layer size, triton tries a few configurations and keeps the fastest one.
+It tunes separately for small and large batches, so you may see a short delay a few times during a run.
+You can change how hard it tries with <code class="docutils literal notranslate"><span class="pre">TRITON_AUTOTUNE</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;off&quot;</span></code> takes one configuration without timing it. The kernel still has to compile.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;fast&quot;</span></code> tries a few, and is the default.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;moderate&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> try more. <code class="docutils literal notranslate"><span class="pre">&quot;full&quot;</span></code> can take several minutes.</p></li>
+</ul>
+<p>If you change this setting, or switch to a different type of GPU in the same run, choose again with:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">clear_caches</span><span class="p">()</span>
+</pre></div>
+</div>
+<p>This also clears the sorted pairs, the orders of summation and the polynomials that hippynn keeps between batches.
+Compiled kernels and timings stay on disk.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Before capturing a CUDA graph, run the calculation once with the same input shapes
-and data types, including any derivatives you want to capture. Both autotuning and
-preparing the polynomial tables can require synchronization, which CUDA does not
-allow during graph capture. Repeat the warmup if you clear the caches.</p>
+<p>If you capture a CUDA graph, first run the calculation once with the same shapes and data types, including
+any derivatives that you want to capture. Autotuning may need to synchronize with the GPU, and CUDA doesn’t
+allow that during the capture. Do this again if you clear the caches.</p>
 </div>
 </section>
 <section id="detailed-explanation">
 <h2>Detailed Explanation<a class="headerlink" href="#detailed-explanation" title="Link to this heading"></a></h2>
-<p>Analogs of convolutional layers that apply to continuously variable points in space, such as the
-HIP-NN interaction layer, can be awkward to write in pure pytorch.</p>
-<p>The <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#module-hippynn.custom_kernels" title="hippynn.custom_kernels"><code class="xref py py-mod docutils literal notranslate"><span class="pre">custom_kernels</span></code></a> subpackage implements some more efficient kernels for both the forward
-and backward pass of the sum over neighbors. This is implemented, more or less, as a CSR-type
-sparse sum over the set of pairs of atoms, which, depending on the kernel, utilizes some
-mixture of inner products and outer products on the remaining “feature” and “sensitivity” axes.
-To use dense pytorch operations instead, set <code class="docutils literal notranslate"><span class="pre">USE_CUSTOM_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;pytorch&quot;</span></code> and leave
-the individual kernel settings at <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.</p>
-<p>The custom kernels provide <em>much</em> better memory footprint than the pure pytorch implementation,
-and a very good amount of speedup on those core operations. The memory footprint of the pytorch
-implementation is approximately:</p>
+<p>You don’t need the rest of this page to use the kernels. Read on if you’d like to know how they work,
+or if you want to write one.</p>
+<p>Layers like the HIP-NN interaction layer are similar to convolutions, but for points that can be anywhere in space.
+They can be awkward to write in pure pytorch. The simple way is to compute the message for every pair of atoms,
+store them all, and then add them up. The memory this takes is approximately</p>
 <div class="math notranslate nohighlight">
-\[O(N_\mathrm{pairs}N_\mathrm{sensitivities}N_\mathrm{features}),\]</div>
-<p>whereas the memory footprint of the custom kernels is approximately</p>
+\[O(N_\mathrm{pairs}N_\mathrm{sensitivities}N_\mathrm{features}).\]</div>
+<p>The custom kernels add up each message as soon as they compute it, more or less like a multiplication
+with a sparse matrix. Their memory is approximately</p>
 <div class="math notranslate nohighlight">
 \[O(N_\mathrm{pairs}N_\mathrm{sensitivities} +
   N_\mathrm{atoms}N_\mathrm{features}N_\mathrm{sensitivities}).\]</div>
-<p>The custom kernels are implemented using <code class="docutils literal notranslate"><span class="pre">triton</span></code>, <code class="docutils literal notranslate"><span class="pre">cupy</span></code> and/or <code class="docutils literal notranslate"><span class="pre">numba</span></code>, depending
-on what is installed in your python environment.
-However, there are certain overheads in using them.
-In particular, if you are using a GPU and your batch size is small,
-the pytorch implementations may actually be faster, because they launch more quickly.
-This is especially true if you use a shallow HIP-NN type model (one interaction layer) with
-a small number of elements, because the memory waste in a pure pytorch
-implementation is proportional to the number of input features.
-Nonetheless, for most purposes we recommend leaving the custom kernels on.
-If you suspect problems with the installation of <code class="docutils literal notranslate"><span class="pre">numba</span></code> or <code class="docutils literal notranslate"><span class="pre">cupy</span></code>, it can be
-useful to compare the results with pytorch.</p>
-<p>The three environment kernels correspond to the interaction sum in HIP-NN.
-For a pair <span class="math notranslate nohighlight">\(p\)</span>, let <span class="math notranslate nohighlight">\(p_i\)</span> and <span class="math notranslate nohighlight">\(p_j\)</span> denote the first and second atoms
-of the pair, respectively. We can write the interaction sum as follows:</p>
+<p>An atom usually has many neighbors, so this is <em>much</em> less. The waste in pytorch grows with the
+number of input features, so it matters least for a network with one interaction layer and few elements.
+That’s also the case where pytorch may be faster on a GPU, if your batches are small.</p>
+<p>Now, let’s look at the sum itself. For a pair <span class="math notranslate nohighlight">\(p\)</span>, let <span class="math notranslate nohighlight">\(p_i\)</span> and <span class="math notranslate nohighlight">\(p_j\)</span> be the first
+and second atom. The interaction sum is then</p>
 <div class="math notranslate nohighlight">
 \[ \begin{align}\begin{aligned}a'_{i,a} = \sum_{\nu,b} V^\nu_{a,b} e^{\nu}_{i,b}\\e^{\nu}_{i,b} = \sum_{p:p_i=i} s^\nu_{p} z_{p_j,b}\end{aligned}\end{align} \]</div>
 <p>Here <span class="math notranslate nohighlight">\(z\)</span> are the input features, <span class="math notranslate nohighlight">\(s\)</span> are the sensitivities and <span class="math notranslate nohighlight">\(V\)</span> are the
-interaction weights. The contribution to the pre-activation from the neighbors of atom
-<span class="math notranslate nohighlight">\(i\)</span> is <span class="math notranslate nohighlight">\(a'_{i,a}\)</span>. The intermediate quantity <span class="math notranslate nohighlight">\(e\)</span> is referred to as the environment.</p>
-<p>We use <code class="docutils literal notranslate"><span class="pre">envsum</span></code> to compute <span class="math notranslate nohighlight">\(e\)</span>. In the backwards pass, let <span class="math notranslate nohighlight">\(g^\nu_{i,b}\)</span>
-be the derivative of the loss <span class="math notranslate nohighlight">\(L\)</span> with respect to <span class="math notranslate nohighlight">\(e^\nu_{i,b}\)</span>.
-We use <code class="docutils literal notranslate"><span class="pre">sensesum</span></code> and <code class="docutils literal notranslate"><span class="pre">featsum</span></code>, respectively, to compute</p>
+interaction weights. The result <span class="math notranslate nohighlight">\(a'_{i,a}\)</span> is what the neighbors of atom <span class="math notranslate nohighlight">\(i\)</span> contribute to the pre-activation.
+We call the quantity in between, <span class="math notranslate nohighlight">\(e\)</span>, the environment.</p>
+<p>The kernel <code class="docutils literal notranslate"><span class="pre">envsum</span></code> computes <span class="math notranslate nohighlight">\(e\)</span>. For the backwards pass, let <span class="math notranslate nohighlight">\(g^\nu_{i,b}\)</span>
+be the derivative of the loss <span class="math notranslate nohighlight">\(L\)</span> with respect to <span class="math notranslate nohighlight">\(e^\nu_{i,b}\)</span>. There are two more kernels,
+<code class="docutils literal notranslate"><span class="pre">sensesum</span></code> and <code class="docutils literal notranslate"><span class="pre">featsum</span></code>, which compute</p>
 <div class="math notranslate nohighlight">
 \[ \begin{align}\begin{aligned}\frac{\partial L}{\partial s^\nu_p} = \sum_b g^\nu_{p_i,b} z_{p_j,b}\\\frac{\partial L}{\partial z_{j,b}} = \sum_{p:p_j=j}\sum_\nu g^\nu_{p_i,b} s^\nu_p.\end{aligned}\end{align} \]</div>
-<p>These three functions form a closed system under automatic differentiation. For example,
-in the backwards pass for <code class="docutils literal notranslate"><span class="pre">sensesum</span></code> we need <code class="docutils literal notranslate"><span class="pre">envsum</span></code> and <code class="docutils literal notranslate"><span class="pre">featsum</span></code>. We register the
-three sums together as pytorch custom operators, so we can use the same kernels in the
-backwards pass and again in the double-backwards pass when training to forces.</p>
-<p>For pytorch we try <code class="docutils literal notranslate"><span class="pre">&quot;pytorch_compile&quot;</span></code> first, then <code class="docutils literal notranslate"><span class="pre">&quot;pytorch_raw&quot;</span></code>. Both use the
-same differentiation rules. In <code class="docutils literal notranslate"><span class="pre">&quot;pytorch_compile&quot;</span></code> we use <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> on the
-three sums individually, not on their differentiation rules. We only register this
-implementation if pytorch reports that it supports Inductor and we can set up <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code>.
-If compiule fails at runtime, set <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;pytorch_raw&quot;</span></code> to use the uncompiled sums.</p>
-<p>Custom kernels can be set ahead of time using <a class="reference internal" href="settings.html"><span class="doc">Library Settings</span></a> and dynamically
-using <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.set_custom_kernels" title="hippynn.custom_kernels.set_custom_kernels"><code class="xref py py-func docutils literal notranslate"><span class="pre">set_custom_kernels()</span></code></a>.</p>
+<p>These three functions form a closed system under automatic differentiation: you can compute
+the derivatives of each one with the other two. That’s why the same kernels also work when you train to forces,
+which needs a second backwards pass.</p>
 </section>
 <section id="tensor-message-passing">
 <h2>Tensor Message Passing<a class="headerlink" href="#tensor-message-passing" title="Link to this heading"></a></h2>
-<p>In HIP-NN-TS and HIP-HOP-NN, we also have a tensor associated with each pair of atoms.
-For example, for the vector interaction, this is just the unit vector <span class="math notranslate nohighlight">\(\hat{r}_p\)</span>
-pointing along the line joining the two atoms. If we denote the components of the tensor
-by <span class="math notranslate nohighlight">\(T^t_p\)</span>, the sum over neighbors becomes</p>
+<p>In HIP-NN-TS and HIP-HOP-NN, each pair of atoms also has a tensor.
+For the vector interaction, for example, this is just the unit vector <span class="math notranslate nohighlight">\(\hat{r}_p\)</span>
+along the line joining the two atoms. If we call the components of the tensor
+<span class="math notranslate nohighlight">\(T^t_p\)</span>, the sum over neighbors becomes</p>
 <div class="math notranslate nohighlight">
 \[e^{t,\nu}_{i,a} = \sum_{p:p_i=i} T^t_p s^\nu_p z_{p_j,a}.\]</div>
-<p>With <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code>, <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum" title="hippynn.custom_kernels.tensor_envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">tensor_envsum()</span></code></a> takes the outer product
-of <span class="math notranslate nohighlight">\(T\)</span> with <span class="math notranslate nohighlight">\(s\)</span> for each pair and uses indexmul to sum over neighbors. We can also use this
-product in place of the sensitivities in <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.envsum" title="hippynn.custom_kernels.envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">envsum()</span></code></a>. In either
-case we have to store <span class="math notranslate nohighlight">\(N_\mathrm{tensor}\)</span> times as many sensitivities for each pair of atoms.</p>
-<p>The dedicated triton tensor kernel computes the outer product inside the loop over neighbors,
-so that we don’t have to store it for all of the pairs. As with envsum, we can use the
-same products and sums, with different indices summed over, to compute the derivatives
-with respect to the pair tensors, sensitivities and features. We compute the contributions
-from each pair to whichever derivatives we need in a single call to the triton kernel.
-For the features we still have to add these contributions onto the second atom of each pair.
-On the CPU we revert to the pytorch implementation of tensor_envsum, which can still use
-a custom kernel for envsum.</p>
+<p>The kernel for this is <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.tensor_envsum" title="hippynn.custom_kernels.tensor_envsum"><code class="xref py py-func docutils literal notranslate"><span class="pre">tensor_envsum()</span></code></a>. There are two ways to go about it:</p>
+<ul class="simple">
+<li><p>Multiply <span class="math notranslate nohighlight">\(T\)</span> and <span class="math notranslate nohighlight">\(s\)</span> for each pair first, and use the product in place of the sensitivities.
+This is what <code class="docutils literal notranslate"><span class="pre">&quot;triton_indexmul&quot;</span></code>, <code class="docutils literal notranslate"><span class="pre">&quot;mps_indexmul&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;envsum&quot;</span></code> do. It’s simple, and takes
+<span class="math notranslate nohighlight">\(N_\mathrm{tensor}\)</span> times as much memory for the sensitivities.</p></li>
+<li><p>Multiply them inside of the loop over neighbors, so that you never store the product. This is what
+<code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code> does.</p></li>
+</ul>
+<p>On the CPU, hippynn uses the first way, with the kernel that you have for the ordinary sums.</p>
 </section>
 <section id="order-of-the-interaction-sum">
 <h2>Order of the Interaction Sum<a class="headerlink" href="#order-of-the-interaction-sum" title="Link to this heading"></a></h2>
-<p>In writing the interaction sum above, we first summed over the neighbors of each atom
-and then multiplied the environment by the interaction weights. We could just as well
-have multiplied the features of each atom by the weights <em>before</em> summing over its neighbors.
-For example, in the case of HIP-HOP-NN we have</p>
+<p>Above, we first summed over the neighbors of each atom, and then multiplied by the interaction weights.
+We could just as well multiply the features of each atom by the weights <em>before</em> summing over its neighbors.
+For HIP-HOP-NN, that looks like this:</p>
 <div class="math notranslate nohighlight">
 \[ \begin{align}\begin{aligned}q^\nu_{j,a} = \sum_b V^\nu_{a,b} z_{j,b}\\m_{p,a} = \sum_\nu s^\nu_p q^\nu_{p_j,a}\\a'_{i,t,a} = \sum_{p:p_i=i} T^t_p m_{p,a}.\end{aligned}\end{align} \]</div>
-<p>Notice that the matrix multiplication involving <span class="math notranslate nohighlight">\(V\)</span> now needs to be done only once
-per atom, rather than once per atom for each tensor component. Also, we no longer have to
-store the tensor environment. For scalar HIP-NN, we omit <span class="math notranslate nohighlight">\(T\)</span> and use <code class="docutils literal notranslate"><span class="pre">featsum</span></code>
-with the pair indices interchanged to accumulate <span class="math notranslate nohighlight">\(m\)</span> directly onto the first atom
-of each pair. In this case, the sum over neighbors involves the <em>output</em> features instead
-of the <em>input</em> features. This can be considerably more work, for example in the first
-interaction layer of a network with very few elements.</p>
-<p>We refer to these two orders of summation as <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;premix&quot;</span></code>, respectively.
-You can select either one using <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>. The default is <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>.
-Changing the order does not change the network or its parameters, although there can be
-differences due to roundoff. This setting applies to HIP-NN, HIP-NN-TS and HIP-HOP-NN, but not
-to the calculation of invariants.</p>
-<p>If you would rather not choose the order yourself, there are two other options:</p>
+<p>We call the first order <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code>, and the second one <code class="docutils literal notranslate"><span class="pre">&quot;premix&quot;</span></code>. They give the same network with the same
+parameters, up to roundoff, so you can switch at any time.</p>
+<p>Which one is faster depends on your network. <code class="docutils literal notranslate"><span class="pre">&quot;premix&quot;</span></code> multiplies by <span class="math notranslate nohighlight">\(V\)</span> only once per atom,
+where <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> does it for each component of the tensor. It also has no environment to store.
+On the other hand, its sum over neighbors involves the <em>output</em> features instead of the <em>input</em> features.
+That can be a lot more work, for example in the first interaction layer of a network with few elements.</p>
+<p>You can pick one with the setting <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>, or let hippynn decide:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;heuristic&quot;</span></code> estimates the number of multiplications and additions in the forward pass
-and uses the order requiring fewer of them. If the estimates are equal, we use <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code>.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code> uses the same estimate if one order requires more than ten times as much work
-as the other. Otherwise, we run both calculations once to allow for compilation, then time
-three forward passes of each and use the one with the shorter median time.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, the default, times both and keeps the faster one. If one of them needs more than ten times
+as much arithmetic as the other, hippynn skips the timing and takes the cheaper one.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;heuristic&quot;</span></code> only compares the amount of arithmetic, so it never runs both.</p></li>
 </ul>
-<p>We save the chosen order for subsequent batches with similar numbers of atoms and neighbors,
-for the same layer dimensions, device and floating point type. To choose again, e.g. after
-changing <code class="docutils literal notranslate"><span class="pre">INTERACTION_SCHEDULE</span></code>, call <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.clear_caches()</span></code>.</p>
-<p>With <code class="docutils literal notranslate"><span class="pre">&quot;auto&quot;</span></code>, if one order runs out of memory during timing, we issue a warning and
-select the other. We do not switch orders if the forward pass itself fails.</p>
-<p>In eager mode both options use <code class="docutils literal notranslate"><span class="pre">&quot;postmix&quot;</span></code> if there are no pairs. Neither takes the time for the backwards
-pass into account. With <code class="docutils literal notranslate"><span class="pre">&quot;heuristic&quot;</span></code> we only run one of the two calculations, but there
-may still be some start-up time associated with compilation and autotuning of the kernels.</p>
-<p>If you are running <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code>, a dynamic shape can’t be used to define dispatch,
-so the dispatch will estimate using a simplified heurstic that doesn’t require dynamic shapes.</p>
+<p>hippynn keeps this choice for later batches of a similar size. If you change the setting, call
+<code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.clear_caches()</span></code> to choose again.</p>
+<p>Some limits to keep in mind:</p>
+<ul class="simple">
+<li><p>Both options only look at the forward pass.</p></li>
+<li><p>If one order runs out of memory during the timing, you’ll get a warning, and hippynn uses the other one.
+If you run out of memory later on, hippynn doesn’t switch.</p></li>
+<li><p>With <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code>, the choice can’t depend on sizes that vary between batches, so hippynn uses a simpler estimate.</p></li>
+<li><p>This applies to the interaction layers of HIP-NN, HIP-NN-TS and HIP-HOP-NN, but not to the invariants.</p></li>
+</ul>
 </section>
 <section id="the-indexmul-kernel">
 <h2>The indexmul Kernel<a class="headerlink" href="#the-indexmul-kernel" title="Link to this heading"></a></h2>
-<p>Consider the last two sums in the premix calculation above. In the first, <code class="docutils literal notranslate"><span class="pre">mixmsg</span></code>, we
-take an inner product over sensitivities, much as we do in featsum. In the second, <code class="docutils literal notranslate"><span class="pre">angsum</span></code>,
-we take an outer product for each pair and accumulate the result onto the first atom, as in envsum.
-The difference is that <span class="math notranslate nohighlight">\(m\)</span> is already specified for each <em>pair</em>, whereas the features
-in envsum are specified for each <em>atom</em>.</p>
-<p>We can do all of these operations with one kernel, <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.indexmul" title="hippynn.custom_kernels.indexmul"><code class="xref py py-func docutils literal notranslate"><span class="pre">indexmul()</span></code></a>.
-For each pair, we specify which rows of the two inputs to multiply, and which row of the
-output to add the result to. For example, to compute envsum, we use the sensitivities of
-pair <span class="math notranslate nohighlight">\(p\)</span>, the features of atom <span class="math notranslate nohighlight">\(p_j\)</span>, and add the outer product to the environment
-of atom <span class="math notranslate nohighlight">\(p_i\)</span>. To compute sensesum, we use the environment of atom <span class="math notranslate nohighlight">\(p_i\)</span> and
-the features of atom <span class="math notranslate nohighlight">\(p_j\)</span>, and store their inner product over features for pair <span class="math notranslate nohighlight">\(p\)</span>.
-As with the three environment kernels, the backwards and double-backwards passes can be
-written in terms of the same operation. For the derivatives of <code class="docutils literal notranslate"><span class="pre">angsum</span></code> we gather
-the gradient of the tensor features at <span class="math notranslate nohighlight">\(p_i\)</span> and take an inner product with a quantity
-specified for each pair, either <span class="math notranslate nohighlight">\(m\)</span> or <span class="math notranslate nohighlight">\(T\)</span>. We call this operation <code class="docutils literal notranslate"><span class="pre">angdot</span></code>.</p>
-<p>We use indexmul for <code class="docutils literal notranslate"><span class="pre">mixmsg</span></code> and <code class="docutils literal notranslate"><span class="pre">angsum</span></code> in HIP-HOP-NN. You can also use it for
-<code class="docutils literal notranslate"><span class="pre">envsum</span></code>, <code class="docutils literal notranslate"><span class="pre">sensesum</span></code> and <code class="docutils literal notranslate"><span class="pre">featsum</span></code> by setting <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span></code> to <code class="docutils literal notranslate"><span class="pre">&quot;indexmul&quot;</span></code>.
-With automatic selection we try triton, mps, numba, sparse and finally dense pytorch.
-For CPU tensors the triton and mps implementations try numba, sparse and dense pytorch, in
-that order. For GPU tensors the numba implementation uses sparse pytorch if available,
-and dense pytorch otherwise.</p>
-<p>On Apple GPUs, <code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code> uses Metal shaders compiled at import time by <code class="docutils literal notranslate"><span class="pre">torch.mps.compile_shader</span></code>,
-so no other package is needed. This uses similar tiling to the triton implementation. The lanes of each
-SIMD group share the lookups of the pairs. Metal has no double precision support.</p>
-<p>With <code class="docutils literal notranslate"><span class="pre">&quot;sparse&quot;</span></code> we use sparse matrix multiplication in pytorch so we don’t need to
-store the products for all pairs before summing. For small systems it can take longer
-to set up the sparse matrix than to do the sum directly. Set <code class="docutils literal notranslate"><span class="pre">USE_INDEXMUL_KERNELS</span></code>
-to <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code> to use the dense implementation instead.</p>
-<p>To compare the speed of the indexmul implementations in each of these operations, including
-the derivatives of <code class="docutils literal notranslate"><span class="pre">mixmsg</span></code> and <code class="docutils literal notranslate"><span class="pre">angsum</span></code>, run for example:</p>
+<p>All of the sums above have something in common. For each pair, you take a row from one array and a row from another,
+multiply them, and add the result to a row of the output. <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.indexmul" title="hippynn.custom_kernels.indexmul"><code class="xref py py-func docutils literal notranslate"><span class="pre">indexmul()</span></code></a> does just that,
+and you tell it which rows to use.</p>
+<p>For example, to compute <code class="docutils literal notranslate"><span class="pre">envsum</span></code>, take the sensitivities of pair <span class="math notranslate nohighlight">\(p\)</span> and the features of atom <span class="math notranslate nohighlight">\(p_j\)</span>,
+and add their outer product to the environment of atom <span class="math notranslate nohighlight">\(p_i\)</span>. For <code class="docutils literal notranslate"><span class="pre">sensesum</span></code>, take the environment of
+atom <span class="math notranslate nohighlight">\(p_i\)</span> and the features of atom <span class="math notranslate nohighlight">\(p_j\)</span>, and store their inner product for pair <span class="math notranslate nohighlight">\(p\)</span>.
+You can write the derivatives of <code class="docutils literal notranslate"><span class="pre">indexmul</span></code> with <code class="docutils literal notranslate"><span class="pre">indexmul</span></code> too, so training to forces also works.</p>
+<p>HIP-HOP-NN uses it for the last two sums of <code class="docutils literal notranslate"><span class="pre">&quot;premix&quot;</span></code>, which the code calls <code class="docutils literal notranslate"><span class="pre">mixmsg</span></code> and <code class="docutils literal notranslate"><span class="pre">angsum</span></code>.
+You can also use it for the ordinary sums in HIP-NN, with <code class="docutils literal notranslate"><span class="pre">USE_ENV_KERNELS</span> <span class="pre">=</span> <span class="pre">&quot;indexmul&quot;</span></code>.</p>
+<p>If you don’t have numba or a GPU, <code class="docutils literal notranslate"><span class="pre">&quot;sparse&quot;</span></code> is worth a try. It uses the sparse matrices of pytorch, so it doesn’t
+need to store the products for all pairs. For small systems, setting up the matrix can take longer than the sum
+itself. In that case, use <code class="docutils literal notranslate"><span class="pre">&quot;pytorch&quot;</span></code>.</p>
+<p>On Apple GPUs, <code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code> uses Metal, which has no double precision.</p>
+<p>To compare the speed of the different versions on your machine, run for example:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="o">-</span><span class="n">m</span> <span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">indexed_bilinear</span><span class="o">.</span><span class="n">test_speed_indexmul</span> <span class="o">--</span><span class="nb">all</span><span class="o">-</span><span class="n">cpu</span> <span class="o">--</span><span class="n">accelerator</span> <span class="n">cpu</span> <span class="o">--</span><span class="n">medium</span> <span class="mi">10</span>
 </pre></div>
 </div>
-<p>The options are the same as for <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env.test_speed_env</span></code>.</p>
+<p>For the ordinary sums, use <code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.env.test_speed_env</span></code>, which takes the same options.</p>
 </section>
 <section id="polynomial-invariants">
 <h2>Polynomial Invariants<a class="headerlink" href="#polynomial-invariants" title="Link to this heading"></a></h2>
-<p>In HIP-HOP-NN we use <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a> to compute rotationally
-invariant quantities from the tensor features. For example, if one of the features is a
-vector <span class="math notranslate nohighlight">\(v\)</span>, one such quantity is</p>
+<p>HIP-HOP-NN takes the tensor features of each atom and computes quantities from them that don’t change when you
+rotate the system. For example, if one of the features is a vector <span class="math notranslate nohighlight">\(v\)</span>, one of these is</p>
 <div class="math notranslate nohighlight">
 \[v \cdot v = v_x^2 + v_y^2 + v_z^2.\]</div>
 <p>On the left we have an inner product, and on the right we have a polynomial in the components
-of <span class="math notranslate nohighlight">\(v\)</span>. The same is true of the more complicated sums over tensor indices used in
-HIP-HOP-NN. The pytorch implementation, <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.polynomials_pytorch.html#hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants" title="hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">calc_invariants()</span></code></a>,
-performs these sums directly. For the custom kernels we work out the coefficients of the
-polynomials once, and then evaluate the same polynomials for every feature of every atom.</p>
-<p>There is a further convenience in writing the invariants this way. If the invariants are
+of <span class="math notranslate nohighlight">\(v\)</span>. The same is true for the more complicated sums over tensor indices in HIP-HOP-NN.
+The pytorch version, <a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.polynomials_pytorch.html#hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants" title="hippynn.custom_kernels.polynomials.polynomials_pytorch.calc_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">calc_invariants()</span></code></a>,
+does these sums directly. The custom kernels work out the coefficients of the polynomials once,
+and then evaluate the same polynomials for every feature of every atom. You can call the one in use as
+<a class="reference internal" href="../api_documentation/hippynn.custom_kernels.html#hippynn.custom_kernels.hop_invariants" title="hippynn.custom_kernels.hop_invariants"><code class="xref py py-func docutils literal notranslate"><span class="pre">hop_invariants()</span></code></a>.</p>
+<p>Polynomials have another advantage. If the invariants are
 <span class="math notranslate nohighlight">\(P_j(x)\)</span>, and <span class="math notranslate nohighlight">\(g_j\)</span> is the derivative of the loss with respect to <span class="math notranslate nohighlight">\(P_j\)</span>,
-then in the backwards pass we need to compute</p>
+then the backwards pass needs</p>
 <div class="math notranslate nohighlight">
 \[\frac{\partial L}{\partial x_i} = \sum_j g_j \frac{\partial P_j}{\partial x_i}.\]</div>
-<p>This is itself a polynomial in <span class="math notranslate nohighlight">\(x\)</span> and <span class="math notranslate nohighlight">\(g\)</span>, so we can use the same kernel for
-the backwards pass, and again for the double-backwards pass when training to forces.</p>
-<p>For higher orders it can be much cheaper to work out some of the sums over tensor indices
-before expanding the polynomials. For example, in Eq. (9) of
-<a class="reference external" href="https://arxiv.org/abs/2611.21308v1">Bolton et al.</a> we need the same sum three times:</p>
+<p>This is itself a polynomial in <span class="math notranslate nohighlight">\(x\)</span> and <span class="math notranslate nohighlight">\(g\)</span>, so the same kernel works for
+the backwards pass, and again when you train to forces.</p>
+<p>For higher orders, some sums show up more than once. For example, Eq. (9) of
+<a class="reference external" href="https://arxiv.org/abs/2611.21308v1">Bolton et al.</a> needs the same sum three times:</p>
 <div class="math notranslate nohighlight">
 \[U_{xyz} = \sum_{ij} T^{(3)}_{xij} T^{(4)}_{ijyz}.\]</div>
-<p>We can evaluate the 15 independent components of <span class="math notranslate nohighlight">\(U\)</span> with one set of polynomials,
-then use those components along with the original features in a second set. We can also
-reuse <span class="math notranslate nohighlight">\(U\)</span> in a fourth-degree invariant, <span class="math notranslate nohighlight">\(\sum_{xyz} U_{xyz}^2\)</span>. In the numba
-and table-based triton implementations this costs an extra kernel and we have to store
-<span class="math notranslate nohighlight">\(U\)</span> for every feature of every atom. We therefore look for at least three
-non-overlapping uses in a single invariant before adding this step.</p>
-<p>With <code class="docutils literal notranslate"><span class="pre">&quot;triton_codegen&quot;</span></code> each thread computes the intermediate components it needs
-as local variables. Now even two uses can be worthwhile. We count how many monomials
-we save across the invariants, subtracting the number needed to compute the intermediate
-once. We choose the pair of tensors with the largest positive saving and repeat for the
-remaining invariants, allowing up to 32 intermediate components in total.</p>
-<p>In the backwards pass we first collect all the contributions to <span class="math notranslate nohighlight">\(\partial L/\partial U_{xyz}\)</span>
-and use this as another local variable wherever we need it. This way we still need only
-one polynomial kernel per pass. By the double-backwards pass there can be four local
-variables for each original intermediate component. We use the same limit in single
-and double precision to balance the arithmetic saved against the extra registers needed.</p>
-<p>The higher-order contractions are available to the polynomial kernels given the
-corresponding tensor features and Cartesian bases; this does not extend the orders
-accepted by the network layers.</p>
-<p>Since we use the same Cartesian basis throughout HIP-HOP-NN, layers with the same <code class="docutils literal notranslate"><span class="pre">l_max</span></code>
-and <code class="docutils literal notranslate"><span class="pre">n_max</span></code> on the same device and with the same floating point type share the polynomials
-and their derivatives. To clear these tables and the triton and Metal evaluators built from them, call
-<code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.clear_caches()</span></code>.</p>
-<p>If you use <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> with <code class="docutils literal notranslate"><span class="pre">fullgraph=True</span></code>, run the calculation once without
-compilation so we can construct the polynomials before pytorch traces the calculation.
-If you clear the caches, repeat this step and recompile, since the compiled calculation
-may refer to the old polynomials.</p>
-<p>On the CPU we use numba. On NVIDIA and AMD GPUs there are three options for <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span></code>:</p>
+<p>It can be much cheaper to compute <span class="math notranslate nohighlight">\(U\)</span> first, and then use its components like any other feature.
+The kernels do this for you where it pays off. If you’re curious how they decide, see
+<a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.hop_polynomials.html#module-hippynn.custom_kernels.polynomials.hop_polynomials" title="hippynn.custom_kernels.polynomials.hop_polynomials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">hippynn.custom_kernels.polynomials.hop_polynomials</span></code></a> and
+<a class="reference internal" href="../api_documentation/hippynn.custom_kernels.polynomials.fused_polynomials.html#module-hippynn.custom_kernels.polynomials.fused_polynomials" title="hippynn.custom_kernels.polynomials.fused_polynomials"><code class="xref py py-mod docutils literal notranslate"><span class="pre">hippynn.custom_kernels.polynomials.fused_polynomials</span></code></a>.</p>
+<p>On NVIDIA and AMD GPUs, there are three options for <code class="docutils literal notranslate"><span class="pre">USE_POLYNOMIAL_KERNELS</span></code>:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code> computes all the invariants for a group of tensor features in one triton program.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;triton_parallel&quot;</span></code> uses a separate program for each polynomial in the group. This gives
-us more parallelism if there are very few atoms or features.</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">&quot;triton_codegen&quot;</span></code> generates the code to evaluate the polynomials, rather than looking up
-the coefficients and indices during the calculation. We generate a new kernel the first time
-each order of derivative is needed, but not for different batch sizes or strides of the input.
-Compilation can take a few seconds for the orders used in HIP-HOP-NN.
-This option requires triton’s experimental Gluon package and an NVIDIA GPU.
-With automatic selection we use this implementation whenever it is available.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;triton_codegen&quot;</span></code> writes and compiles code for your set of polynomials. This is the one you get by default, if it’s
+available. It needs an NVIDIA GPU and triton’s experimental Gluon package. Compiling can take a few seconds,
+the first time that you need each order of derivative.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;triton&quot;</span></code> looks up the coefficients in a table, and computes a group of invariants in one program.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&quot;triton_parallel&quot;</span></code> runs a separate program for each invariant. This may help if you have very few atoms or features.</p></li>
 </ul>
-<p>The first two implementations use <code class="docutils literal notranslate"><span class="pre">tl.gather</span></code>, which requires <code class="docutils literal notranslate"><span class="pre">triton&gt;=3.3</span></code>.</p>
-<p>On Apple GPUs, <code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code> generates the same code as <code class="docutils literal notranslate"><span class="pre">&quot;triton_codegen&quot;</span></code>, this time in the
-Metal shading language, and compiles it with <code class="docutils literal notranslate"><span class="pre">torch.mps.compile_shader</span></code>.</p>
-<p>All of these implementations revert to numba on the CPU if it is available, and otherwise to pytorch. For
-<code class="docutils literal notranslate"><span class="pre">l_max</span> <span class="pre">&lt;=</span> <span class="pre">1</span></code> there are so few invariants that it is faster to use pytorch directly.
-The numba, triton and mps implementations share this cutoff (see
-<code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.polynomials.PYTORCH_L_MAX</span></code>).</p>
+<p>The last two need <code class="docutils literal notranslate"><span class="pre">triton&gt;=3.3</span></code>. On Apple GPUs, <code class="docutils literal notranslate"><span class="pre">&quot;mps&quot;</span></code> works like <code class="docutils literal notranslate"><span class="pre">&quot;triton_codegen&quot;</span></code>. On the CPU, all of them use numba
+if you have it, and pytorch if you don’t.</p>
+<p>For <code class="docutils literal notranslate"><span class="pre">l_max</span> <span class="pre">&lt;=</span> <span class="pre">1</span></code> there are so few invariants that pytorch is faster, so the kernels use it for you.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>If you use <code class="docutils literal notranslate"><span class="pre">torch.compile</span></code> with <code class="docutils literal notranslate"><span class="pre">fullgraph=True</span></code>, run the calculation once without compiling it, so that
+the polynomials are ready before pytorch traces the calculation. If you call
+<code class="docutils literal notranslate"><span class="pre">hippynn.custom_kernels.clear_caches()</span></code>, do this again and recompile.</p>
+</div>
 <p>To compare the speed with pytorch for each value of <code class="docutils literal notranslate"><span class="pre">l_max</span></code>, with <code class="docutils literal notranslate"><span class="pre">n_max=4</span></code>, run:</p>
 <div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="o">-</span><span class="n">m</span> <span class="n">hippynn</span><span class="o">.</span><span class="n">custom_kernels</span><span class="o">.</span><span class="n">polynomials</span><span class="o">.</span><span class="n">test_speed_polynomials</span>
 </pre></div>
