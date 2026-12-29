@@ -3,8 +3,7 @@
 This describes how the code in hippynn is written, for people and coding agents who add to it. It is based on the
 existing code, so when this file and a nearby module disagree, follow the module.
 
-Look for an `AGENTS.md` in the directory you work in, and in those above it, for more specific guidance, such as `hippynn/AGENTS.md` for the
-source code.
+Each directory of the source code has its own `AGENTS.md`, and so does `tests`. Read the one where you work, and those above it.
 
 ## Setup and commands
 
@@ -110,18 +109,6 @@ Networks have no units of their own: they produce what they are trained on. A ph
 - Pickled models from before a change need `__setstate__` to supply what they lack.
 - A new default which changes results goes under "Breaking changes" in the changelog, with the way to get the old behavior.
 - New nodes with `AutoModule` work with `savegraph` and `loadgraph` without further code. Check that they do.
-
-## Tests
-
-- `tests/test_<subject>.py`, with plain functions named `test_<what is true>`. Shared pieces are fixtures in `conftest.py`.
-  Imports of hippynn's parts can go inside of the test.
-- Tests written with an AI assistant go in `tests/slop/`. Only a few excellent ones belong in the main suite.
-  `pytest --ignore=tests/slop` runs the main suite alone. File names must differ from those in `tests/`.
-- Test what the feature promises: a result that is known exactly, a symmetry, a conserved quantity, agreement between two ways to
-  calculate it, a derivative against finite differences. Don't test how it is done, or the text of messages.
-- Use `pytest.mark.parametrize` for variants, and `torch.testing.assert_close` for numbers, in double precision if the tolerance is tight.
-- Tests take about a second. Slower ones are marked with `@pytest.mark.slow`. Tests which need a package or a GPU skip without it.
-- `tests/test_build_nodes.py`, `tests/test_run_nodes.py` and `tests/test_serialization.py` cover all nodes, so add new nodes there.
 
 ## Documentation
 
