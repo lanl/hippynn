@@ -3,7 +3,8 @@
 This describes how the code in hippynn is written, for people and coding agents who add to it. It is based on the
 existing code, so when this file and a nearby module disagree, follow the module.
 
-Each directory of the source code has its own `AGENTS.md`, and so does `tests`. Read the one where you work, and those above it.
+Each directory of the source code has its own `AGENTS.md`, and so do `tests` and `docs`. Read the one where you work, and those above it.
+Skills, step-by-step guides for common jobs, are in `.claude/skills`.
 
 ## Setup and commands
 
@@ -23,7 +24,7 @@ fastest one available, or a name such as `numba`. Other settings are in `docs/so
 
 ## Before you finish
 
-Run `black -l 140` on the files that you deliberately edit for your change. Leave all other files as they are, and never reformat the
+Run `black` on the files that you deliberately edit for your change. Leave all other files as they are, and never reformat the
 whole repository.
 
 Then run the checks of the CI, from `.github/workflows/build.yml`:
@@ -32,6 +33,14 @@ Then run the checks of the CI, from `.github/workflows/build.yml`:
 2. `HIPPYNN_USE_CUSTOM_KERNELS=true pytest tests/test_kernels_*.py tests/test_run_nodes.py tests/test_training.py`, with numba installed.
 3. The documentation builds, if you changed it or a docstring.
 4. `pytest tests/test_lammps_interface.py -rs`, if you changed pairs, forces or the LAMMPS interface.
+
+For a quick check from end to end, train on QM7 with `examples/QM7_example.py`. It loads data, trains, saves, plots and predicts:
+
+1. Get `qm7.mat` from http://quantum-machine.org/datasets/, and put it in `../datasets/qm7_processed`, next to the repository.
+2. Run `examples/process_QM7_data.py` from inside of that folder. This needs scipy.
+3. Set `max_epochs=10` in a copy of the example, and run it from the top of the repository. Don't commit the copy or the folder that it makes.
+
+This takes about a minute and a half on a CPU. The best validation `T-MAE` starts near 15 kcal/mol, and usually ends below 5.
 
 Finally, read your own diff, and say which checks you ran, which were skipped, and why.
 
@@ -114,19 +123,10 @@ Networks have no units of their own: they produce what they are trained on. A ph
 - A new default which changes results goes under "Breaking changes" in the changelog, with the way to get the old behavior.
 - New nodes with `AutoModule` work with `savegraph` and `loadgraph` without further code. Check that they do.
 
-## Documentation
-
-- `docs/source/examples/<feature>.rst`: what it is for in one or two sentences, then a short example after `Example::`, then options and limits.
-  Add it to `index.rst`. Pages are short, plain and mostly code.
-- `docs/source/user_guide` explains concepts. `examples/` has complete scripts which run from the command line.
-- Snippets in `custom_nodes.rst` come from the tests, so edit them there.
-- `CHANGELOG.rst` gets an entry for each change that a user can notice, under Breaking changes, New Features, Improvements or Bug Fixes.
-  Start with the name of the thing in double backticks, and say what a user can do now. One to three lines.
-
 ## Commits and pull requests
 
 - One subject for each branch and pull request. Fixes to unrelated problems get their own.
-- Pull requests go to `development`.
+- Pull requests go to `development`, with `.github/pull_request_template.md` filled in.
 - Credit for an AI assistant goes in the commit authorship, such as a `Co-Authored-By:` line, and/or the pull request.
 - Remove what a change makes unused.
 
