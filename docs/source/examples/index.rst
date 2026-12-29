@@ -16,6 +16,7 @@ For runnable example scripts, see `the examples at the hippynn github repository
     controller
     plotting
     predictor
+    checkup
     ensembles
     periodic
     forces

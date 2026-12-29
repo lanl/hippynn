@@ -26,11 +26,12 @@ from . import checkpoints
 from . import routines
 
 from .assembly import assemble_for_training
+from .checkup import check_up
 from .routines import setup_and_train, setup_and_profile, setup_training, train_model, test_model, SetupParams
 from .checkpoints import load_checkpoint, load_checkpoint_from_active_directory, load_model_from_active_directory
 from .checkpoints import load_checkpoint_from_cwd, load_model_from_cwd  # deprecated names
 
-__all__ = ["assemble_for_training", "setup_and_train", "setup_and_profile", "setup_training", "train_model", "test_model", "SetupParams",
+__all__ = ["assemble_for_training", "check_up", "setup_and_train", "setup_and_profile", "setup_training", "train_model", "test_model", "SetupParams",
            "load_checkpoint", "load_checkpoint_from_active_directory", "load_model_from_active_directory",
            "load_checkpoint_from_cwd", "load_model_from_cwd"]
 

@@ -83,6 +83,7 @@ New Features:
 - ``Predictor`` has a new option ``keep_index_states`` to return the values of atoms and pairs without padding, for all outputs
   or for a list of them. For periodic systems, this gives the values of all images of a pair, where the padded form only has room for one.
 - ``savegraph`` and ``loadgraph`` support loss graphs.
+- ``hippynn.experiment.check_up`` tests an energy against laws such as invariance to rotation, without labels.
 - ``active_directory`` can be used as a path, e.g. ``active_directory / "file.pt"``.
 - ``setup_and_train``, ``load_checkpoint``, and ``load_saved_tensors`` take a ``directory`` argument.
 - ``ContextDirectory`` in ``hippynn.tools`` provides context-local directories like ``active_directory``.
