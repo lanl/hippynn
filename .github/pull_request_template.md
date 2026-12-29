@@ -7,7 +7,7 @@
 <!-- Will anything change for people who already use hippynn? For example: different results, new defaults, renamed things,
 or saved models that no longer load. If so, explain how to get the old behavior back. -->
 
-## Routine checklist
+## Checklist
 
 <!-- Mention which tests you ran, and any that were skipped, for example because they need a GPU or LAMMPS. -->
 
