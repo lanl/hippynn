@@ -220,7 +220,9 @@ Networks have no units of their own: they produce what they are trained on. A ph
 - One subject for each branch and pull request. Fixes to unrelated problems get their own.
 - The first line of a commit says what changes, in the imperative: "Fix stress graph creation". The body says why, if that isn't clear.
 - Pull requests go to `development`. Describe what changes for a user, how it was tested, and any change to results or saved models.
-  Name the issue it solves, and say if an AI assistant wrote part of it.
+  Name the issue it solves.
+- Credit an AI assistant in the authorship of the commit, such as a `Co-Authored-By:` line, or in the pull request. Don't mention it in the
+  source code.
 - Remove what a change makes unused. Don't leave commented-out code or debugging prints.
 
 ## Common traps
