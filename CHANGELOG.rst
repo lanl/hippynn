@@ -183,6 +183,8 @@ New Features:
 Improvements:
 -------------
 
+- Checkpoints of ``HippynnLightningModule`` can be loaded without an additional structure file (#207).
+  The experiment is described in plain text in the hyperparameters, and checkpoints load with ``weights_only=True``.
 - Adjust the Database loader so that data is immediately transformed into
   PyTorch Tensors, rather than performing this transformation as part of 
   creating the data splits. 
@@ -212,6 +214,7 @@ Bug Fixes:
 - The result of an operation with a number on the left, such as ``-1 * node``, now has the index state of the node. It was
   ``Scalar``, so ``Predictor`` left out these outputs, and ``HessianNode`` failed for a ``GradientNode`` with ``sign=1``.
 - Fix the unwrapped positions of ``ASELangevinDynamics`` leaving out a part of the random displacement.
+- Fix ``HippynnLightningModule.load_from_checkpoint`` failing because the structure file was never saved.
 - Fix ``l1reg``, ``l2reg`` and ``lpreg`` failing in ``savegraph``.
 - Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
 - Errors while building a graph now reach the user as they were raised, in place of a chain of several errors. Notes on the

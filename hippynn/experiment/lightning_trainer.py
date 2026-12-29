@@ -13,7 +13,8 @@ Some features of hippynn experiments may not be implemented yet.
 """
 import warnings
 import copy
-from pathlib import Path
+import importlib
+import json
 from typing import Optional
 
 import torch
@@ -28,12 +29,62 @@ from .controllers import Controller
 from .metric_tracker import MetricTracker
 from .step_functions import get_step_function, StandardStep
 from ..tools import print_lr
-from .checkpoints import DEFAULT_STRUCTURE_FNAME
+from ..serializer.processor import CONTEXT_CONVERTER
+
+_GRAPH_NAMES = "model", "loss", "eval_loss"
+
+
+def describe_class(obj):
+    return [type(obj).__module__, type(obj).__qualname__]
+
+
+def find_class(description):
+    module, name = description
+    return getattr(importlib.import_module(module), name)
+
+
+def describe_object(obj, references):
+    """
+    Describe a scheduler by its class and attributes, similar to the default behavior of pickle.
+
+    :param references: dictionary of object id to the description to use for that object
+    """
+    if id(obj) in references:
+        return references[id(obj)]
+    if isinstance(obj, (list, tuple)):
+        return [describe_object(x, references) for x in obj]
+    if isinstance(obj, torch.optim.lr_scheduler.LRScheduler) or hasattr(obj, "set_controller"):
+        return {
+            "cls": describe_class(obj),
+            "attributes": {k: describe_object(v, references) for k, v in vars(obj).items()},
+        }
+    return obj
+
+
+def build_object(description, optimizers, controller):
+    if isinstance(description, list):
+        return [build_object(x, optimizers, controller) for x in description]
+    if not isinstance(description, dict):
+        return description
+    if "_optimizer" in description:
+        return optimizers[description["_optimizer"]]
+    if "_controller" in description:
+        return controller
+    if "cls" not in description:
+        return description
+    cls = find_class(description["cls"])
+    obj = cls.__new__(cls)
+    vars(obj).update({k: build_object(v, optimizers, controller) for k, v in description["attributes"].items()})
+    return obj
 
 
 class HippynnLightningModule(pl.LightningModule):
     """
     A pytorch lightning module for running a hippynn experiment.
+
+    The graphs, optimizers, schedulers, and controller are described in plain text
+    by the hyperparameter ``structure``, so that a checkpoint file is all that is needed
+    to load the module.
     """
     def __init__(
         self,
@@ -49,12 +100,10 @@ class HippynnLightningModule(pl.LightningModule):
         inputs: list[str],
         targets: list[str],
         n_outputs: int,
-        *args,
-        **kwargs,
-    ):  # forwards args and kwargs to where?
+    ):
         super().__init__()
 
-        self.save_hyperparameters(ignore=["loss", "model", "eval_loss", "controller", "optimizer_list", "scheduler_list"])
+        self.save_hyperparameters("eval_names", "stopping_key", "inputs", "targets", "n_outputs")
 
         self.model = model
         self.loss = loss
@@ -71,8 +120,6 @@ class HippynnLightningModule(pl.LightningModule):
         self.n_targets = len(self.targets)
         self.n_outputs = n_outputs
 
-        self.structure_file = None
-
         self._last_reload_dlene = None  # storage for whether batch size should be changed.
 
         # Storage for predictions across batches for eval mode.
@@ -83,8 +130,85 @@ class HippynnLightningModule(pl.LightningModule):
             if not isinstance(step_fn := get_step_function(optimizer), StandardStep):  # :=
                 raise NotImplementedError(f"Optimzers with non-standard steps are not yet supported. {optimizer,step_fn}")
 
-        if args or kwargs:
-            raise NotImplementedError("Generic args and kwargs not supported.")
+        try:
+            structure, self._structure_tensors = self.describe_structure()
+        except (TypeError, ValueError, AttributeError, KeyError) as ee:
+            self._structure_tensors = []
+            warnings.warn(
+                f"This experiment cannot be described in plain text: {ee!r}. To load its checkpoints, "
+                "the model, losses, controller, optimizers and schedulers will need to be passed to `load_from_checkpoint`."
+            )
+        else:
+            self.save_hyperparameters({"structure": structure})
+
+    def describe_structure(self):
+        """
+        :return: json string describing the objects needed to build this module, and the list of tensors that it refers to.
+        """
+        graphs = {name: getattr(self, name) for name in _GRAPH_NAMES}
+        # The graphs are converted together because the losses refer to nodes and modules of the model.
+        graph_nodes = {
+            name: [list(g.input_nodes), list(g.nodes_to_compute), list(g.forward_output_list)]
+            for name, g in graphs.items()
+        }
+        graph_record, tensors, nodes = CONTEXT_CONVERTER.unstructure_with_context(graph_nodes)
+
+        param_names = {p: name for name, p in self.named_parameters()}
+        optimizers = [
+            {
+                "cls": describe_class(opt),
+                "param_groups": [
+                    group | {"params": [param_names[p] for p in group["params"]]} for group in opt.param_groups
+                ],
+            }
+            for opt in self.optimizer_list
+        ]
+        references = {id(opt): {"_optimizer": i} for i, opt in enumerate(self.optimizer_list)}
+        references[id(self.controller)] = {"_controller": True}
+
+        controller_attributes = vars(self.controller) | {"optimizer": None, "scheduler_list": []}
+        structure = {
+            "nodes": nodes,
+            "graphs": graph_record,
+            "frozen_parameters": [name for name, p in self.named_parameters() if not p.requires_grad],
+            "optimizers": optimizers,
+            "controller": {"cls": describe_class(self.controller), "attributes": controller_attributes},
+            "schedulers": [describe_object(sch, references) for sch in self.scheduler_list],
+        }
+        return json.dumps(structure), tensors
+
+    @staticmethod
+    def build_structure(structure, tensors):
+        """
+        Inverse of describe_structure.
+
+        :return: dictionary of arguments for this class
+        """
+        structure = json.loads(structure)
+
+        graph_nodes = CONTEXT_CONVERTER.structure_with_context(
+            structure["graphs"], tensor_blob=tensors, node_blob=structure["nodes"]
+        )
+        built = {name: GraphModule.from_evaluation_order(*nodes) for name, nodes in graph_nodes.items()}
+
+        parameters = dict(torch.nn.ModuleDict(built).named_parameters())
+        for name in structure["frozen_parameters"]:
+            parameters[name].requires_grad_(False)
+
+        optimizers = []
+        for opt in structure["optimizers"]:
+            groups = [
+                group | {"params": [parameters[name] for name in group["params"]]} for group in opt["param_groups"]
+            ]
+            optimizers.append(find_class(opt["cls"])(groups))
+
+        cls = find_class(structure["controller"]["cls"])
+        controller = cls.__new__(cls)
+        vars(controller).update(structure["controller"]["attributes"])
+
+        schedulers = [build_object(sch, optimizers, controller) for sch in structure["schedulers"]]
+
+        return built | {"optimizer_list": optimizers, "scheduler_list": schedulers, "controller": controller}
 
     @classmethod
     def from_experiment_setup(cls, training_modules: TrainingModules, database: Optional[Database], setup_params: SetupParams, **kwargs):
@@ -166,66 +290,42 @@ class HippynnLightningModule(pl.LightningModule):
         :return:
         """
 
-        # Note to future developers:
-        # trainer.log_dir property needs to be called on all ranks! This is weird but important;
-        # do not move trainer.log_dir inside of a rank zero operation!
-        # see https://github.com/Lightning-AI/pytorch-lightning/discussions/8321
-        # Thank you to https://github.com/semaphore-egg .
-        log_dir = self.trainer.log_dir
-
-        if not self.structure_file:
-            # Perform change on all ranks.
-            self.structure_file = DEFAULT_STRUCTURE_FNAME
-
-            if self.global_rank == 0:
-                self.print("creating structure file.")
-                structure = dict(
-                    model=self.model,
-                    loss=self.loss,
-                    eval_loss=self.eval_loss,
-                    controller=self.controller,
-                    optimizer_list=self.optimizer_list,
-                    scheduler_list=self.scheduler_list,
-                )
-                path: Path = Path(log_dir).joinpath(self.structure_file)
-                self.print("Saving structure file at", path)
-                torch.save(obj=structure, f=path)
-
+        checkpoint["structure_tensors"] = self._structure_tensors
+        checkpoint["metric_tracker_state"] = vars(self.metric_tracker)
         checkpoint["controller_state"] = self.controller.state_dict()
         return
 
     @classmethod
-    def load_from_checkpoint(cls, checkpoint_path, map_location=None, structure_file=None, hparams_file=None, strict=True, weights_only=False, **kwargs):
+    def load_from_checkpoint(
+        cls, checkpoint_path, map_location=None, hparams_file=None, strict=True, weights_only=True, **kwargs
+    ):
         """
+        Load the module from a checkpoint file.
+
         :param checkpoint_path:
         :param map_location:
-        :param structure_file:
         :param hparams_file:
         :param strict:
-        :param weights_only:
-        :param kwargs:
+        :param weights_only: passed to ``torch.load``. Only use ``weights_only=False`` with files you trust,
+            because it can run arbitrary code from the loaded file.
+        :param kwargs: arguments of this class, to replace those stored in the checkpoint.
 
-        .. Warning::
-        This function uses ``torch.load`` with ``weights_only=False`` by default,
-        which can run arbitrary code from the loaded file. Only use it with files
-        you trust. You can set ``weights_only=True`` for better security, but
-        it may cause loading of the structure file to fail. 
-
-        :return:
-
+        :return: lightning_module
         """
+        checkpoint = torch.load(checkpoint_path, map_location=map_location, weights_only=weights_only)
+        hparams = checkpoint[cls.CHECKPOINT_HYPER_PARAMS_KEY]
 
-        if structure_file is None:
-            # Assume checkpoint_path is like <model_name>/version_<n>/checkpoints/<something>.chkpt
-            # and that experiment file is stored at <model_name>/version_<n>/experiment_structure.pt
-            structure_file = Path(checkpoint_path)
-            structure_file = structure_file.parent.parent
-            structure_file = structure_file.joinpath(DEFAULT_STRUCTURE_FNAME)
-
-        structure_args = torch.load(structure_file, weights_only=weights_only)
+        if "structure" in hparams:
+            kwargs = cls.build_structure(hparams["structure"], checkpoint["structure_tensors"]) | kwargs
+        kwargs.setdefault("metric_tracker", MetricTracker(hparams["eval_names"], hparams["stopping_key"]))
 
         return super().load_from_checkpoint(
-            checkpoint_path, map_location=map_location, hparams_file=hparams_file, strict=strict, **structure_args, **kwargs
+            checkpoint_path,
+            map_location=map_location,
+            hparams_file=hparams_file,
+            strict=strict,
+            weights_only=weights_only,
+            **kwargs,
         )
 
     def on_load_checkpoint(self, checkpoint) -> None:
@@ -236,6 +336,8 @@ class HippynnLightningModule(pl.LightningModule):
         """
         cstate = checkpoint.pop("controller_state")
         self.controller.load_state_dict(cstate)
+        if "metric_tracker_state" in checkpoint:
+            vars(self.metric_tracker).update(checkpoint["metric_tracker_state"])
         return
 
     def configure_optimizers(self):
