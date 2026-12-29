@@ -47,3 +47,7 @@ to the total loss.
 
 
 Similar comments, but reversed, play a role if your targets have very large values.
+
+Physical constants are the exception to choosing any units, since their values depend on them. These are arguments, to be given in
+the units of the model, such as the ``energy_conversion_factor`` of the Coulomb layers.
+For :class:`~hippynn.graphs.nodes.physics.ChEQNode`, the ``units`` argument gives the default constants in the units of the model.

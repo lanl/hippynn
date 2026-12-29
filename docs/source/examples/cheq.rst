@@ -3,7 +3,7 @@ Charge Equilibration
 
 `hippynn` has features for incorporating charge equilibration model (ChEQ) 
 to include long-range interactions. 
-These features can be found in :mod:`~hippynn.graphs.nodes.cheq`.
+These features can be found in :mod:`~hippynn.graphs.nodes.physics`.
 
 For a more detailed description, please see the paper [Li2025]_
 
@@ -37,16 +37,25 @@ For the short-range energy, the node can be constructed using :class:`~hippynn.g
     henergy1 = targets.HEnergyNode("HEnergy",network1)
 
 On the other hand, we build another HIP-NN network for the electronegativity and Hubbard-U predictions 
-using :class:`~hippynn.graphs.nodes.cheq.ChEQNode`::
+using :class:`~hippynn.graphs.nodes.physics.ChEQNode`::
 
     network = networks.Hipnn("HIPNN", (species, positions), module_kwargs = network_params)
-    henergy = ChEQNode("ChEQ", (network,), units={'energy':'kcal/mol', 'length':"Angstrom"}, lower_bound=0.01)
+    cheq = physics.ChEQNode("ChEQ", (network,), units={'energy':'kcal/mol', 'length':"Angstrom"})
+
+The ``units`` are those of the database. They are used to express the default values of the constants
+in the units of the model: Coulomb's constant, the allowed ranges of the electronegativity (2 to 10 eV) and of the Hubbard-U
+(8 to 16 eV), and the threshold for a series expansion in the screening. Units can also be given by their size
+in :mod:`ase.units`, and the constants can be set with ``module_kwargs``,
+see :func:`~hippynn.layers.physics.coulomb.cheq_constants`.
+The energy, electronegativity and Hubbard-U from this node are in the energy unit of
+the model, and the dipole is in elementary charges times the length unit. All systems are taken to be neutral, with open
+boundary conditions.
 
 Then, we need to define the total energy, forces, and dipoles for training::
 
-    dipole = henergy.dipole
+    dipole = cheq.dipole
 
-    molecule_energy = henergy.coul_energy + henergy1.sys_energy 
+    molecule_energy = cheq.coul_energy + henergy1.system_energy 
     gradient = physics.GradientNode("Gradient", (molecule_energy, positions), sign=+1)
 
     molecule_energy.db_name="energies"

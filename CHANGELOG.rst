@@ -76,6 +76,10 @@ Breaking changes:
 - ``MLIAPInterface`` works on a copy of the model by default (``copy_model=True``), so it no longer
   moves, casts, or adds LAMMPS communication hooks to the model it is given, and later changes
   to that model do not reach the interface. Pass ``copy_model=False`` to use the model's own modules.
+- The conversions for the ``units`` ``"Hartree"`` and ``"Bohr"`` in ``ChEQNode`` were wrong and are corrected, so new models
+  with these units give different results. Models saved before this change still give the energies they were trained with.
+- The ``out_U`` and ``out_chi`` outputs of ``ChEQNode`` are in the energy unit of the model, instead of always in eV.
+- Removed the ``lower_bound`` argument of ``ChEQNode``, which had no effect.
 
 New Features:
 -------------
@@ -84,6 +88,8 @@ New Features:
   or for a list of them. For periodic systems, this gives the values of all images of a pair, where the padded form only has room for one.
 - ``savegraph`` and ``loadgraph`` support loss graphs.
 - ``hippynn.experiment.check_up`` tests an energy against laws such as invariance to rotation, without labels.
+- The physical constants in ``ChEQ`` are arguments, in the units of the model. The ``units`` argument gives the default
+  values in those units, and also takes sizes in ``ase.units``.
 - ``active_directory`` can be used as a path, e.g. ``active_directory / "file.pt"``.
 - ``setup_and_train``, ``load_checkpoint``, and ``load_saved_tensors`` take a ``directory`` argument.
 - ``ContextDirectory`` in ``hippynn.tools`` provides context-local directories like ``active_directory``.
@@ -272,6 +278,9 @@ Bug Fixes:
 - ``VecMag`` applied to a multi-target dipole ``(n_systems, n_targets, 3)`` took the norm over targets instead
   of the xyz components.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
+- ``loadgraph`` did not restore the units of a ``ChEQNode``, so a model in kcal/mol gave energies in eV.
+- Second derivatives of ``ChEQ`` with respect to positions were nan.
+- ``ChEQNode`` has ``charge`` as its main output, instead of the text ``"charge"``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - ``LocalEnergyNode`` did not build its module, so no model could be made with it. The example
   ``singlet_triplet_model.py``, which uses it, runs again, and ``process_singlet_triplet_data.py``

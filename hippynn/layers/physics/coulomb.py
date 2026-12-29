@@ -183,78 +183,129 @@ def change_tanh_range(vals, minn, maxx):
     vals = vals * (maxx - minn) + minn
     return vals
 
+# Units which can be chosen by name for ChEQ, by their size in eV and Angstrom.
+_CHEQ_UNITS = {
+    "energy": {"eV": 1.0, "Hartree": 27.211386245988, "kcal/mol": 1 / 23.0609},
+    "length": {"Angstrom": 1.0, "Bohr": 0.529177210903},
+}
+
+
+def cheq_constants(
+    units=None,
+    *,
+    energy_conversion_factor=None,
+    chi_range=None,
+    hubbard_range=None,
+    taylor_threshold=None,
+):
+    """
+    Collect the constants for :class:`ChEQ`, using the defaults for any which are not given.
+
+    :param units: dictionary with the "energy" and "length" units of the model, to give the defaults in.
+       Each is a name ("eV", "Hartree", "kcal/mol"; "Angstrom", "Bohr") or a size in :mod:`ase.units`, where eV and
+       Angstrom are 1. Defaults to eV and Angstrom. If any of the constants are given, then either
+       give the units as well, or give all of them.
+    :return: dictionary of the constants, see :class:`ChEQ`.
+    """
+    given = dict(
+        energy_conversion_factor=energy_conversion_factor,
+        chi_range=chi_range,
+        hubbard_range=hubbard_range,
+        taylor_threshold=taylor_threshold,
+    )
+    missing = [k for k, v in given.items() if v is None]
+    if units is None:
+        if 0 < len(missing) < len(given):
+            raise ValueError(f"Without 'units', ChEQ also needs the constants {missing}.")
+        units = {"energy": "eV", "length": "Angstrom"}
+
+    sizes = {}
+    for kind, names in _CHEQ_UNITS.items():
+        size = names.get(units[kind], units[kind])
+        if isinstance(size, str) or not size > 0:
+            raise ValueError(f"{kind} with unit {size!r} not supported. Use a positive size, or one of {list(names)}.")
+        sizes[kind] = size
+    energy, length = sizes["energy"], sizes["length"]
+
+    defaults = dict(
+        energy_conversion_factor=27.211386245988 * 0.529177210903 / (energy * length),  # Hartree * Bohr
+        chi_range=(2.0 / energy, 10.0 / energy),
+        hubbard_range=(8.0 / energy, 16.0 / energy),
+        taylor_threshold=0.2 * length,
+    )
+    return defaults | {k: v for k, v in given.items() if v is not None}
+
+
 class ChEQ(torch.nn.Module):
-    def __init__(self, units={"energy": "eV", "length": "Angstrom"}, lower_bound=0.0):
+    """
+    Charge equilibration with overlapping charge distributions, for open boundary conditions.
+
+    The constants are in the units of the model, and charges are in units of the elementary charge.
+    The total charge of each system is always zero.
+    """
+
+    def __init__(self, units=None, **constants):
         """
-        default unit used here
-        Length: Angstom
-        Charge: elementary charge +e
-        Energy: eV
+        The arguments are those of :func:`cheq_constants`. The constants are:
+
+        - ``energy_conversion_factor``: Coulomb's constant k in E = kqq/r, energy * length.
+        - ``chi_range``: smallest and largest electronegativity, energy.
+        - ``hubbard_range``: smallest and largest Hubbard U, energy.
+        - ``taylor_threshold``: atoms with screening exponents 16 U / 5 k closer than this use a Taylor expansion, 1 / length.
         """
         super().__init__()
 
-        self.units = units
-        self.bound = lower_bound  # It was used to enforece Hubbard U to be positive (together with softplus), but it is replaced by using Tanh() here
-
-        if self.units["length"] == "Angstrom":
-            length_scale = 1.0
-        elif self.units["length"] == "Bohr":
-            length_scale = 0.529177210903
-        else:
-            raise ValueError("length with unit {} not supported yet".format(self.units["length"]))
-
-        if self.units["energy"] == "eV":
-            energy_scale = 1.0
-        elif self.units["energy"] == "Hartree":
-            energy_scale = 27.211386245988
-        elif self.units["energy"] == "kcal/mol":
-            energy_scale = 23.0609
-        else:
-            raise ValueError("energy with unit {} not supported yet".format(self.units["energy"]))
-
-        self.conversion_factor = 1.0 / length_scale / energy_scale
-        self.length_scale = length_scale
-        self.energy_scale = energy_scale
-
-        #self.c = self.bound * E_h  # It is no longer used
+        constants = cheq_constants(units, **constants)
+        self.energy_conversion_factor = constants["energy_conversion_factor"]
+        self.chi_range = constants["chi_range"]
+        self.hubbard_range = constants["hubbard_range"]
+        self.taylor_threshold = constants["taylor_threshold"]
 
         self.tanh_chi = torch.nn.Tanh()
 
-        self.tanh_U = torch.nn.Tanh()  # torch.nn.Softplus(beta=10.0) # used for enforce U to be positive, U: Hubbard_U
+        self.tanh_U = torch.nn.Tanh()
+
+    def __setstate__(self, state):
+        super().__setstate__(state)
+        if "energy_scale" in state:
+            # Older saved models computed in eV and Angstrom, and scaled the energy at the end.
+            vars(self).update(cheq_constants({"energy": 1 / self.energy_scale, "length": "Angstrom"}))
 
     def forward(self, species, coordinates, U, chi):
         """
         species : shape (n_molecule, n_atom)
-        coordinates : shape (n_molecule, n_atom, 3), unit Angstrom or bohr
-        U : Hubbard U, diagonal part of A, shape (n_real_atom, 1), output from HCharge Node
-        chi : Electronegatvitiy, shape (n_real_atom, 1), output from HCharge Node
+        coordinates : shape (n_molecule, n_atom, 3)
+        U : determines Hubbard U, shape (n_real_atom, 1), output from HCharge Node, no units
+        chi : determines Electronegativity, shape (n_real_atom, 1), output from HCharge Node, no units
+
+        returns:
+        charge : shape (n_molecule, n_atom), sums to zero for each molecule
+        energy : shape (n_molecule, 1)
+        dipole : shape (n_molecule, 3), charge * length
+        U : Hubbard U, diagonal part of A, shape (n_molecule, n_atom), energy
+        chi : Electronegativity, shape (n_molecule, n_atom), energy
         """
         dtype = coordinates.dtype
         device = coordinates.device
         nonblank = species > 0
         n_molecule, n_atom = coordinates.shape[:2]
         
-        # parameter ranges
-        chi_start = 2.0
-        chi_end = 10.0
-        U_start = 8.0
-        U_end = 16.0
-
-        chi = self.tanh_chi(chi) #* 4.0  # 4.0
-        chi = change_tanh_range(chi, chi_start, chi_end)
+        chi = self.tanh_chi(chi)
+        chi = change_tanh_range(chi, *self.chi_range)
         chi0 = torch.zeros(species.shape, dtype=dtype, device=device)
         chi0[nonblank] = chi.reshape(-1)
         chi = chi0
         
         # make sure U is positive
-        # U = self.sp_U(U) + self.c # softplus example
         U = self.tanh_U(U)
-        U = change_tanh_range(U, U_start, U_end)
+        U = change_tanh_range(U, *self.hubbard_range)
         U0 = torch.zeros(species.shape, dtype=dtype, device=device)
         U0[nonblank] = U.reshape(-1)
         U = U0
 
-        J = coul_J_with_Hubbard_U_screening(nonblank, coordinates, U)
+        J = coul_J_with_Hubbard_U_screening(
+            nonblank, coordinates, U, self.energy_conversion_factor, self.taylor_threshold
+        )
         # E  = 0.5 q^T * (U+J) * q + q^T * (chi)
         # dE/dq = 0 ==> (U+J)q = - chi
 
@@ -274,7 +325,7 @@ class ChEQ(torch.nn.Module):
         A0.reshape(-1, n_atom + 1)[maskc, -1] = 1.0
         A0[:, -1, :] = A0[:, :, -1]
 
-        # q_mol : net charge, a float number or a tensor with shape (n_molecule, )
+        # q_mol : net charge, always neutral
         # chi : shape (n_molecule, n_atom)
         # phi : same as chi
         q_mol = 0.0
@@ -287,7 +338,7 @@ class ChEQ(torch.nn.Module):
 
         d = self.dipole(q, coordinates)
 
-        return q.reshape(n_molecule, n_atom), Ecoul.reshape(-1, 1) * self.energy_scale, d, U, chi
+        return q.reshape(n_molecule, n_atom), Ecoul.reshape(-1, 1), d, U, chi
 
     @staticmethod
     #@torch.jit.script
@@ -313,11 +364,7 @@ class ChEQ(torch.nn.Module):
 
 
 #@torch.compile
-def coul_J_with_Hubbard_U_screening(nonblank, coordinates, U):
-    a_0 = 0.529177210903  # Bohr radius in Angstrom
-    E_h = 27.211386245988  # Hatree energy in eV
-    e2_over_four_pi_epsilon_0 = E_h * a_0
-
+def coul_J_with_Hubbard_U_screening(nonblank, coordinates, U, energy_conversion_factor, taylor_threshold):
     _, n_atom, _ = coordinates.shape
     device = coordinates.device
     dtype = coordinates.dtype
@@ -328,14 +375,16 @@ def coul_J_with_Hubbard_U_screening(nonblank, coordinates, U):
     mask = (nonblank.unsqueeze(1) * nonblank.unsqueeze(2)) & ~(
         torch.eye(n_atom, device=device, dtype=torch.int).to(torch.bool).unsqueeze(0)
     )
-    rij = torch.where(mask, torch.linalg.norm(coordinates.unsqueeze(1) - coordinates.unsqueeze(2), dim=-1), one)
+    # Mask before the norm, because its second derivative at zero is nan.
+    diff = coordinates.unsqueeze(1) - coordinates.unsqueeze(2)
+    rij = torch.linalg.norm(torch.where(mask.unsqueeze(-1), diff, one), dim=-1)
     rij_sq = torch.pow(rij, 2)
     rij_cube = torch.pow(rij, 3)
     rij_quad = torch.pow(rij, 4)
     rij_penta = torch.pow(rij, 5)
 
     J0 = 1.0 / rij
-    TFACT = 16.0 / (5.0 * e2_over_four_pi_epsilon_0)
+    TFACT = 16.0 / (5.0 * energy_conversion_factor)
 
     # shape:(n_mol, n_atom, n_atom)
     # TI = TFACT * U
@@ -351,7 +400,7 @@ def coul_J_with_Hubbard_U_screening(nonblank, coordinates, U):
     TJ6 = TJ4 * TJ2
     TI2MTJ2 = TI2 - TJ2
 
-    same_element_mask = mask & (abs(TI - TJ) < (0.2))  # n_mol, n_atom, n_atom
+    same_element_mask = mask & (abs(TI - TJ) < taylor_threshold)  # n_mol, n_atom, n_atom
     different_element_mask = mask & ~same_element_mask  # n_mol, n_atom, n_atom
     TI2MTJ2 = torch.where(different_element_mask, TI2MTJ2, one)
 
@@ -401,6 +450,6 @@ def coul_J_with_Hubbard_U_screening(nonblank, coordinates, U):
         )
     J0 = torch.where(same_element_mask, J0-sub, J0)
 
-    J = torch.where(mask, e2_over_four_pi_epsilon_0 * J0, zero)
+    J = torch.where(mask, energy_conversion_factor * J0, zero)
 
     return J

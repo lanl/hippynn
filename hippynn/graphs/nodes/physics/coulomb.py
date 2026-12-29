@@ -172,6 +172,14 @@ class ScreenedCoulombEnergyNode(AutoModule, ChargePairSetup, Energies, MultiNode
 
 
 class ChEQNode(ExpandParents, AutoModule, MultiNode):
+    """
+    Charge equilibration for neutral systems. All values are in the units of the model, with charges in units of
+    the elementary charge: ``coul_energy``, ``out_U`` and ``out_chi`` are energies, and ``dipole`` is charge * length.
+
+    Use ``units`` to get the default constants in the units of the model, or give your own constants with
+    ``module_kwargs``. See :func:`~hippynn.layers.physics.coulomb.cheq_constants` for both.
+    """
+
     input_names = "species", "coordinates", "U", "chi"
     output_names = "charge", "coul_energy", "dipole", "out_U", "out_chi"
     output_index_states = (
@@ -182,7 +190,7 @@ class ChEQNode(ExpandParents, AutoModule, MultiNode):
         IdxType.SysAtom,
     )
 
-    main_output = "charge"
+    main_output_name = "charge"
     auto_module_class = physics_layers.ChEQ
 
     @parent_expander.match(Network)
@@ -218,7 +226,12 @@ class ChEQNode(ExpandParents, AutoModule, MultiNode):
         return parents
 
 
-    def __init__(self, name, parents, lower_bound=0.0, units={"energy": "eV", "length": "Angstrom"}, module="auto", **kwargs):
+    def __init__(self, name, parents, units=None, module="auto", module_kwargs=None, **kwargs):
         parents = self.expand_parents(parents, **kwargs)
-        self.module_kwargs = dict(lower_bound=lower_bound, units=units)
+        # Store the constants, so that saved graphs do not depend on the names of units.
+        if module == "auto":
+            constants = physics_layers.cheq_constants(**{"units": units, **(module_kwargs or {})})
+        else:
+            constants = {name: getattr(module, name) for name in physics_layers.cheq_constants()}
+        self.module_kwargs = constants
         super().__init__(name, parents, module=module, **kwargs)

@@ -70,7 +70,7 @@ def test_build_charge_moment(moment_cls, charge_cls, neural_network_node):
 
 def test_build_cheq(neural_network_node):
 
-    cheq = physics.ChEQNode("ChEQ", (neural_network_node,), units={'energy':'kcal/mol', 'length':"Angstrom"}, lower_bound=0.01)
+    cheq = physics.ChEQNode("ChEQ", (neural_network_node,), units={"energy": "kcal/mol", "length": "Angstrom"})
 
     return
 
