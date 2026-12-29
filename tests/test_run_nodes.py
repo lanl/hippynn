@@ -169,8 +169,23 @@ def test_predictor_apply_to_database(example_all_target_nodes, example_database)
     input_names = [node.db_name for node in graph_inputs]
     input_names = list(reversed(input_names))
 
+    arrays = dict(example_database.arr_dict)  # Splitting moves the arrays out of the database.
     example_database.make_trainvalidtest_split(test_size=0.25, valid_size=0.25)
     results = predictor.apply_to_database(example_database)
-    
+    batched = predictor.apply_to_database(example_database, batch_size=3)
 
+    # A database which only holds the indices of each split, and reads the arrays for each batch.
+    class OnDemandDatabase(hippynn.databases.Database):
+        def make_generator(self, split_name, evaluation_mode, batch_size=None, subsample=False):
+            for idx in torch.split(self.splits[split_name]["indices"], batch_size):
+                yield [arrays[k][idx] for k in self.var_list]
 
+    on_demand = OnDemandDatabase(arrays, example_database.inputs, example_database.targets, seed=0)
+    on_demand.splits = {name: {"indices": split["indices"]} for name, split in example_database.splits.items()}
+
+    generated = predictor.apply_to_database(on_demand, batch_size=3)
+    assert generated.keys() == results.keys()
+    for name in results:
+        assert generated[name].keys() == results[name].keys()
+        for key in results[name]:
+            assert torch.equal(generated[name][key], batched[name][key])

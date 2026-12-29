@@ -181,25 +181,48 @@ class Predictor:
         # Make a dictionary for each batch
         batched_inputs = [{n: t[i] for n, t in node_values.items()} for i in range(n_batches)]
 
+        return self.predict_and_concatenate(progress_bar(batched_inputs, desc=self.name, unit="batch"))
+
+    def predict_and_concatenate(self, batched_inputs):
         # Predict for each batch
-        batched_outputs = [self.predict_all(b) for b in progress_bar(batched_inputs, desc=self.name, unit="batch")]
+        batched_outputs = [self.predict_all(b) for b in batched_inputs]
 
         # Concatenate the full set of outputs.
-        out_keys = batched_outputs[0].keys()
-        full_outputs = {k: torch.cat([batched_outputs[i][k] for i in range(n_batches)]) for k in out_keys}
-        return full_outputs
+        return {k: torch.cat([b[k] for b in batched_outputs]) for k in batched_outputs[0].keys()}
 
-    def apply_to_database(self, db, **kwargs):
+    def apply_to_database(self, db, *, batch_size=None, **kwargs):
         """
-        Note: kwargs are passed to self.__call__, e.g. the ``batch_size`` parameter.
+        Predict for every split of a database.
+
+        If a split does not contain the input arrays, e.g. because the database reads them
+        when they are needed, the inputs are taken from ``db.make_generator``.
+        In that case ``batch_size`` is required.
+
+        :param db: database to predict for
+        :param batch_size: number of systems per batch, see :meth:`__call__`
+        :param kwargs: passed to :meth:`__call__` for splits which contain the input arrays
+        :return: dictionary of split name to dictionary of output values
         """
         results = {}
-        input_names = [x.db_name for x in self.graph.input_nodes]
+        input_names = [x.db_name for x in self.inputs]
 
         for split_name, split_arrdict in db.splits.items():
-            dict_inputs = {k: split_arrdict[k] for k in input_names}
-            results[split_name] = self(**dict_inputs, **kwargs)
+            if all(k in split_arrdict for k in input_names):
+                dict_inputs = {k: split_arrdict[k] for k in input_names}
+                results[split_name] = self(**dict_inputs, batch_size=batch_size, **kwargs)
+            else:
+                results[split_name] = self.apply_to_generated_split(db, split_name, batch_size)
         return results
+
+    def apply_to_generated_split(self, db, split_name, batch_size):
+        if batch_size is None:
+            raise ValueError(f"The arrays of split '{split_name}' are not in memory, batch_size must be specified.")
+
+        positions = {x: db.var_list.index(x.db_name) for x in self.inputs}
+        generator = db.make_generator(split_name, "eval", batch_size)
+        batches = progress_bar(generator, desc=self.name, unit="batch")
+        out = self.predict_and_concatenate({x: batch[i] for x, i in positions.items()} for batch in batches)
+        return self.wrap_outputs(out)
 
     def predict_all(self, node_values):
 

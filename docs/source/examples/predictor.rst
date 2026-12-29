@@ -27,7 +27,15 @@ You can batch the predictions to reduce memory cost with the ``batch_size`` keyw
 
     outputs = predictor(Z=z_array,R=r_array,batch_size=128)
 
-``outputs`` is a dictionary, with values of pytorch tensors.
+To predict for every split of a database, use::
+
+    outputs = predictor.apply_to_database(database, batch_size=128)
+
+which returns a dictionary of outputs for each split. If a database does not hold its arrays in memory,
+the batches are taken from its ``make_generator`` method, and ``batch_size`` is required.
+See ``examples/predict_database_example.py`` for a complete script.
+
+The output of the predictor is a dictionary, with values of pytorch tensors.
 The keys are strings and `Node`s.
 To access outputs, you can use the ``db_name`` of the node,
 the ``name`` of the node, or the ``Node`` object itself.

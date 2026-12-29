@@ -183,6 +183,8 @@ New Features:
 Improvements:
 -------------
 
+- ``Predictor.apply_to_database`` works with databases which do not hold their arrays in memory,
+  by taking batches from ``make_generator`` (#192).
 - Checkpoints of ``HippynnLightningModule`` can be loaded without an additional structure file (#207).
   The experiment is described in plain text in the hyperparameters, and checkpoints load with ``weights_only=True``.
 - Adjust the Database loader so that data is immediately transformed into
