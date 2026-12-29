@@ -90,7 +90,7 @@ New Features:
 - ``open_if_needed`` and ``infer_filetype`` accept ``os.PathLike`` filenames.
 
 - Added ``hippynn.databases.utils`` with tools to load databases from multiple
-  formats (``load_database``), auto-detect relevant keys (``auto_detect_key``:
+  formats (``load_database``: npz, npy, h5, ASE, and SNAP files), auto-detect relevant keys (``auto_detect_key``:
   species, coordinates, cell, etc.), and write databases to ``.extxyz``
   (``write_extxyz``).
 - Added ``hippynn.databases.metadatabase`` to generate and inspect metadata

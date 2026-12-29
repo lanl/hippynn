@@ -34,6 +34,13 @@ of your cell data, or compute the RDF.
 Database Formats and notes
 ---------------------------
 
+:func:`~hippynn.databases.load_database` finds the class for the format of a file or directory. The other classes
+give more control::
+
+    database = load_database("data.xyz", test_size=0.1, valid_size=0.1)
+
+To look into a dataset, use ``examples/load_any_database.py``.
+
 Numpy arrays on disk
 ........................
 

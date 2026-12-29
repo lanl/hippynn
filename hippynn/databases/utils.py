@@ -102,20 +102,28 @@ def load_database(
     data_file: Union[str, os.PathLike],
     seed: int = 101,
     num_workers: int = 2,
-    species_key: str = "species",
-    coordinates_key: str = "coordinates",
-    energies_key: str = "energy",
-    forces_key: str = "forces",
+    species_key: Optional[str] = None,
+    coordinates_key: Optional[str] = None,
+    energies_key: Optional[str] = None,
+    forces_key: Optional[str] = None,
     name: Optional[str] = None,
     files: Optional[list] = None,
+    **kwargs,
 ):
     """
     Load a database with a consistent interface, dispatching on ``data_file``:
 
     - ``.npz`` file -> NPZDatabase
+    - directory containing ``.npy`` files -> DirectoryDatabase (requires ``name``)
     - ``.h5``/``.hdf5`` file -> PyAniFileDB
     - directory containing ``.h5``/``.hdf5`` files -> PyAniDirectoryDB
-    - directory containing ``.npy`` files -> DirectoryDatabase (requires ``name``)
+    - ``.db``/``.extxyz``/``.json``/``.traj``/``.xyz`` file -> AseDatabase
+    - directory containing ``.db``/``.extxyz``/``.traj``/``.xyz`` files -> AseDatabase
+    - directory containing ``.json`` files, or subdirectories of them -> SNAPDirectoryDatabase
+
+    The default key names are "species", "coordinates", "energy", and "forces", except for the formats which
+    set their own names: "numbers", "positions", "energy", and "forces" for AseDatabase,
+    and "Species", "Positions", "Energy", and "Forces" for SNAPDirectoryDatabase.
 
     :param data_file: path to the dataset file or directory
     :param seed: random seed for the database split
@@ -125,80 +133,70 @@ def load_database(
     :param energies_key: key name for energies in the dataset
     :param forces_key: key name for forces in the dataset
     :param name: filename prefix for a directory of ``.npy`` files; required only in that case
-    :param files: explicit list of ``.h5`` filenames to load from a directory; if None, all ``.h5`` files in the directory are used
+    :param files: explicit list of filenames to load from a directory; if None, all files of the format are used.
+        Not used for ``.npy`` files.
+    :param kwargs: other arguments for the database class
     :return: database
     """
-    from .ondisk import NPZDatabase, DirectoryDatabase
-    from .h5_pyanitools import PyAniFileDB, PyAniDirectoryDB
+    path = Path(data_file).expanduser()
+    is_directory = path.is_dir()
+    filenames = (files or sorted(os.listdir(path))) if is_directory else [path.name]
 
-    # Backend database class for each supported file extension
-    _BASE_DATABASE_BACKENDS = {
-        ".npz": NPZDatabase,
-        ".h5": PyAniFileDB,
-        ".hdf5": PyAniFileDB,
-    }
+    def select(*extensions):
+        return [f for f in filenames if str(f).lower().endswith(extensions)]
 
-    data_file = os.path.expanduser(str(data_file))
-    inputs = [coordinates_key, species_key]
-    targets = [energies_key, forces_key]
+    default_keys = "species", "coordinates", "energy", "forces"
 
-    if os.path.isdir(data_file):
-        has_h5_files = any(f.lower().endswith((".h5", ".hdf5")) for f in os.listdir(data_file))
-        if has_h5_files:
-            db = PyAniDirectoryDB(
-                directory=data_file,
-                inputs=inputs,
-                targets=targets,
-                files=files,
-                species_key=species_key,
-                seed=seed,
-                num_workers=num_workers,
-                allow_unfound=True,
-            )
+    # The backends are imported when needed, since some have optional dependencies.
+    if h5_files := select(".h5", ".hdf5"):
+        from .h5_pyanitools import PyAniDirectoryDB, PyAniFileDB
+
+        kwargs["species_key"] = species_key or default_keys[0]
+        if is_directory:
+            db_class, location = PyAniDirectoryDB, dict(directory=str(path), files=h5_files)
         else:
-            if name is None:
-                raise ValueError("Loading a directory of .npy files requires `name` (the filename prefix) to be specified.")
-            db = DirectoryDatabase(
-                directory=data_file,
-                name=name,
-                inputs=inputs,
-                targets=targets,
-                seed=seed,
-                num_workers=num_workers,
-                allow_unfound=True,
-                quiet=False,
-            )
-        return db
+            db_class, location = PyAniFileDB, dict(file=str(path))
+    elif select(".npz") and not is_directory:
+        from .ondisk import NPZDatabase
 
-    ext = Path(data_file).suffix.lower()
+        db_class, location = NPZDatabase, dict(file=str(path))
+    elif select(".npy") and is_directory:
+        from .ondisk import DirectoryDatabase
 
-    try:
-        db_class = _BASE_DATABASE_BACKENDS[ext]
-    except KeyError:
-        raise ValueError(f"Unrecognized dataset file extension: {ext}. Supported file extensions are: .h5, .hdf5, .npz.")
+        if name is None:
+            raise ValueError("Loading a directory of .npy files requires `name` (the filename prefix) to be specified.")
+        db_class, location = DirectoryDatabase, dict(directory=str(path), name=name)
+    elif ase_files := select(".db", ".extxyz", ".traj", ".xyz", *(() if is_directory else (".json",))):
+        from ..interfaces.ase_interface import AseDatabase
 
-    if db_class is PyAniFileDB:
-        db = db_class(
-            file=data_file,
-            species_key=species_key,
-            seed=seed,
-            num_workers=num_workers,
-            allow_unfound=True,
-            inputs=inputs,
-            targets=targets,
-        )
+        default_keys = "numbers", "positions", "energy", "forces"
+        db_class, location = AseDatabase, dict(directory=str(path if is_directory else path.parent), name=ase_files)
+    elif is_directory and (select(".json") or any(path.glob("*/*.json"))):
+        from .SNAPJson import SNAPDirectoryDatabase
+
+        default_keys = "Species", "Positions", "Energy", "Forces"
+        db_class, location = SNAPDirectoryDatabase, dict(directory=str(path), files=files)
+        kwargs.setdefault("depth", 0 if select(".json") else 1)
+    elif is_directory:
+        raise ValueError(f"No files of a supported format found in directory {path}.")
     else:
-        db = db_class(
-            file=data_file,
-            seed=seed,
-            num_workers=num_workers,
-            allow_unfound=True,
-            inputs=inputs,
-            targets=targets,
-            quiet=False,
+        raise ValueError(
+            f"Unrecognized dataset file extension: {path.suffix}. Supported file extensions are: "
+            ".npz, .h5, .hdf5, .db, .extxyz, .json, .traj, .xyz."
         )
 
-    return db
+    keys = species_key, coordinates_key, energies_key, forces_key
+    species_key, coordinates_key, energies_key, forces_key = (k or default for k, default in zip(keys, default_keys, strict=True))
+
+    return db_class(
+        **location,
+        inputs=[coordinates_key, species_key],
+        targets=[energies_key, forces_key],
+        seed=seed,
+        num_workers=num_workers,
+        allow_unfound=True,
+        **kwargs,
+    )
 
 
 def write_extxyz(
