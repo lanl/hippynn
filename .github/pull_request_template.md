@@ -12,8 +12,8 @@ or saved models that no longer load. If so, explain how to get the old behavior 
 <!-- Mention which tests you ran, and any that were skipped, for example because they need a GPU or LAMMPS. -->
 
 - [ ] The docstrings, `CHANGELOG.rst`, and optionally any relevant documentation pages are up to date
+- [ ] The changes to the hippynn source are economical and do not contain extraneous code or functions
 - [ ] Tests written with an AI assistant are in `tests/slop`
-- [ ] The changes to the hippynn source are as small as the feature allows, without extraneous code
 
 ## AI assistance
 
