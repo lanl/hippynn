@@ -135,11 +135,9 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
 
 ## Style
 
-- **Lines** are up to 140 characters. Indent with 4 spaces. Run `black -l 140` on the files that you deliberately edit for your change.
+- **Lines** are up to 140 characters. Run `black -l 140` on the files that you deliberately edit for your change.
   Leave all other files as they are, and never reformat the whole repository.
-- **Quotes** are double. Docstrings have three double quotes, with the text starting on the next line.
-- **Blank lines:** two between classes and functions, one between methods. Within a function, blank lines separate steps.
-- **Names:** `CamelCase` for classes, `snake_case` for the rest. Counts are `n_atoms`, `n_systems`, `n_features`, `n_target`.
+- **Names:** Counts are `n_atoms`, `n_systems`, `n_features`, `n_target`.
   Distances are `dist_hard_max`, `dist_soft_min`. Pairs are `pair_first`, `pair_second`, `pair_dist`, `pair_coord`.
   "System" replaces the older "molecule". Physics symbols (`R`, `Z`, `chi`) are fine where a formula uses them.
 - **No underscore functions.** Avoid hiding functions behind a leading underscore. Give each one a name that says what it does, and a clear
@@ -150,7 +148,6 @@ Methods with `@parent_expander.match(...)` turn what the user gives into what th
   A helper with one caller and no such name is better inline.
 - **Classes** are for things with state or an interface. Use a function if there is neither.
 - **Type hints** are welcome in databases, molecular dynamics and tools. Layers and nodes mostly go without them, and describe shapes in comments.
-- **Strings** are formatted with f-strings.
 - **Comments** explain why, or give the shape of a tensor or the formula of a line: `# Z' = (VSZ) + (WZ) + b`. `# Dev note:` marks an explanation
   for maintainers.
 - `zip` gets `strict=True`.
@@ -177,7 +174,7 @@ def compute_hipnn_q0(encoder, Z_Data, q_data, fit_dtype=torch.float64):
     """
 ```
 
-- One sentence on what it does, then `:param x:` and `:return:` fields. Give shapes and units where they matter.
+- The text starts on the line after the quotes. One sentence on what it does, then `:param x:` and `:return:` fields. Give shapes and units where they matter.
 - Public classes and functions have one. Small modules, expansion methods and private helpers can go without.
 - Point to a paper with its key in `docs/source/refs.bib`, as in :cite:`key`.
 
@@ -202,7 +199,6 @@ Networks have no units of their own: they produce what they are trained on. A ph
 - Test what the feature promises: a result that is known exactly, a symmetry, a conserved quantity, agreement between two ways to
   calculate it, a derivative against finite differences. Don't test how it is done, or the text of messages.
 - Use `pytest.mark.parametrize` for variants, and `torch.testing.assert_close` for numbers, in double precision if the tolerance is tight.
-- A bug fix comes with a test which fails without it.
 - Tests take about a second. Slower ones are marked with `@pytest.mark.slow`. Tests which need a package or a GPU skip without it.
 - `tests/test_build_nodes.py`, `tests/test_run_nodes.py` and `tests/test_serialization.py` cover all nodes, so add new nodes there.
 
@@ -218,10 +214,9 @@ Networks have no units of their own: they produce what they are trained on. A ph
 ## Commits and pull requests
 
 - One subject for each branch and pull request. Fixes to unrelated problems get their own.
-- The first line of a commit says what changes, in the imperative: "Fix stress graph creation". The body says why, if that isn't clear.
 - Pull requests go to `development`.
 - Credit for an AI assistant goes in the commit authorship, such as a `Co-Authored-By:` line, and/or the pull request.
-- Remove what a change makes unused. Don't leave commented-out code or debugging prints.
+- Remove what a change makes unused.
 
 ## Common traps
 
