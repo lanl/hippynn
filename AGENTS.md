@@ -130,6 +130,14 @@ Networks have no units of their own: they produce what they are trained on. A ph
 - Credit for an AI assistant goes in the commit authorship, such as a `Co-Authored-By:` line, and/or the pull request.
 - Remove what a change makes unused.
 
+## Debugging
+
+- `GraphModule.print_structure()` lists the nodes of a model and the inputs of each one.
+- `HIPPYNN_DEBUG_NODE_CREATION=true` prints how the parents of each node are found, and `HIPPYNN_DEBUG_AUTOINDEXING=true`
+  prints the conversions between index types.
+- `HIPPYNN_DEBUG_GRAPH_EXECUTION=true` prints each node as the model runs, with the shape and type of its output.
+- `HIPPYNN_DEBUG_LOSS_BROADCAST=true` raises an error if the shapes in a loss don't match.
+
 ## Common traps
 
 - **Padded and flat atoms.** Shapes `(n_systems, n_atoms_max)` and `(n_atoms,)` can broadcast without an error. Check the `IdxType`.
