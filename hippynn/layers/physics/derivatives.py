@@ -169,7 +169,7 @@ class StressForce(torch.nn.Module):
         total_energy = energy.sum()
         straingrad, grad = torch.autograd.grad(total_energy, [strain, coordinates], create_graph=True)
         if self.pbc:
-            volume = torch.det(cell)
+            volume = torch.det(cell).abs()  # The determinant is negative for left-handed cells.
             stress = straingrad / volume.unsqueeze(1).unsqueeze(1)
         else:
             stress = straingrad
