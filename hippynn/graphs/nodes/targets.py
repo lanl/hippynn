@@ -96,6 +96,11 @@ class LocalChargeEnergy(Energies, ExpandParents, AutoModule, HAtomRegressor, Mul
 class HBondNode(ExpandParents, AutoModule, MultiNode):
     """
     Predict an pair-level scalar such as bond order from local features on both atoms
+
+    If the parent is a network, the number of sensitivity functions and their distances are taken from it. Other values
+    can be given in ``module_kwargs``. For example::
+
+        bond_order = targets.HBondNode("bond_order", network, module_kwargs={"symmetric": True, "dist_soft_max": 3.0})
     """
 
     auto_module_class = target_modules.HBondSymmetric
@@ -105,9 +110,21 @@ class HBondNode(ExpandParents, AutoModule, MultiNode):
     main_output_name = "bonds"
 
     @parent_expander.match(Network)
-    def expand0(self, net, *, purpose, **kwargs):
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
+    def expand0(self, net, *, purpose, module="auto", **kwargs):
+        net_module = net.torch_module
+        self.module_kwargs.setdefault("feature_sizes", net_module.feature_sizes)
+        # A module which was built by the user can have other settings than the network.
+        if module == "auto":
+            network_names = {
+                "n_dist": "n_sensitivities",
+                "dist_soft_min": "dist_soft_min",
+                "dist_soft_max": "dist_soft_max",
+                "dist_hard_max": "dist_hard_max",
+            }
+            for setting, network_name in network_names.items():
+                # Networks from other packages can lack some of these, which then have to be given.
+                if hasattr(net_module, network_name):
+                    self.module_kwargs.setdefault(setting, getattr(net_module, network_name))
         return net,
 
     @parent_expander.matchlen(1)
@@ -119,9 +136,17 @@ class HBondNode(ExpandParents, AutoModule, MultiNode):
     def expand2(self, features, pairfinder, **kwargs):
         return features.main_output, pairfinder.pair_first, pairfinder.pair_second, pairfinder.pair_dist
 
-    def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
-        super().__init__(name, parents, **kwargs)
+    def __init__(self, name, parents, module_kwargs=None, module="auto", **kwargs):
+        """
+        :param name:
+        :param parents:
+        :param module_kwargs: arguments of :class:`~hippynn.layers.targets.HBondSymmetric`. Those which are not given
+         are taken from the network, if it has them.
+        :param module:
+        :param kwargs:
+        """
+        self.module_kwargs = dict(module_kwargs or {})  # Copied, so that settings are not carried over to other nodes.
+        super().__init__(name, parents, module=module, expansion_kwargs={"module": module}, **kwargs)
 
 
 class _AtomizationParents(ExpandParents):
