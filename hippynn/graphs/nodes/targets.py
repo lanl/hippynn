@@ -12,9 +12,12 @@ from ...layers import targets as target_modules
 from ..._deprecations import _DeprecatedNamesMixin
 
 
-class HEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
+class HEnergyNode(Energies, HAtomRegressor, AutoModule, ExpandParents, MultiNode, _DeprecatedNamesMixin):
     """
     Predict a system-level scalar such as energy from a sum over local components.
+
+    If ``first_is_interacting`` is True, drop the first feature components (which do not interact and so are based only
+    on initial features for the atom).
     """
     _DEPRECATED_NAMES = {"mol_energy": "system_energy"}
 
@@ -32,21 +35,8 @@ class HEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode
         pdindexer = find_unique_relative(net, AtomIndexer)
         return net, pdindexer.system_index, pdindexer.n_systems
 
-    def __init__(self, name, parents, first_is_interacting=False, module_kwargs=None, **kwargs):
-        """
-        :param name:
-        :param parents:
-        :param first_is_interacting: If True, drop the first feature
-         components (which do not interact and so are based only on initial features for the atom)
-        :param module:
-        :param module_kwargs: other module keywords to use in initialization.
-        :param kwargs:
-        """
-        self.module_kwargs = dict(module_kwargs or {})
-        super().__init__(name, parents, first_is_interacting=first_is_interacting, **kwargs)
 
-
-class HChargeNode(Charges, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
+class HChargeNode(Charges, HAtomRegressor, AutoModule, ExpandParents, MultiNode, _DeprecatedNamesMixin):
     """
     Predict an atom-level scalar such as charge from local features.
     """
@@ -65,12 +55,8 @@ class HChargeNode(Charges, HAtomRegressor, ExpandParents, AutoModule, MultiNode,
         pdindexer = find_unique_relative(net, AtomIndexer)
         return net.main_output, pdindexer.system_index, pdindexer.n_systems
 
-    def __init__(self, name, parents, module="auto", module_kwargs=None, **kwargs):
-        self.module_kwargs = dict(module_kwargs or {})
-        super().__init__(name, parents, module=module, **kwargs)
 
-
-class LocalChargeEnergy(Energies, ExpandParents, AutoModule, HAtomRegressor, MultiNode, _DeprecatedNamesMixin):
+class LocalChargeEnergy(Energies, HAtomRegressor, AutoModule, ExpandParents, MultiNode, _DeprecatedNamesMixin):
     _DEPRECATED_NAMES = {"mol_energies": "system_energy"}
     input_names = "charges", "features", "system_index", "n_systems"
     output_names = "system_energy", "atom_energies"
@@ -88,9 +74,6 @@ class LocalChargeEnergy(Energies, ExpandParents, AutoModule, HAtomRegressor, Mul
         pdxer = find_unique_relative(network, PaddingIndexer)
         return charge, network.main_output, pdxer.system_index, pdxer.n_systems
 
-    def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = dict(module_kwargs or {})
-        super().__init__(name, parents, **kwargs)
 
 
 class HBondNode(ExpandParents, AutoModule, MultiNode):
@@ -178,12 +161,8 @@ class _AtomizationParents(ExpandParents):
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(None, None, IdxType.Atoms, None, None)
 
-    def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = dict(module_kwargs or {})
-        super().__init__(name, parents, **kwargs)
 
-
-class AtomizationChargeNode(Charges, HAtomRegressor, _AtomizationParents, AutoModule, MultiNode):
+class AtomizationChargeNode(Charges, HAtomRegressor, AutoModule, _AtomizationParents, MultiNode):
     """
     Predict an atom-level scalar such as charge which is exactly zero for isolated atoms.
     """
@@ -195,7 +174,7 @@ class AtomizationChargeNode(Charges, HAtomRegressor, _AtomizationParents, AutoMo
     auto_module_kwargs = ("feature_sizes",)
 
 
-class AtomizationEnergyNode(Energies, HAtomRegressor, _AtomizationParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
+class AtomizationEnergyNode(Energies, HAtomRegressor, AutoModule, _AtomizationParents, MultiNode, _DeprecatedNamesMixin):
     _DEPRECATED_NAMES = {"mol_energy": "system_energy"}
 
     output_names = "system_energy", "partial_energies", "hierarchicality", "atom_energies", "atom_hier", "mol_hier", "batch_hier"

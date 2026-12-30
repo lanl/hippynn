@@ -81,6 +81,7 @@ Breaking changes:
   with these units give different results. Models saved before this change still give the energies they were trained with.
 - The ``out_U`` and ``out_chi`` outputs of ``ChEQNode`` are in the energy unit of the model, instead of always in eV.
 - Removed the ``lower_bound`` argument of ``ChEQNode``, which had no effect.
+- ``first_is_interacting`` of ``HEnergyNode`` and ``module`` of ``HChargeNode`` are now keyword arguments only.
 
 New Features:
 -------------
@@ -222,9 +223,12 @@ Improvements:
 - Training now stops with an error if the training loss is NaN or infinite, before the optimizer uses its
   gradient. The error names the epoch, the batch, and where in the loss the value first appears.
 
+- ``AutoModule`` builds the module after the parents are expanded, so nodes don't need code for settings which are found in the
+  parents. ``savegraph`` now warns about nodes which were given their own module.
 
 Bug Fixes:
 ----------
+- Fix ``PairCacher`` ignoring the number of images of its pair finder.
 - ``Predictor`` now returns scalar outputs. They were left out without a message. With ``batch_size``, there is one value per batch.
 - The result of an operation with a number on the left, such as ``-1 * node``, now has the index state of the node. It was
   ``Scalar``, so ``Predictor`` left out these outputs, and ``HessianNode`` failed for a ``GradientNode`` with ``sign=1``.

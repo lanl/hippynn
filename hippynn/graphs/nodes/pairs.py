@@ -255,7 +255,7 @@ class PairUncacher(ExpandParents, AutoModule, PairIndexer, MultiNode):
         super().__init__(name, parents, dist_hard_max=dist_hard_max, **kwargs)
 
 
-class RDFBins(ExpandParents, AutoModule, SingleNode):
+class RDFBins(AutoModule, ExpandParents, SingleNode):
     input_names = "pair_dists", "pair_first", "pair_second", "one_hot", "n_systems"
     index_state = IdxType.Scalar # Computes over whole batch.
     auto_module_class = pairs_modules.RDFBins
@@ -298,10 +298,8 @@ class RDFBins(ExpandParents, AutoModule, SingleNode):
     parent_expander.require_idx_states(IdxType.Pairs, IdxType.Pairs, IdxType.Pairs, IdxType.Atoms, None)
     parent_expander.assertlen(5)
 
-    def __init__(self, name, parents, bins=None, module_kwargs=None, **kwargs):
+    def __init__(self, name, parents, bins=None, **kwargs):
         dist_hard_max = max(bins)
-        # The parent expansion adds the species set.
-        self.module_kwargs = module_kwargs or {}
         super().__init__(name, parents, bins=bins, dist_hard_max=dist_hard_max, **kwargs)
 
 

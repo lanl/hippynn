@@ -192,6 +192,7 @@ class ChEQNode(ExpandParents, AutoModule, MultiNode):
 
     main_output_name = "charge"
     auto_module_class = physics_layers.ChEQ
+    auto_module_kwargs = "units",
 
     @parent_expander.match(Network)
     def expand0(self, network, **kwargs):
@@ -224,14 +225,3 @@ class ChEQNode(ExpandParents, AutoModule, MultiNode):
                           stacklevel=3
                           )
         return parents
-
-
-    def __init__(self, name, parents, units=None, module="auto", module_kwargs=None, **kwargs):
-        parents = self.expand_parents(parents, **kwargs)
-        # Store the constants, so that saved graphs do not depend on the names of units.
-        if module == "auto":
-            constants = physics_layers.cheq_constants(**{"units": units, **(module_kwargs or {})})
-        else:
-            constants = {name: getattr(module, name) for name in physics_layers.cheq_constants()}
-        self.module_kwargs = constants
-        super().__init__(name, parents, module=module, **kwargs)

@@ -93,7 +93,7 @@ class NACRMultiStateNode(AutoModule, SingleNode):
         super().__init__(name, parents, module=module, **kwargs)
 
 
-class LocalEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode):
+class LocalEnergyNode(Energies, HAtomRegressor, AutoModule, ExpandParents, MultiNode):
     """
     Predict a localized energy, with contributions from implicitly computed atoms.
     """
@@ -107,8 +107,6 @@ class LocalEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, Multi
 
     @parent_expander.match(Network)
     def expansion0(self, net, *, purpose, **kwargs):
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
         pdindexer = find_unique_relative(net, AtomIndexer, why_desc=purpose)
         return net, pdindexer
 
@@ -119,10 +117,6 @@ class LocalEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, Multi
         return net, pdindexer.system_index, pdindexer.atom_index, pdindexer.n_systems, pdindexer.n_atoms_max
 
     parent_expander.assertlen(5)
-
-    def __init__(self, name, parents, first_is_interacting=False, module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
-        super().__init__(name, parents, first_is_interacting=first_is_interacting, **kwargs)
 
 
 def _mae_with_phases(predict: torch.Tensor, true: torch.Tensor):
