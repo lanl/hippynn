@@ -73,6 +73,7 @@ class HippynnLightningModule(pl.LightningModule):
 
         self.structure_file = None
 
+        self._batch_size = controller.batch_size  # last batch size taken from the controller.
         self._last_reload_dlene = None  # storage for whether batch size should be changed.
 
         # Storage for predictions across batches for eval mode.
@@ -261,11 +262,39 @@ class HippynnLightningModule(pl.LightningModule):
 
         return optimizer_list, scheduler_list
 
+    def lr_scheduler_step(self, scheduler, metric):
+        """
+        Lightning steps the scheduler after ``on_validation_end``, so check the batch size again here.
+
+        :param scheduler:
+        :param metric:
+        :return:
+        """
+        super().lr_scheduler_step(scheduler, metric)
+        self._update_batch_size()
+        return
+
+    def on_fit_start(self):
+        """
+        Use the batch size from a checkpoint, if there is one.
+
+        :return:
+        """
+        self._update_batch_size()
+        return
+
     def on_train_epoch_start(self):
         """
 
         :return:
         """
+        if self._last_reload_dlene is not None:
+            # The dataloader has been reloaded. Restore the last saved value from the pl module.
+            self.trainer.reload_dataloaders_every_n_epochs = self._last_reload_dlene
+            self._last_reload_dlene = None
+            if self.trainer.train_dataloader.batch_size != self._batch_size:
+                warnings.warn(f"Batch size could not be changed to {self._batch_size}. This requires a datamodule with a batch_size.")
+
         for optimizer in self.optimizer_list:
             print_lr(optimizer, print_=self.print)
         self.print("Batch size:", self.trainer.train_dataloader.batch_size)
@@ -389,31 +418,26 @@ class HippynnLightningModule(pl.LightningModule):
             self.print("Controller is terminating training.")
             self.trainer.should_stop = True
 
-        # Step 3: Logic for changing the batch size without always requiring new dataloaders.
-        # Step 3a: don't do this when not testing.
-        if not self.trainer.training:
+        # Step 3: Change the batch size if needed.
+        self._update_batch_size()
+        return
+
+    def _update_batch_size(self):
+        """
+        If the controller's batch size has changed, use it from the next epoch,
+        without always requiring new dataloaders.
+        """
+        if self.controller.batch_size == self._batch_size:
             return
 
-        controller_batch_size = self.controller.batch_size
-        trainer_batch_size = self.trainer.train_dataloader.batch_size
-        if controller_batch_size != trainer_batch_size:
-            # Need to trigger a batch size change.
-            if self._last_reload_dlene is None:
-                # save the original value of this variable to the pl module
-                self._last_reload_dlene = self.trainer.reload_dataloaders_every_n_epochs
-
-            # TODO: Make this run even if there isn't an explicit datamodule?
-            self.trainer.datamodule.batch_size = controller_batch_size
-            # Tell PL lightning to reload the dataloaders now.
-            self.trainer.reload_dataloaders_every_n_epochs = 1
-
-        elif self._last_reload_dlene is not None:
-            # Restore the last saved value from the pl module.
-            self.trainer.reload_dataloaders_every_n_epochs = self._last_reload_dlene
-            self._last_reload_dlene = None
-        else:
-            # Batch sizes match, and there's no variable to restore.
-            pass
+        self._batch_size = self.controller.batch_size
+        if self._last_reload_dlene is None:
+            # save the original value of this variable to the pl module
+            self._last_reload_dlene = self.trainer.reload_dataloaders_every_n_epochs
+        if self.trainer.datamodule is not None:
+            self.trainer.datamodule.batch_size = self._batch_size
+        # Tell PL lightning to reload the dataloaders now.
+        self.trainer.reload_dataloaders_every_n_epochs = 1
         return
 
     def on_validation_end(self):

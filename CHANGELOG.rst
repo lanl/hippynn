@@ -249,6 +249,9 @@ Bug Fixes:
   neighbor-list cutoff and periodic cell. Invalid values of ``dist_unit`` are rejected.
 - Fix pair-list reuse check in ``PairMemory`` to use per-atom displacement.
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
+- Fix ``HippynnLightningModule`` never changing the batch size with ``RaiseBatchSizeOnPlateau``, including when
+  resuming from a checkpoint.
+- Fix ``RaiseBatchSizeOnPlateau`` with ``threshold_mode="abs"``.
 
 
 0.1.0
