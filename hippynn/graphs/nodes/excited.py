@@ -11,6 +11,30 @@ from .loss import _BaseCompareLoss
 from .tags import Energies, HAtomRegressor, Network, AtomIndexer
 
 
+class StateEnergyNode(Energies, ExpandParents, AutoModule, SingleNode):
+    """
+    Select the energy of one state from a multi-target energy, for example to compute
+    its forces or to run dynamics on that state.
+    """
+
+    input_names = ("energies",)
+    auto_module_class = excited_layers.StateEnergy
+    auto_module_kwargs = ("state",)
+    index_state = IdxType.Systems
+
+    parent_expander.assertlen(1)
+    parent_expander.get_main_outputs()
+
+    def __init__(self, name, parents, state, **kwargs):
+        """
+        :param name: name of the node
+        :param parents: the energy node, with one target for each state
+        :param state: index of the state, starting from 0
+        """
+        self.state = state
+        super().__init__(name, self.expand_parents(parents), state=state, **kwargs)
+
+
 class NACRNode(AutoModule, SingleNode):
     """
     Compute the non-adiabatic coupling vector multiplied by the energy difference

@@ -26,6 +26,9 @@ check out the jupyter notebooks ``graph_exploration.ipynb``.
 - If you want to train charges or dipoles, see ``QM9_example.py``.  
  Prepare the data first from the raw download with ``process_QM9_data.py``.
 
+- If you want to train to several electronic states and run dynamics on one of them,
+ see ``excited_states_dynamics.py``.
+
 - If you want to see how to use a model with ase or lammps,
 first train a model with ``ani_aluminum_example.py``. 
 Then check out ``ase_example.py`` or the ``examples/lammps/``

@@ -23,6 +23,13 @@ If your model only contains one energy node, you can use the function
 the energy node and from this creates the calculator. This function accepts keyword arguments that will
 be passed to the calculator.
 
+If the energy node has more than one target, such as the energies of several electronic states,
+select one of them first::
+
+    from hippynn.graphs import excited
+    state_energy = excited.StateEnergyNode("state_energy", energy_node, state=1)
+    calc = HippynnCalculator(state_energy, en_unit=units.eV)
+
 Given an ase ``atoms`` object, one can assign the calculator::
 
     atoms.calc = calc
