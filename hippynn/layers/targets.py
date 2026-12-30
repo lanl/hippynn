@@ -4,6 +4,8 @@ Layers for target prediction such as Energy and Charge
 
 import torch
 
+from .._deprecations import _DeprecatedNamesMixin
+
 from . import indexers
 from . import hiplayers
 
@@ -197,11 +199,13 @@ class LocalChargeEnergy(torch.nn.Module):
         return molecule_charge_energy, atom_charge_energy
 
 
-class HBondSymmetric(torch.nn.Module):
+class HBondSymmetric(_DeprecatedNamesMixin, torch.nn.Module):
+    _DEPRECATED_NAMES = {"n_dist": "n_sensitivities"}
+
     def __init__(
         self,
         feature_sizes,
-        n_dist,
+        n_sensitivities,
         dist_soft_min,
         dist_soft_max,
         dist_hard_max,
@@ -220,7 +224,7 @@ class HBondSymmetric(torch.nn.Module):
         if antisymmetric and positive:
             raise ValueError("Bond-like prediction cannot be antisymmetric and positive!")
 
-        self.sensitivity = sensitivity_type(n_dist, dist_soft_min, dist_soft_max, dist_hard_max)
+        self.sensitivity = sensitivity_type(n_sensitivities, dist_soft_min, dist_soft_max, dist_hard_max)
         self.feature_sizes = feature_sizes
         self.n_terms = len(feature_sizes)
 
@@ -228,14 +232,14 @@ class HBondSymmetric(torch.nn.Module):
         self.antisymmetric = antisymmetric
         self.positive = positive
         self.n_target = n_target
-        self.n_dist = n_dist
+        self.n_sensitivities = n_sensitivities
         if positive:
             self.biases = torch.nn.ParameterList(torch.nn.Parameter(torch.zeros(n_target)) for _ in feature_sizes)
         else:
             self.biases = None
 
         self.weights = torch.nn.ParameterList(
-            torch.nn.Parameter(torch.zeros(n_dist, n_target, nf, nf)) for nf in feature_sizes
+            torch.nn.Parameter(torch.zeros(n_sensitivities, n_target, nf, nf)) for nf in feature_sizes
         )
         for p in self.weights:
             torch.nn.init.xavier_normal_(p.data)
@@ -260,9 +264,9 @@ class HBondSymmetric(torch.nn.Module):
         #    torch.nn.functional.bilinear(
         #        f[pair_first],
         #        f[pair_second],
-        #        w.reshape(self.n_dist * self.n_target, f.shape[-1], f.shape[-1]),
+        #        w.reshape(self.n_sensitivities * self.n_target, f.shape[-1], f.shape[-1]),
         #        bias=None,
-        #    ).reshape(-1, self.n_dist, self.n_target)
+        #    ).reshape(-1, self.n_sensitivities, self.n_target)
         #    for f, w in zip(all_features, weights)
         #]
         # These are the contributions for each bond

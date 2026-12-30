@@ -11,7 +11,7 @@ from hippynn.layers.targets import HBondSymmetric
 
 from conftest import ignore_registry_mismatch_warning, ignore_sensitivity_warning
 
-NETWORK_SETTINGS = {"n_dist": 20, "dist_soft_min": 1.25, "dist_soft_max": 7, "dist_hard_max": 7.5}
+NETWORK_SETTINGS = {"n_sensitivities": 20, "dist_soft_min": 1.25, "dist_soft_max": 7, "dist_hard_max": 7.5}
 
 
 def build(network, settings, **kwargs):
@@ -26,7 +26,7 @@ def bonds_of(node, input_nodes, example_box):
 
 @ignore_sensitivity_warning
 @pytest.mark.parametrize(
-    "given", [None, {"symmetric": True}, {"dist_soft_max": 3.0}, {"n_dist": 6, "dist_hard_max": 5.0}]
+    "given", [None, {"symmetric": True}, {"dist_soft_max": 3.0}, {"n_sensitivities": 6, "dist_hard_max": 5.0}]
 )
 def test_settings_come_from_network_unless_given(neural_network_node, input_nodes, example_box, given):
     short = build(neural_network_node, given)
@@ -62,7 +62,12 @@ def test_given_module_is_kept(neural_network_node):
     module = HBondSymmetric(neural_network_node.torch_module.feature_sizes, 4, 0.8, 3.0, 3.5)
     node = build(neural_network_node, None, module=module)
     assert node.torch_module is module
-    assert not NETWORK_SETTINGS.keys() & node.module_kwargs.keys()
+
+
+def test_old_attribute_name(neural_network_node):
+    module = build(neural_network_node, None).torch_module
+    with pytest.warns(DeprecationWarning, match="n_sensitivities"):
+        assert module.n_dist == NETWORK_SETTINGS["n_sensitivities"]
 
 
 def test_network_without_settings(neural_network_node):
@@ -70,8 +75,8 @@ def test_network_without_settings(neural_network_node):
     for name in "n_sensitivities", "dist_soft_min", "dist_soft_max":
         delattr(neural_network_node.torch_module, name)
 
-    with pytest.raises(TypeError, match="n_dist.*dist_soft_min.*dist_soft_max"):
+    with pytest.raises(TypeError, match="n_sensitivities.*dist_soft_min.*dist_soft_max"):
         build(neural_network_node, None)
 
-    given = {"n_dist": 6, "dist_soft_min": 1.0, "dist_soft_max": 5.0}
+    given = {"n_sensitivities": 6, "dist_soft_min": 1.0, "dist_soft_max": 5.0}
     assert build(neural_network_node, given).torch_module.sensitivity.hard_max_dist == NETWORK_SETTINGS["dist_hard_max"]

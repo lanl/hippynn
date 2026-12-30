@@ -47,7 +47,7 @@ def bond_parameters():
         "dist_soft_min": 0.8,
         "dist_soft_max": 5.0,
         "dist_hard_max": 5.5,
-        "n_dist": 20,
+        "n_sensitivities": 20,
     }
     return bond_parameters
 

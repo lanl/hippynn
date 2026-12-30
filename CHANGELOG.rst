@@ -82,6 +82,8 @@ Breaking changes:
 - The ``out_U`` and ``out_chi`` outputs of ``ChEQNode`` are in the energy unit of the model, instead of always in eV.
 - Removed the ``lower_bound`` argument of ``ChEQNode``, which had no effect.
 - ``MultiGradientNode`` takes its parents as one tuple, like ``GradientNode``: ``MultiGradientNode(name, (energy, *coordinates), signs)``.
+- The ``n_dist`` argument of ``HBondSymmetric``, and so of the ``module_kwargs`` of ``HBondNode``, is renamed to ``n_sensitivities``
+  to match the networks. Saved models still load.
 - ``first_is_interacting`` of ``HEnergyNode`` and ``module`` of ``HChargeNode`` are now keyword arguments only.
 
 New Features:
