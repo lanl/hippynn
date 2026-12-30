@@ -106,6 +106,7 @@ class HVPVector(torch.nn.Module):
         vectors = torch.zeros(len(num_atoms), 3*N_max, dtype=positions.dtype, device=positions.device)
         components = nonblank.repeat_interleave(3, dim=1)  # Blank atoms can be in any position
 
+        # The loops below handle one system at a time. If this becomes slow for large batches, it could be vectorized.
         if self.vector_type == "random":
             for i in range(len(num_atoms)): # For each system,
                 N = num_atoms[i]               # Get the number of atoms

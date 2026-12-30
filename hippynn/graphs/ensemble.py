@@ -248,7 +248,9 @@ def collate_targets(models: List[GraphModule], targets: List[str]) -> Dict[str, 
     target_classes = {}  # dict
     for t in targets:
         # Search one model at a time, so that member i is the same model for every target.
-        found_nodes = [n for m in models for n in find_relatives(m.nodes_to_compute, lambda n: n.name == t or n.db_name == t)]
+        found_nodes = []
+        for model in models:
+            found_nodes.extend(find_relatives(model.nodes_to_compute, lambda n: n.name == t or n.db_name == t))
         target_classes[t] = list(dict.fromkeys(f.main_output for f in found_nodes))
 
     return target_classes

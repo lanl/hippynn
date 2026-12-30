@@ -5,12 +5,17 @@ from ..._deprecations import _DeprecatedNamesMixin
 
 def trimmed_length(nonblank):
     """
-    Number of columns to keep so that no real atom is trimmed.
+    Number of columns that a pair finder has to look at so that it includes every real atom.
 
     Blank atoms can be in any position, so this may be larger than the number of atoms in the largest system.
+    Only arrays inside the pair finders are shortened to this length. The batch and the outputs keep their size.
     """
-    occupied = torch.nonzero(nonblank.any(dim=0))
-    return int(occupied[-1]) + 1 if len(occupied) else 0
+    column_has_atoms = nonblank.any(dim=0)
+    columns_with_atoms = torch.nonzero(column_has_atoms)
+    if len(columns_with_atoms) == 0:
+        return 0
+    last_column = int(columns_with_atoms[-1])
+    return last_column + 1
 
 
 class _PairIndexer(_DeprecatedNamesMixin, torch.nn.Module):

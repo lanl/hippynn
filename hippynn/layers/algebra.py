@@ -35,7 +35,7 @@ class _WeightedLoss(torch.nn.Module):
         weights = weights.to(dtype=unweighted_loss.dtype)
 
         # If all weights are zero, the loss is zero.
-        normalized_weights = weights/torch.mean(weights).clamp(min=torch.finfo(weights.dtype).tiny)
+        normalized_weights = weights/torch.mean(weights).clamp(min=torch.finfo(weights.dtype).smallest_normal)
         weighted_loss = (normalized_weights*unweighted_loss).mean()
         return weighted_loss
 
