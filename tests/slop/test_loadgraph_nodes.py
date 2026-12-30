@@ -54,7 +54,7 @@ def test_load_pair_filter(pair_class):
 
 def test_load_multi_gradient(make_model):
     species, positions, network, energy = make_model()
-    gradient = physics.MultiGradientNode("gradient", energy, (positions,), signs=-1)
+    gradient = physics.MultiGradientNode("gradient", (energy, positions), signs=-1)
     assert_same_after_loading(GraphModule([species, positions], [gradient.children[0]]), Z, R)
 
 

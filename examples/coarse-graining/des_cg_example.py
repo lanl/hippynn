@@ -204,7 +204,7 @@ if run_training:
             sys_energy.index_state = IdxType.Systems
 
             # Force node
-            grad = MultiGradientNode("forces", sys_energy, (positions,), signs=-1)
+            grad = MultiGradientNode("forces", (sys_energy, positions), signs=-1)
             force = grad.children[0]
             force.db_name = "forces"
 

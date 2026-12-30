@@ -503,18 +503,12 @@ class PairFilter(AutoModule, PairIndexer, ExpandParents, MultiNode):
         if idx_state != IdxType.Pairs:
             raise TypeError(f"Index state for inputs was {idx_state}, needs to be index type pair.")
         # Validation complete.
-        self.output_names = tuple(f"out_{name}" for name in pair_indexer.output_names)
-        self.input_names = tuple(f"in_{name}" for name in pair_indexer.output_names)
-        self.output_index_states = (IdxType.Pairs,)*len(parents)
-
         return parents
 
     def __init__(self, name, parents, dist_hard_max, module="auto", **kwargs):
         parents = self.expand_parents(parents)
-        super().__init__(name, parents, dist_hard_max=dist_hard_max, module=module, **kwargs)
-
-    @classmethod
-    def from_record(cls, name, parents, **kwargs):
-        # The names of the outputs are taken from the pair finder.
         (pair_indexer,) = parents[0].parents
-        return super().from_record(name, pair_indexer, **kwargs)
+        self.output_names = tuple(f"out_{name}" for name in pair_indexer.output_names)
+        self.input_names = tuple(f"in_{name}" for name in pair_indexer.output_names)
+        self.output_index_states = (IdxType.Pairs,) * len(parents)
+        super().__init__(name, parents, dist_hard_max=dist_hard_max, module=module, **kwargs)

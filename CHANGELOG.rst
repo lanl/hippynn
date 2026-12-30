@@ -81,6 +81,7 @@ Breaking changes:
   with these units give different results. Models saved before this change still give the energies they were trained with.
 - The ``out_U`` and ``out_chi`` outputs of ``ChEQNode`` are in the energy unit of the model, instead of always in eV.
 - Removed the ``lower_bound`` argument of ``ChEQNode``, which had no effect.
+- ``MultiGradientNode`` takes its parents as one tuple, like ``GradientNode``: ``MultiGradientNode(name, (energy, *coordinates), signs)``.
 - ``first_is_interacting`` of ``HEnergyNode`` and ``module`` of ``HChargeNode`` are now keyword arguments only.
 
 New Features:

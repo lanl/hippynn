@@ -36,35 +36,27 @@ class GradientNode(AutoModule, SingleNode):
 
 class MultiGradientNode(AutoModule, MultiNode):
     """
-    Compute the gradient of a quantity.
+    Compute the gradients of a quantity. The parents are the quantity, followed by each of the coordinates.
     """
 
     auto_module_class = physics_layers.MultiGradient
     auto_module_kwargs = "signs",
 
-
-    def __init__(self, name: str, molecular_energies_parent: Node, generalized_coordinates_parents: tuple[Node], signs: tuple[int], **kwargs):
+    def __init__(self, name, parents, signs, **kwargs):
+        energy, *coordinates = parents
         if isinstance(signs, int):
             signs = (signs,)
-
         self.signs = signs
 
-        parents = molecular_energies_parent.main_output, *generalized_coordinates_parents
+        for parent in coordinates:
+            parent.requires_grad = True
 
-        for parent in generalized_coordinates_parents:
-            parent.requires_grad = True        
-
-        self.input_names = tuple((parent.name for parent in parents))
-        self.output_names = tuple((parent.name + "_grad" for parent in generalized_coordinates_parents))
-        self.output_index_states = tuple(parent.index_state for parent in generalized_coordinates_parents)
+        parents = energy.main_output, *coordinates
+        self.input_names = tuple(parent.name for parent in parents)
+        self.output_names = tuple(parent.name + "_grad" for parent in coordinates)
+        self.output_index_states = tuple(parent.index_state for parent in coordinates)
 
         super().__init__(name, parents, signs=signs, **kwargs)
-
-    @classmethod
-    def from_record(cls, name, parents, module_kwargs, **kwargs):
-        # The energy and the coordinates are separate arguments of __init__.
-        energy, *coordinates = parents
-        return cls(name, energy, tuple(coordinates), **module_kwargs)
 
 
 class HessianNode(ExpandParents, AutoModule, MultiNode):

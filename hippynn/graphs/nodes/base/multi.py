@@ -29,7 +29,9 @@ class IndexNode(AutoModule, SingleNode):
         # `state_dict` is dropped: `Idx` holds no weights, and the child already exists on the parent.
         (parent,) = parents
         index = module_kwargs['index']
-        child = parent.children[index]
+        # The feature nodes of a network are only created when they are needed.
+        children = parent.feature_nodes if hasattr(parent, "feature_nodes") else parent.children
+        child = children[index]
         child.name = name
         child.db_name = db_name
         child.index_state = index_state

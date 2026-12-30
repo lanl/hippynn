@@ -95,15 +95,8 @@ class _FeatureNodesMixin:
             feature_nodes.append(fnode)
         self._feature_nodes = feature_nodes
 
-    @classmethod
-    def from_record(cls, *args, **kwargs):
-        # Saved feature nodes are looked up in the children of the network, so they have to exist.
-        node = super().from_record(*args, **kwargs)
-        node._make_feature_nodes()
-        return node
 
-
-class Hipnn(_FeatureNodesMixin, AutoModule, DefaultNetworkExpansion, Network, SingleNode):
+class Hipnn(AutoModule, DefaultNetworkExpansion,  Network, SingleNode, _FeatureNodesMixin):
     """
     Node for HIP-NN neural networks
     """
@@ -125,7 +118,7 @@ class Hipnn(_FeatureNodesMixin, AutoModule, DefaultNetworkExpansion, Network, Si
 
 
 
-class HipnnVec(_FeatureNodesMixin, AutoModule, DefaultNetworkExpansion, Network, SingleNode):
+class HipnnVec(AutoModule, DefaultNetworkExpansion, Network, SingleNode, _FeatureNodesMixin):
     """
     Node for HIP-NN-TS neural network, l=2
     """
