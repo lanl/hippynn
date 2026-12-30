@@ -285,8 +285,7 @@ Bug Fixes:
 - ``ChEQNode`` has ``charge`` as its main output, instead of the text ``"charge"``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - ``LocalEnergyNode`` did not build its module, so no model could be made with it. The example
-  ``singlet_triplet_model.py``, which uses it, runs again, and ``process_singlet_triplet_data.py``
-  prepares the data for it (#111).
+  ``singlet_triplet_model.py``, which uses it, runs again, and reads the published dataset (#111).
 - The PYSEQM interface works with current PYSEQM, where ``Energy`` and ``hcore`` take a ``Molecule`` and
   ``sym_eig_trunc1`` was renamed (#223). With that PYSEQM installed, ``import hippynn`` failed.
   A PYSEQM which cannot be used now gives a warning when importing hippynn.
