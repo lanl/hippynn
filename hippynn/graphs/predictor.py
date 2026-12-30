@@ -37,7 +37,9 @@ class Predictor:
         :param name: Optional name for formatting progress bars.
         :param keep_index_states: Default false -- convert outputs to the form used in databases, which pads the values of
          atoms and pairs. If true, all outputs keep the index state of their node, without padding.
-         A list of nodes or names applies this to only those outputs.
+         A list of nodes applies this to only those outputs.
+         This is useful for pairs, because the padded form can take a lot of memory, and only has room for one value
+         per pair of atoms, so in a periodic system the values of the other images are lost.
 
         """
 
@@ -50,20 +52,13 @@ class Predictor:
         self.out_dbnames = [o.db_name for o in outputs]
 
         self.keep_index_states = keep_index_states
-        if keep_index_states is True:
-            kept_nodes = outputs
-        else:
-            kept_nodes = [search_by_name(inputs, o) if isinstance(o, str) else o for o in keep_index_states or ()]
-            kept_nodes = [o.main_output for o in kept_nodes]
-            for node in kept_nodes:
-                if node not in outputs:
-                    raise ValueError(f"Node {node} is in keep_index_states, but it is not an output of the predictor.")
-
+        kept_nodes = outputs if keep_index_states is True else [node.main_output for node in keep_index_states or ()]
         computed_nodes = [o if o in kept_nodes else db_form(o) for o in outputs]
-        # Nodes that a user can look up, and the computed node that has the value.
-        self.out_nodes = {n: c for o, c in zip(outputs, computed_nodes) for n in (o, *requested_nodes) if n.main_output is o}
-
         self.graph = GraphModule(inputs, computed_nodes)
+
+        # Values can be looked up with the nodes that were asked for, including multi-output nodes.
+        self.out_nodes = dict(zip(outputs, computed_nodes))
+        self.out_nodes |= {node: self.out_nodes[node.main_output] for node in requested_nodes}
 
         # User can supply kwargs using the node's name or db_name, the latter takes priority
         self.argmap = {

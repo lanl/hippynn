@@ -36,11 +36,9 @@ def test_pairs_without_padding(pair_graph, batch_size):
     assert distances.index_state is IdxType.Pairs
 
 
-@pytest.mark.parametrize("use_name", [True, False])
-def test_list_of_outputs(pair_graph, use_name):
+def test_list_of_outputs(pair_graph):
     species, positions, pairs = pair_graph
-    kept = pairs.pair_dist.name if use_name else pairs.pair_dist
-    predictor = Predictor([species, positions], [pairs.pair_dist, pairs.pair_coord], keep_index_states=[kept])
+    predictor = Predictor([species, positions], [pairs.pair_dist, pairs.pair_coord], keep_index_states=[pairs.pair_dist])
     out = predictor(Z=SPECIES, R=torch.rand(4, 3, 3))
     assert out[pairs.pair_dist].shape[0] == 14
     assert out[pairs.pair_coord].shape == (4, 3, 3, 3)
@@ -52,12 +50,6 @@ def test_from_graph(pair_graph):
     predictor = Predictor.from_graph(graph, additional_outputs=[pairs.pair_dist], keep_index_states=[pairs.pair_dist])
     out = predictor(Z=SPECIES, R=torch.rand(4, 3, 3))
     assert out[pairs.pair_dist].shape[0] == 14
-
-
-def test_kept_node_must_be_output(pair_graph):
-    species, positions, pairs = pair_graph
-    with pytest.raises(ValueError, match="not an output"):
-        Predictor([species, positions], [pairs.pair_dist], keep_index_states=[pairs.pair_coord])
 
 
 def test_add_output_without_padding(pair_graph):

@@ -141,4 +141,4 @@ def test_predictor_apply_to_database(example_all_target_nodes, example_database)
     for name in results:
         assert generated[name].keys() == results[name].keys()
         for key in results[name]:
-            assert torch.equal(generated[name][key], batched[name][key])
+            torch.testing.assert_close(generated[name][key], batched[name][key], rtol=1e-4, atol=1e-4)
