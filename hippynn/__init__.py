@@ -73,7 +73,12 @@ except ImportError:
     pass
 else:
     del seqm
-    from .interfaces import pyseqm_interface
+    try:
+        from .interfaces import pyseqm_interface
+    except ImportError as eee:  # PYSEQM has removed or renamed functions that the interface uses.
+        import warnings
+        warnings.warn(f"The PYSEQM interface does not support the installed version of PYSEQM: {eee}")
+        del eee, warnings
 
 # Submodules that require lammps
 try:

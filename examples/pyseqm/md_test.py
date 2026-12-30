@@ -3,8 +3,8 @@ import torch
 torch.manual_seed(0)
 
 from seqm.seqm_functions.constants import Constants
-from seqm.MolecularDynamics import Molecular_Dynamics_Basic, Molecular_Dynamics_Langevin
-from seqm.XLBOMD import XL_BOMD
+from seqm.Molecule import Molecule
+from seqm.MolecularDynamics import Molecular_Dynamics_Basic, Molecular_Dynamics_Langevin, XL_BOMD
 from hippynn.interfaces.pyseqm_interface.gen_par import gen_par
 
 model_file = "./TEST1/experiment_structure.pt"
@@ -73,32 +73,19 @@ leared_par_generator = gen_par(model_file, state_file, par_atom_node_name, seqm_
 
 dt = 0.1
 N = 10
-md0 = Molecular_Dynamics_Basic(seqm_parameters, timestep=dt).to(device)
+output = {"molid": [0], "prefix": "md", "print every": 1, "xyz": 10}
+md0 = Molecular_Dynamics_Basic(seqm_parameters, timestep=dt, Temp=300.0, output=output).to(device)
 md1 = Molecular_Dynamics_Langevin(
-    seqm_parameters,
-    timestep=dt,
-    damp=100.0,
-    Temp=300.0,
-    output={
-        "molid": [
-            0,
-        ],
-        "thermo": 1,
-        "dump": 10,
-        "prefix": "md",
-    },
+    damp=100.0, seqm_parameters=seqm_parameters, timestep=dt, Temp=300.0, output=output
 ).to(device)
-md2 = XL_BOMD(seqm_parameters, timestep=dt, k=9).to(device)
+md2 = XL_BOMD(
+    xl_bomd_params={"k": 9}, seqm_parameters=seqm_parameters, timestep=dt, Temp=300.0, output=output
+).to(device)
 
-velocities = md0.initialize_velocity(const, coordinates, species, Temp=300.0)
-# remove center of mass velocity
-
-coordinates, velocities, acceleration = md0.run(
-    const, N, coordinates, velocities, species, learned_parameters=leared_par_generator
-)
-coordinates, velocities, acceleration = md1.run(
-    const, N, coordinates, velocities, species, learned_parameters=leared_par_generator
-)
-coordinates, velocities, acceleration, P, Pt = md2.run(
-    const, N, coordinates, velocities, species, learned_parameters=leared_par_generator
-)
+# Each run updates the coordinates and velocities in molecule, and the next run continues from them.
+# The first run draws the velocities for Temp.
+# PYSEQM's forces are for the energy relative to isolated atoms, which also depends on the learned parameters.
+# So molecule.Hf plus the kinetic energy is conserved in the first run, and the printed E(total) is not.
+molecule = Molecule(const, seqm_parameters, coordinates, species, learned_parameters=leared_par_generator).to(device)
+for md in md0, md1, md2:
+    md.run(molecule, N, learned_parameters=leared_par_generator, remove_com=("linear", 1))

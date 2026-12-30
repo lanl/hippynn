@@ -3,6 +3,7 @@ from seqm.basics import Energy, Force, parameterlist
 from seqm.seqm_functions.constants import Constants
 from seqm.seqm_functions.parameters import params
 import os
+from .seqm_modules import atomic_charges, compute_energy
 from hippynn.graphs.nodes.base import MultiNode, AutoModule, find_unique_relative, ExpandParents, SingleNode
 from hippynn.graphs.indextypes import IdxType
 from hippynn.graphs.nodes.inputs import PositionsNode, SpeciesNode
@@ -47,7 +48,7 @@ class MLSEQM(torch.nn.Module):
                 if ele == 0:
                     continue
                 f.write(str(ele) + ", ")
-                f.write(", ".join(["%23.16e" % x for x in self.p[ele]]))
+                f.write(", ".join(["%23.16e" % x for x in self.p[ele].tolist()]))
                 if additional_parameters:
                     f.write(", " + ", ".join(["%23.16e" % x for x in p1[ele]]))
                 f.write("\n")
@@ -59,11 +60,10 @@ class MLSEQM(torch.nn.Module):
         for i in range(self.n_output_parameters):
             learned_parameters[self.learned[i]] = self.p[Z, i]
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const, coordinates, species, learned_parameters=learned_parameters, all_terms=True
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = compute_energy(
+            self.energy, self.const, coordinates, species, learned_parameters
         )
-        n_systems, n_atom = species.shape
-        atomic_charge = self.const.tore[species] - P.diagonal(dim1=1, dim2=2).reshape(n_systems, n_atom, -1).sum(dim=2)
+        atomic_charge = atomic_charges(self.const, species, P)
 
         return (
             Etot.reshape(-1, 1),
