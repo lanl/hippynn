@@ -67,8 +67,9 @@ Breaking changes:
   ``decay_factor`` argument. Call ``hierarchical_energy_initialization`` on it instead, which applies the decay
   without an E0 fit (no database is needed).
 - ``HChargeNode`` computes all the hierarchicality forms of ``HEnergyNode``: it gains the ``hierarchicality``
-  (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now requires the system index and number
-  of systems as inputs. Models with ``HChargeNode`` saved before this change can still be loaded.
+  (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now takes the system index and number
+  of systems as inputs. Models with ``HChargeNode`` saved before this change can still be loaded,
+  without the new outputs.
   The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
   deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
 - The ``pair_coord`` output of ``OpenPairIndexer`` and ``ExternalNeighborIndexer`` now points from the second atom to the first,
