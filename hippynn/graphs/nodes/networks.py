@@ -42,18 +42,22 @@ class DefaultNetworkExpansion(ExpandParents):
 
         :return: (padding_indexer, pairfinder)
         """
-        if periodic:
+        if periodic is False:
+            assert cell is None, "When providing a cell node, periodic must be set to true"
+        else:
             assert isinstance(cell, CellNode), f"Processsing periodic data requires a cell input (got: {cell})"
 
-            if isinstance(periodic, PairIndexer):
-                return pidxer, periodic
-            pair_cls = SparsePairIndexer if isinstance(periodic, bool) else periodic
-            pair_parents = (positions, encoder, pidxer, cell)
+        if periodic is False:
+            pairfinder = OpenPairIndexer("PairIndexer", (positions, encoder, pidxer), dist_hard_max=dist_hard_max)
+        elif periodic is True:
+            # The typical path for periodic systems.
+            pairfinder = SparsePairIndexer("PairIndexer", (positions, encoder, pidxer, cell), dist_hard_max=dist_hard_max)
+        elif isinstance(periodic, type):
+            pairfinder = periodic("PairIndexer", (positions, encoder, pidxer, cell), dist_hard_max=dist_hard_max)
         else:
-            assert cell is None, "When providing a cell node, periodic must be set to true"
-            pair_parents = (positions, encoder, pidxer)
-            pair_cls = OpenPairIndexer
-        pairfinder = pair_cls("PairIndexer", pair_parents, dist_hard_max=dist_hard_max)
+            # A pair finder node.
+            pairfinder = periodic
+
         return pidxer, pairfinder
 
     @parent_expander.match(AtomIndexer, PairIndexer)
