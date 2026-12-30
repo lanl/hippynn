@@ -22,8 +22,6 @@ memory and time than open boundary conditions. The less skewed your cells are, a
 the larger the cells are compared to the cutoff distance required,
 the fewer images need to be searched in finding pairs.
 
-If you're not sure which pair finder to use, :doc:`/user_guide/pairs_and_index_types` compares them.
-
 
 Dynamic Pair Finder
 -------------------

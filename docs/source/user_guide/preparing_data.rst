@@ -88,7 +88,7 @@ Let's assume that your energies are in Hartree, and that you'd like to train in 
 
 If you want to use ``AtomizationEnergyNode``, compute the energies of the atoms with the same method as your dataset.
 For ``HEnergyNode``, approximate values are enough, because you'll also fit an energy for each element,
-see :doc:`/user_guide/training`.
+see :doc:`/examples/minimal_workflow`.
 
 Finding bad data
 ----------------

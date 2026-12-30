@@ -29,8 +29,6 @@ Install hippynn with::
 
     user_guide/features
     user_guide/concepts
-    user_guide/networks_and_targets
-    user_guide/pairs_and_index_types
     user_guide/databases
     user_guide/preparing_data
     user_guide/training

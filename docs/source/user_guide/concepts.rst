@@ -32,8 +32,6 @@ The inclusion of the index types helps determine:
 2. If it is not directly possible, but the two data types are compatible,
 how to use index_transformers to transform the data from one index type to another.
 
-For the full list of index types, and how nodes convert between them, see :doc:`/user_guide/pairs_and_index_types`.
-
 A :class:`~hippynn.graphs.nodes.base.multi.MultiNode` is a node that itself produces several tensors.
 This covers cases where a calculation can produce several useful tensors in tandem,
 or when wrapping some modules already implemented.
