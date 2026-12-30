@@ -47,7 +47,7 @@ def test_load_pair_filter(pair_class):
     pairs = pair_class("pairs", (nodes[1], encoder, padding, *nodes[2:]), dist_hard_max=6.0)
     filtered = PairFilter("filtered", pairs, dist_hard_max=4.0)
 
-    loaded = assert_same_after_loading(GraphModule(nodes, [filtered.out_pair_dist, filtered.out_pair_coord]), *arrays)
+    loaded = assert_same_after_loading(GraphModule(nodes, [filtered.pair_dist, filtered.pair_coord]), *arrays)
     loaded_filter = loaded.nodes_to_compute[0].parents[0]
     assert loaded_filter.output_names == filtered.output_names
 

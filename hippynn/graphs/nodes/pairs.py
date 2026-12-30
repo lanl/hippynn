@@ -3,7 +3,7 @@ Nodes for finding and manipulating pairs and distances.
 """
 
 from .base.node_functions import NodeNotFound
-from .base import AutoModule, ExpandParents, SingleNode, MultiNode, find_unique_relative, Node
+from .base import AutoModule, ExpandParents, SingleNode, MultiNode, IndexNode, find_unique_relative, Node
 from .indexers import PaddingIndexer, acquire_encoding_padding, OneHotEncoder
 from .tags import Encoder, PairIndexer, AtomIndexer, PairCache
 from .inputs import PositionsNode, CellNode, SpeciesNode
@@ -483,14 +483,21 @@ class MinDistNode(ExpandParents, AutoModule, MultiNode):
 class PairFilter(AutoModule, PairIndexer, ExpandParents, MultiNode):
     auto_module_class = pairs_modules.FilterDistance
     auto_module_kwargs = "dist_hard_max",
+    _DEPRECATED_NAMES = {
+        "out_pair_dist": "pair_dist",
+        "out_pair_first": "pair_first",
+        "out_pair_second": "pair_second",
+        "out_pair_coord": "pair_coord",
+        "out_cell_offsets": "cell_offsets",
+        "out_offset_index": "offset_index",
+    }
 
     @parent_expander.match(PairIndexer)
     def expand0(self, pair_indexer, purpose):
 
-        # During graph construction, every node is connected to its current set of parents. 
-        # It is possible that pair_indexer.children can contain itself; an un-initialized PairFilter. 
-        # Only initialized PairIndexers are extracted here. 
-        parents = [c for c in pair_indexer.children if hasattr(c, "index_state")]
+        # While this filter is being built, it is itself one of the children of the pair finder.
+        # Take only the outputs of the pair finder.
+        parents = [c for c in pair_indexer.children if isinstance(c, IndexNode)]
 
         # Validate that nothing unexpected has happened.
         # Hopefully this can't fail, but if we update the pair API or someone customizes this aspect of the
@@ -505,10 +512,10 @@ class PairFilter(AutoModule, PairIndexer, ExpandParents, MultiNode):
         # Validation complete.
         return parents
 
-    def __init__(self, name, parents, dist_hard_max, module="auto", **kwargs):
+    def __init__(self, name, parents, dist_hard_max, **kwargs):
+        # Some pair finders also have cell offsets, so the number of outputs depends on the parents.
         parents = self.expand_parents(parents)
-        (pair_indexer,) = parents[0].parents
-        self.output_names = tuple(f"out_{name}" for name in pair_indexer.output_names)
-        self.input_names = tuple(f"in_{name}" for name in pair_indexer.output_names)
+        self.output_names = PeriodicPairOutputs.output_names[: len(parents)]
+        self.input_names = tuple(f"in_{name}" for name in self.output_names)
         self.output_index_states = (IdxType.Pairs,) * len(parents)
-        super().__init__(name, parents, dist_hard_max=dist_hard_max, module=module, **kwargs)
+        super().__init__(name, parents, dist_hard_max=dist_hard_max, **kwargs)
