@@ -69,7 +69,8 @@ class NACRMultiStateNode(AutoModule, SingleNode):
         :param name: name of the node
         :type name: str
         :param parents: parents of the NACR node in the sequence of (charges, \
-                positions, energies)
+                positions, energies). The energies can include the ground state, \
+                which must come first.
         :type parents: Tuple
         :param module: _description_, defaults to "auto"
         :type module: str, optional

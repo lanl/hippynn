@@ -28,17 +28,38 @@ class NACR(torch.nn.Module):
 
 class NACRMultiState(torch.nn.Module):
     """
-    Compute NAC vector * ΔE for all paris of states. Originally in hippynn.layers.physics.
+    Compute NAC vector * ΔE for all pairs of excited states. Originally in hippynn.layers.physics.
     """
 
+    # Modules saved before `skip_ground_state` existed have no instance attribute and fall back
+    # to this class-level value, which reproduces their original behavior.
+    skip_ground_state: bool = False
+
     def __init__(self, n_target=1):
+        """
+        :param n_target: number of excited states, i.e. of transition charges for each atom
+        """
         self.n_target = n_target
         super().__init__()
+        self.skip_ground_state = True
+
+    def get_extra_state(self):
+        return {"skip_ground_state": self.skip_ground_state}
+
+    def set_extra_state(self, state):
+        self.skip_ground_state = state["skip_ground_state"]
+
+    def _load_from_state_dict(self, state_dict, prefix, *args, **kwargs):
+        # State saved before `skip_ground_state` existed has no extra state.
+        state_dict.setdefault(prefix + "_extra_state", {"skip_ground_state": False})
+        super()._load_from_state_dict(state_dict, prefix, *args, **kwargs)
 
     def forward(self, charges: Tensor, positions: Tensor, energies: Tensor):
         # charges shape: n_molecules, n_atoms, n_targets
         # positions shape: n_molecules, n_atoms, 3
-        # energies shape: n_molecules, n_targets
+        # energies shape: n_molecules, n_targets (+ 1 with the ground state, which has no charges)
+        if self.skip_ground_state and energies.shape[1] > self.n_target:
+            energies = energies[:, 1:]
         # dE shape: n_molecules, n_targets, n_targets
         dE = energies.unsqueeze(1) - energies.unsqueeze(2)
         # take the upper triangle excluding the diagonal

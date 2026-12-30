@@ -228,6 +228,9 @@ Bug Fixes:
 - ``VecMag`` applied to a multi-target dipole ``(n_systems, n_targets, 3)`` took the norm over targets instead
   of the xyz components.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
+- ``NACRMultiState`` used the wrong energy gaps if the energies included the ground state, as in
+  ``excited_states_azomethane.py``. For example, it used the gap between S0 and S1 for the coupling between
+  S1 and S2. Models saved before this fix keep their gaps. Retrain them to use the correct ones.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.
 - Fixed ``Database`` split-mask comparison (tensor cast, ``.any()`` instead of

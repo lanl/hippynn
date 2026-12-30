@@ -159,3 +159,21 @@ def test_predictor_apply_to_database(example_all_target_nodes, example_database)
     
 
 
+def test_nacr_energy_gaps():
+    from hippynn.layers.excited import NACR, NACRMultiState
+
+    torch.manual_seed(0)
+    positions = torch.randn(2, 4, 3, requires_grad=True)
+    charges = positions**2
+    energies = torch.tensor([[0.0, 1.0, 10.0, 100.0], [0.0, 2.0, 3.0, 5.0]])  # ground state first
+    module = NACRMultiState(n_target=3)
+
+    pairs = [(0, 1), (0, 2), (1, 2)]
+    q, e = charges.unbind(2), energies[:, 1:].split(1, dim=1)
+    expected = torch.stack([NACR()(q[i], q[j], positions, e[i], e[j]) for i, j in pairs], dim=1)
+    torch.testing.assert_close(module(charges, positions, energies), expected)
+    torch.testing.assert_close(module(charges, positions, energies[:, 1:]), expected)
+
+    # Models saved before the fix keep their gaps.
+    module.load_state_dict({})
+    torch.testing.assert_close(module(charges, positions, energies), module(charges, positions, energies[:, :3]))
