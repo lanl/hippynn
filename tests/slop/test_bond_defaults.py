@@ -20,8 +20,10 @@ def build(network, settings, **kwargs):
 
 
 def bonds_of(node, input_nodes, example_box):
-    graph = hippynn.graphs.GraphModule(input_nodes, [node.bonds])
-    return graph(*(example_box[n.db_name] for n in input_nodes))[0]
+    # In double precision, because with several threads the rounding is different each time.
+    graph = hippynn.graphs.GraphModule(input_nodes, [node.bonds]).double()
+    arrays = [example_box[n.db_name] for n in input_nodes]
+    return graph(*(a.double() if a.is_floating_point() else a for a in arrays))[0]
 
 
 @ignore_sensitivity_warning
@@ -36,7 +38,7 @@ def test_settings_come_from_network_unless_given(neural_network_node, input_node
     assert short.torch_module.sensitivity.hard_max_dist == explicit.torch_module.sensitivity.hard_max_dist
     result = bonds_of(short, input_nodes, example_box)
     assert result.abs().max() > 0
-    torch.testing.assert_close(result, bonds_of(explicit, input_nodes, example_box), rtol=0, atol=0)
+    torch.testing.assert_close(result, bonds_of(explicit, input_nodes, example_box))
 
 
 @ignore_sensitivity_warning
@@ -49,7 +51,7 @@ def test_settings_are_saved(neural_network_node, input_nodes, example_box, tmp_p
     *new_inputs, new_node = hippynn.loadgraph(str(tmp_path / "bonds.pt"))
 
     assert new_node.module_kwargs == node.module_kwargs
-    torch.testing.assert_close(bonds_of(new_node, new_inputs, example_box), expected, rtol=0, atol=0)
+    torch.testing.assert_close(bonds_of(new_node, new_inputs, example_box), expected)
 
 
 def test_given_dict_is_not_changed(neural_network_node):

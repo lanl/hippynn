@@ -121,12 +121,16 @@ def test_predictor_apply_to_database(example_all_target_nodes, example_database)
     from hippynn.graphs import find_relatives, inputs
     graph_inputs = find_relatives(targets, inputs.InputNode)
     from hippynn.graphs import GraphModule
-    graph = GraphModule(graph_inputs, targets)
+    # In double precision, because with several threads the rounding is different each time.
+    graph = GraphModule(graph_inputs, targets).double()
     predictor = Predictor.from_graph(graph)
 
     input_names = [node.db_name for node in graph_inputs]
     input_names = list(reversed(input_names))
 
+    for name, array in example_database.arr_dict.items():
+        if array.is_floating_point():
+            example_database.arr_dict[name] = array.double()
     arrays = dict(example_database.arr_dict)  # Splitting moves the arrays out of the database.
     example_database.make_trainvalidtest_split(test_size=0.25, valid_size=0.25)
     results = predictor.apply_to_database(example_database)

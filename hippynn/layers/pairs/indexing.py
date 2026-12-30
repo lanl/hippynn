@@ -43,19 +43,27 @@ class PairReIndexer(torch.nn.Module):
 
 
 class PairDeIndexer(torch.nn.Module):
-    def forward(self, features, system_index, atom_index, n_systems, n_atoms_max, pair_first, pair_second):
-        system_pair_index = system_index[pair_first]
-        absolute_first = atom_index[pair_first]
-        absolute_second = atom_index[pair_second]
+    """
+    Convert values of pairs to the padded form, which has one place for each two atoms of a system.
 
+    In a periodic system, several images of a pair can share a place. The value of the nearest image is kept.
+    """
+
+    def forward(self, features, system_index, atom_index, n_systems, n_atoms_max, pair_first, pair_second, pair_dist):
         if features.ndimension() == 1:
             features = features.unsqueeze(-1)
-        featshape = features.shape[1:]
-        out_shape = (n_systems, n_atoms_max, n_atoms_max, *featshape)
 
-        result = torch.zeros(*out_shape, device=features.device, dtype=features.dtype)
-        result[system_pair_index, absolute_first, absolute_second] = features
-        return result
+        # Find the nearest pair of each place explicitly. Assigning several values to one place has no defined order.
+        n_pairs = len(pair_dist)
+        order = torch.argsort(pair_dist, stable=True)
+        place = (system_index[pair_first] * n_atoms_max + atom_index[pair_first]) * n_atoms_max + atom_index[pair_second]
+        nearest = torch.full((n_systems * n_atoms_max**2,), n_pairs, device=place.device)
+        nearest.scatter_reduce_(0, place[order], torch.arange(n_pairs, device=place.device), "amin")
+        has_pair = nearest < n_pairs
+
+        result = torch.zeros(len(nearest), *features.shape[1:], device=features.device, dtype=features.dtype)
+        result[has_pair] = features[order[nearest[has_pair]]]
+        return result.reshape(n_systems, n_atoms_max, n_atoms_max, *features.shape[1:])
 
 
 class MolPairSummer(torch.nn.Module):

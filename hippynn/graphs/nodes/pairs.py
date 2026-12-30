@@ -152,7 +152,7 @@ class PairReIndexer(ExpandParents, AutoModule, SingleNode):
 class PairDeIndexer(ExpandParents, AutoModule, SingleNode):
     """
     For converting from IdxType.Pairs to IdxType.SysAtomAtom
-    (Padded form)
+    (Padded form). If a pair has several periodic images, the value of the nearest one is kept.
     """
 
     input_names = (
@@ -160,8 +160,10 @@ class PairDeIndexer(ExpandParents, AutoModule, SingleNode):
         "system_index",
         "atom_index",
         "n_systems",
-        "n_atoms_max" "pair_first",
+        "n_atoms_max",
+        "pair_first",
         "pair_second",
+        "pair_dist",
     )
     auto_module_class = pairs_modules.PairDeIndexer
     index_state = IdxType.SysAtomAtom
@@ -182,6 +184,7 @@ class PairDeIndexer(ExpandParents, AutoModule, SingleNode):
             pad_idx.n_atoms_max,
             pair_idx.pair_first,
             pair_idx.pair_second,
+            pair_idx.pair_dist,
         )
 
     def __init__(self, name, parents, module="auto", **kwargs):

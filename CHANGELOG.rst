@@ -85,6 +85,9 @@ Breaking changes:
 - The ``n_dist`` argument of ``HBondSymmetric``, and so of the ``module_kwargs`` of ``HBondNode``, is renamed to ``n_sensitivities``
   to match the networks. Saved models still load.
 - ``first_is_interacting`` of ``HEnergyNode`` and ``module`` of ``HChargeNode`` are now keyword arguments only.
+- The padded form of pairs, such as bonds from ``Predictor``, now has the value of the nearest periodic image. Before, it was the
+  value of any image, which could change from run to run. To get all images, use ``keep_index_states`` of ``Predictor``.
+  ``PairDeIndexer`` needs the pair distances for this, so saved graphs which contain a ``PairDeIndexer`` no longer run.
 
 New Features:
 -------------

@@ -41,7 +41,7 @@ class Predictor:
          atoms and pairs. If true, all outputs keep the index state of their node, without padding.
          A list of nodes applies this to only those outputs.
          This is useful for pairs, because the padded form can take a lot of memory, and only has room for one value
-         per pair of atoms, so in a periodic system the values of the other images are lost.
+         per pair of atoms, so in a periodic system it has the value of the nearest image, and the others are lost.
 
         """
 
