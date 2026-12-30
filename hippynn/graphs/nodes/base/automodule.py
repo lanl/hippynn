@@ -31,7 +31,7 @@ class AutoModule(SerializableNode):
 
     def __init__(self, *args, module="auto", module_kwargs=None, **kwargs):
 
-        # Copied, because the dictionary may be used for several nodes.
+        # Copy, so that settings changed here don't end up in the caller's dictionary.
         module_kwargs = dict(module_kwargs or {})
 
         auto_module_kwargs = self.auto_module_kwargs
@@ -54,18 +54,16 @@ class AutoModule(SerializableNode):
         self.module_kwargs = module_kwargs | getattr(self, "module_kwargs", {})
 
         self._auto_module_captured = module == "auto"
-        if not self._auto_module_captured:
-            super().__init__(*args, module=module, **kwargs)
-            return
-
         super().__init__(*args, module=None, **kwargs)
-        try:
-            self.torch_module = self.auto_module_class(**self.module_kwargs)
-        except Exception:
-            # Don't leave an unfinished node in the graph.
-            for parent in self.parents:
-                parent.children = tuple(child for child in parent.children if child is not self)
-            raise
+
+        if self._auto_module_captured:
+            try:
+                self.torch_module = self.auto_module_class(**self.module_kwargs)
+            except Exception:
+                self.disconnect()  # Don't leave an unfinished node in the graph.
+                raise
+        else:
+            self.torch_module = module
 
     # @classmethod
     # def translation_map(cls):
