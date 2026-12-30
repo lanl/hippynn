@@ -26,13 +26,10 @@ def is_finite(value):
     return not torch.is_tensor(value) or bool(value.isfinite().all())
 
 
-def check_loss(batch_train_loss, model, loss, batch_inputs, batch_model_outputs, batch_targets):
+def diagnose_loss(model, loss, batch_inputs, batch_model_outputs, batch_targets):
     """
-    Raise a FloatingPointError if the training loss is NaN or infinite, and tell where this comes from.
+    Find where a training loss which is NaN or infinite comes from, and raise a FloatingPointError that says so.
     """
-    if is_finite(batch_train_loss):
-        return
-
     # The modules may be wrapped, for instance in DataParallel.
     model, loss = (getattr(m, "module", m) for m in (model, loss))
     parameters = [name for name, p in model.named_parameters() if not is_finite(p)]
@@ -63,7 +60,8 @@ def standard_step_fn(optimizer, model, loss, batch_inputs, batch_targets):
 
     batch_train_loss.backward()
     # Checking after the backward pass lets a GPU keep working while we wait for the loss.
-    check_loss(batch_train_loss, model, loss, batch_inputs, batch_model_outputs, batch_targets)
+    if not batch_train_loss.isfinite():
+        diagnose_loss(model, loss, batch_inputs, batch_model_outputs, batch_targets)
     optimizer.step()
     return batch_model_outputs
 
@@ -75,13 +73,15 @@ def twostep_step_fn(optimizer, model, loss, batch_inputs, batch_targets):
     batch_model_outputs = model(*batch_inputs)
     batch_train_loss = loss(*batch_model_outputs, *batch_targets)[0].mean()
     batch_train_loss.backward()
-    check_loss(batch_train_loss, model, loss, batch_inputs, batch_model_outputs, batch_targets)
+    if not batch_train_loss.isfinite():
+        diagnose_loss(model, loss, batch_inputs, batch_model_outputs, batch_targets)
     optimizer.first_step(zero_grad=True)
 
     batch_model_outputs_2 = model(*batch_inputs)
     batch_train_loss_2 = loss(*batch_model_outputs_2, *batch_targets)[0].mean()
     batch_train_loss_2.backward()
-    check_loss(batch_train_loss_2, model, loss, batch_inputs, batch_model_outputs_2, batch_targets)
+    if not batch_train_loss_2.isfinite():
+        diagnose_loss(model, loss, batch_inputs, batch_model_outputs_2, batch_targets)
     optimizer.second_step(zero_grad=True)
     return batch_model_outputs
 
@@ -98,7 +98,8 @@ def closure_step_fn(optimizer, model, loss, batch_inputs, batch_targets):
         if return_outputs is None:
             return_outputs = batch_model_outputs
             # Later evaluations can be part of a line search, which recovers from steps that are too large.
-            check_loss(batch_train_loss, model, loss, batch_inputs, batch_model_outputs, batch_targets)
+            if not batch_train_loss.isfinite():
+                diagnose_loss(model, loss, batch_inputs, batch_model_outputs, batch_targets)
         return batch_train_loss
 
     optimizer.step(closure)
