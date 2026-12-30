@@ -17,7 +17,6 @@ where the README describes each of them.
     controller
     plotting
     predictor
-    checkup
     ensembles
     periodic
     forces
