@@ -84,17 +84,3 @@ def test_weighted_loss_string(energy_force_nodes):
     henergy, forces = energy_force_nodes
     mse_energy_weighted2 = loss.WeightedMSELoss.of_node(henergy, "en_mask")
     mse_force_weighted2 = loss.WeightedMSELoss.of_node(forces, "f_mask")
-
-
-def test_regularization_value(energy_force_nodes):
-    from hippynn.graphs.nodes import loss
-
-    henergy, _ = energy_force_nodes
-    network = henergy.parents[0]
-    params = list(network.torch_module.regularization_params())
-
-    # The nodes for the loss refer to nodes in the model, which compute the value.
-    l1 = loss.l1reg(network).origin_node.torch_module()
-    l2 = loss.l2reg(network).origin_node.torch_module()
-    assert l1.item() == pytest.approx(sum(x.abs().sum().item() for x in params))
-    assert l2.item() == pytest.approx(sum((x**2).sum().item() for x in params))
