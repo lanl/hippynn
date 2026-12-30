@@ -11,10 +11,8 @@ Some features of hippynn experiments may not be implemented yet.
     - The plotmaker is currently not supported.
 
 """
-import warnings
 import copy
-import importlib
-import json
+import warnings
 from typing import Optional
 
 import torch
@@ -25,66 +23,26 @@ from .routines import TrainingModules
 from ..databases import Database
 from .routines import SetupParams, setup_training
 from ..graphs import GraphModule
-from .controllers import Controller
+from .controllers import Controller, PatienceController, RaiseBatchSizeOnPlateau
 from .metric_tracker import MetricTracker
-from .step_functions import check_loss, get_step_function, StandardStep
-from ..tools import print_lr
+from .step_functions import diagnose_loss, get_step_function, StandardStep
+from ..tools import add_safe_globals, print_lr
 from ..serializer.processor import CONTEXT_CONVERTER
 
 _GRAPH_NAMES = "model", "loss", "eval_loss"
 
-
-def describe_class(obj):
-    return [type(obj).__module__, type(obj).__qualname__]
-
-
-def find_class(description):
-    module, name = description
-    return getattr(importlib.import_module(module), name)
-
-
-def describe_object(obj, references):
-    """
-    Describe a scheduler by its class and attributes, similar to the default behavior of pickle.
-
-    :param references: dictionary of object id to the description to use for that object
-    """
-    if id(obj) in references:
-        return references[id(obj)]
-    if isinstance(obj, (list, tuple)):
-        return [describe_object(x, references) for x in obj]
-    if isinstance(obj, torch.optim.lr_scheduler.LRScheduler) or hasattr(obj, "set_controller"):
-        return {
-            "cls": describe_class(obj),
-            "attributes": {k: describe_object(v, references) for k, v in vars(obj).items()},
-        }
-    return obj
-
-
-def build_object(description, optimizers, controller):
-    if isinstance(description, list):
-        return [build_object(x, optimizers, controller) for x in description]
-    if not isinstance(description, dict):
-        return description
-    if "_optimizer" in description:
-        return optimizers[description["_optimizer"]]
-    if "_controller" in description:
-        return controller
-    if "cls" not in description:
-        return description
-    cls = find_class(description["cls"])
-    obj = cls.__new__(cls)
-    vars(obj).update({k: build_object(v, optimizers, controller) for k, v in description["attributes"].items()})
-    return obj
+# Checkpoints contain these objects, and lightning loads checkpoints with `weights_only=True` by default.
+add_safe_globals([Controller, PatienceController, RaiseBatchSizeOnPlateau])
+for _torch_module in torch.optim, torch.optim.lr_scheduler:
+    add_safe_globals([c for c in vars(_torch_module).values() if isinstance(c, type)])
 
 
 class HippynnLightningModule(pl.LightningModule):
     """
     A pytorch lightning module for running a hippynn experiment.
 
-    The graphs, optimizers, schedulers, and controller are described in plain text
-    by the hyperparameter ``structure``, so that a checkpoint file is all that is needed
-    to load the module.
+    The checkpoint files contain the graphs, in the same form as :func:`~hippynn.savegraph` uses,
+    along with the optimizers, schedulers, and controller.
     """
     def __init__(
         self,
@@ -131,84 +89,24 @@ class HippynnLightningModule(pl.LightningModule):
                 raise NotImplementedError(f"Optimzers with non-standard steps are not yet supported. {optimizer,step_fn}")
 
         try:
-            structure, self._structure_tensors = self.describe_structure()
-        except (TypeError, ValueError, AttributeError, KeyError) as ee:
-            self._structure_tensors = []
-            warnings.warn(
-                f"This experiment cannot be described in plain text: {ee!r}. To load its checkpoints, "
-                "the model, losses, controller, optimizers and schedulers will need to be passed to `load_from_checkpoint`."
+            # The graphs are converted together because the losses refer to nodes and modules of the model.
+            record, tensors, nodes = CONTEXT_CONVERTER.unstructure_with_context(
+                {
+                    name: [list(g.input_nodes), list(g.nodes_to_compute), list(g.forward_output_list)]
+                    for name, g in zip(_GRAPH_NAMES, (model, loss, eval_loss), strict=True)
+                }
             )
-        else:
-            self.save_hyperparameters({"structure": structure})
-
-    def describe_structure(self):
-        """
-        :return: json string describing the objects needed to build this module, and the list of tensors that it refers to.
-        """
-        graphs = {name: getattr(self, name) for name in _GRAPH_NAMES}
-        # The graphs are converted together because the losses refer to nodes and modules of the model.
-        graph_nodes = {
-            name: [list(g.input_nodes), list(g.nodes_to_compute), list(g.forward_output_list)]
-            for name, g in graphs.items()
-        }
-        graph_record, tensors, nodes = CONTEXT_CONVERTER.unstructure_with_context(graph_nodes)
-
-        param_names = {p: name for name, p in self.named_parameters()}
-        optimizers = [
-            {
-                "cls": describe_class(opt),
-                "param_groups": [
-                    group | {"params": [param_names[p] for p in group["params"]]} for group in opt.param_groups
-                ],
-            }
-            for opt in self.optimizer_list
-        ]
-        references = {id(opt): {"_optimizer": i} for i, opt in enumerate(self.optimizer_list)}
-        references[id(self.controller)] = {"_controller": True}
-
-        controller_attributes = vars(self.controller) | {"optimizer": None, "scheduler_list": []}
-        structure = {
-            "nodes": nodes,
-            "graphs": graph_record,
-            "frozen_parameters": [name for name, p in self.named_parameters() if not p.requires_grad],
-            "optimizers": optimizers,
-            "controller": {"cls": describe_class(self.controller), "attributes": controller_attributes},
-            "schedulers": [describe_object(sch, references) for sch in self.scheduler_list],
-        }
-        return json.dumps(structure), tensors
-
-    @staticmethod
-    def build_structure(structure, tensors):
-        """
-        Inverse of describe_structure.
-
-        :return: dictionary of arguments for this class
-        """
-        structure = json.loads(structure)
-
-        graph_nodes = CONTEXT_CONVERTER.structure_with_context(
-            structure["graphs"], tensor_blob=tensors, node_blob=structure["nodes"]
-        )
-        built = {name: GraphModule.from_evaluation_order(*nodes) for name, nodes in graph_nodes.items()}
-
-        parameters = dict(torch.nn.ModuleDict(built).named_parameters())
-        for name in structure["frozen_parameters"]:
-            parameters[name].requires_grad_(False)
-
-        optimizers = []
-        for opt in structure["optimizers"]:
-            groups = [
-                group | {"params": [parameters[name] for name in group["params"]]} for group in opt["param_groups"]
+            # Lightning already saves the parameters, so only store their shapes, as a single number which is expanded.
+            tensors = [
+                torch.zeros((), dtype=t.dtype).expand(t.shape) if isinstance(t, torch.nn.Parameter) else t for t in tensors
             ]
-            optimizers.append(find_class(opt["cls"])(groups))
-
-        cls = find_class(structure["controller"]["cls"])
-        controller = cls.__new__(cls)
-        vars(controller).update(structure["controller"]["attributes"])
-
-        schedulers = [build_object(sch, optimizers, controller) for sch in structure["schedulers"]]
-
-        return built | {"optimizer_list": optimizers, "scheduler_list": schedulers, "controller": controller}
+            self._graph_record = record, tensors, nodes
+        except (TypeError, ValueError, AttributeError, KeyError) as ee:
+            self._graph_record = None
+            warnings.warn(
+                f"The graphs are not compatible with `savegraph`: {ee!r}. To load a checkpoint, "
+                "`model`, `loss` and `eval_loss` will need to be passed to `load_from_checkpoint`."
+            )
 
     @classmethod
     def from_experiment_setup(cls, training_modules: TrainingModules, database: Optional[Database], setup_params: SetupParams, **kwargs):
@@ -290,9 +188,18 @@ class HippynnLightningModule(pl.LightningModule):
         :return:
         """
 
-        checkpoint["structure_tensors"] = self._structure_tensors
+        checkpoint["graphs"] = self._graph_record
         checkpoint["metric_tracker_state"] = vars(self.metric_tracker)
         checkpoint["controller_state"] = self.controller.state_dict()
+
+        # Lightning also saves the states of the optimizers and schedulers. The objects are stored without
+        # tensors: parameters are replaced by their names, and the optimizer states by empty ones.
+        replacements = {id(p): name for name, p in self.named_parameters()} | {id(o.state): {} for o in self.optimizer_list}
+        checkpoint["training_objects"] = copy.deepcopy(
+            {"controller": self.controller, "optimizer_list": self.optimizer_list, "scheduler_list": self.scheduler_list},
+            replacements,
+        )
+        checkpoint["frozen_parameters"] = [name for name, p in self.named_parameters() if not p.requires_grad]
         return
 
     @classmethod
@@ -300,14 +207,21 @@ class HippynnLightningModule(pl.LightningModule):
         cls, checkpoint_path, map_location=None, hparams_file=None, strict=True, weights_only=True, **kwargs
     ):
         """
-        Load the module from a checkpoint file.
+        Load the module from a checkpoint file, to continue training or to use the model.
+
+        To continue training, also pass the checkpoint file to the trainer, which restores the epoch and the callbacks:
+        ``trainer.fit(module, datamodule=datamodule, ckpt_path=checkpoint_path)``.
+
+        If the graphs aren't compatible with :func:`~hippynn.savegraph`, a warning is given when the module is created.
+        In that case, build them again and pass them as the keyword arguments ``model``, ``loss`` and ``eval_loss``.
 
         :param checkpoint_path:
         :param map_location:
         :param hparams_file:
         :param strict:
-        :param weights_only: passed to ``torch.load``. Only use ``weights_only=False`` with files you trust,
-            because it can run arbitrary code from the loaded file.
+        :param weights_only: passed to ``torch.load``. If you use your own class of optimizer, scheduler, or controller,
+            either register it with ``torch.serialization.add_safe_globals`` or set this to False. Only use
+            ``weights_only=False`` with files you trust, because it can run arbitrary code from the loaded file.
         :param kwargs: arguments of this class, to replace those stored in the checkpoint.
 
         :return: lightning_module
@@ -315,11 +229,15 @@ class HippynnLightningModule(pl.LightningModule):
         checkpoint = torch.load(checkpoint_path, map_location=map_location, weights_only=weights_only)
         hparams = checkpoint[cls.CHECKPOINT_HYPER_PARAMS_KEY]
 
-        if "structure" in hparams:
-            kwargs = cls.build_structure(hparams["structure"], checkpoint["structure_tensors"]) | kwargs
+        if checkpoint["graphs"] is not None:
+            record, tensors, nodes = checkpoint["graphs"]
+            graphs = CONTEXT_CONVERTER.structure_with_context(record, tensor_blob=tensors, node_blob=nodes)
+            kwargs = {name: GraphModule.from_evaluation_order(*g) for name, g in graphs.items()} | kwargs
+
+        kwargs = checkpoint["training_objects"] | kwargs
         kwargs.setdefault("metric_tracker", MetricTracker(hparams["eval_names"], hparams["stopping_key"]))
 
-        return super().load_from_checkpoint(
+        module = super().load_from_checkpoint(
             checkpoint_path,
             map_location=map_location,
             hparams_file=hparams_file,
@@ -327,6 +245,21 @@ class HippynnLightningModule(pl.LightningModule):
             weights_only=weights_only,
             **kwargs,
         )
+
+        parameters = dict(module.named_parameters())
+        for name in checkpoint["frozen_parameters"]:
+            parameters[name].requires_grad_(False)
+
+        for optimizer in module.optimizer_list:
+            for group in optimizer.param_groups:
+                group["params"] = [parameters[name] for name in group["params"]]
+
+        # These are missing if the checkpoint was made with `save_weights_only=True`.
+        for objects, key in (module.optimizer_list, "optimizer_states"), (module.scheduler_list, "lr_schedulers"):
+            for obj, state in zip(objects, checkpoint.get(key, [])):
+                obj.load_state_dict(state)
+
+        return module
 
     def on_load_checkpoint(self, checkpoint) -> None:
         """
@@ -384,7 +317,8 @@ class HippynnLightningModule(pl.LightningModule):
 
         batch_model_outputs = self.model(*batch_inputs)
         batch_train_loss = self.loss(*batch_model_outputs, *batch_targets)[0]
-        check_loss(batch_train_loss, self.model, self.loss, batch_inputs, batch_model_outputs, batch_targets)
+        if not batch_train_loss.isfinite():
+            diagnose_loss(self.model, self.loss, batch_inputs, batch_model_outputs, batch_targets)
 
         self.log("train_loss", batch_train_loss)
         return batch_train_loss

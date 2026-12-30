@@ -64,37 +64,45 @@ def fit(module, data, directory, **kwargs):
 @pytest.mark.filterwarnings("ignore")
 @pytest.mark.parametrize("scheduler_type", ["plateau", "batch_size", "exponential"])
 def test_continue_from_checkpoint(lightning_setup, scheduler_type):
-    """A module created from only a checkpoint file trains in the same way as the original one."""
+    """A loaded module continues in the same way as the original script does when it is given the checkpoint."""
     from hippynn.experiment import HippynnLightningModule
 
     module, data = lightning_setup(scheduler_type)
-    original = copy.deepcopy(module)
-    fit(module, data, "first")
-    checkpoint = "first/epoch=2.ckpt"
-    restored = HippynnLightningModule.load_from_checkpoint(checkpoint)
+    new = copy.deepcopy(module)
+    first = fit(module, data, "first")
+    metrics = fit(new, copy.deepcopy(data), "second", ckpt_path="first/epoch=2.ckpt")
 
-    expected_metrics = fit(original, copy.deepcopy(data), "original", ckpt_path=checkpoint)
-    metrics = fit(restored, copy.deepcopy(data), "restored", ckpt_path=checkpoint)
+    assert len(metrics) == len(first) == 5
+    assert metrics[:3] == first[:3]
+    assert new.controller.current_epoch == module.controller.current_epoch
 
-    assert len(metrics) == len(expected_metrics) == 5
-    for found, expected in zip(metrics, expected_metrics):
-        assert found["valid"] == pytest.approx(expected["valid"], rel=1e-5)
-    assert restored.controller.batch_size == original.controller.batch_size
-    assert restored.optimizer_list[0].param_groups[0]["lr"] == original.optimizer_list[0].param_groups[0]["lr"]
+    loaded = HippynnLightningModule.load_from_checkpoint("first/epoch=2.ckpt")
+    assert type(loaded.controller) is type(module.controller)
+    for found, expected in zip(loaded.parameters(), new.parameters(), strict=True):
+        assert found.requires_grad == expected.requires_grad
+
+    assert fit(loaded, copy.deepcopy(data), "third", ckpt_path="first/epoch=2.ckpt") == metrics
+    assert loaded.controller.batch_size == new.controller.batch_size
+    assert loaded.optimizer_list[0].param_groups[0]["lr"] == new.optimizer_list[0].param_groups[0]["lr"]
 
 
 @ignore_sensitivity_warning
 @pytest.mark.filterwarnings("ignore")
 def test_load_model_from_checkpoint(lightning_setup):
-    """The loaded module has the same model as the one which was saved."""
+    """The loaded module has the same model and losses as the one which was saved."""
     from hippynn.experiment import HippynnLightningModule
 
     module, data = lightning_setup("exponential")
     fit(module, data, "first")
     restored = HippynnLightningModule.load_from_checkpoint("first/epoch=4.ckpt")
 
-    batch = next(iter(data.test_dataloader()))[: module.n_inputs]
-    for found, expected in zip(restored.model(*batch), module.model(*batch), strict=True):
+    batch = next(iter(data.test_dataloader()))
+    outputs = module.model(*batch[: module.n_inputs])
+    for found, expected in zip(restored.model(*batch[: module.n_inputs]), outputs, strict=True):
         assert torch.equal(found, expected)
-    for found, expected in zip(restored.parameters(), module.parameters(), strict=True):
-        assert found.requires_grad == expected.requires_grad
+    losses = [m.loss(*outputs, *batch[-module.n_targets :])[0] for m in (restored, module)]
+    assert torch.equal(*losses)
+
+    trainer = pl.Trainer(accelerator="cpu", devices=1, logger=False, enable_progress_bar=False)
+    results = [trainer.test(m, datamodule=data, verbose=False)[0] for m in (restored, module)]
+    assert results[0] == results[1]
