@@ -40,6 +40,12 @@ If you have a lot of systems, use ``batch_size`` to save memory::
 If your data is in a database, ``predictor.apply_to_database(database)`` gives you the outputs for each split.
 The results are on the CPU, unless you choose another ``return_device``. For more, see :doc:`/examples/predictor`.
 
+If the predictions for a whole split don't fit in memory, you can go through them one batch at a time. For example,
+let's write the forces of each batch to a file::
+
+    for i, outputs in enumerate(predictor.db_split_iterator(database, "test", batch_size=128)):
+        torch.save(outputs["F"], f"forces_{i}.pt")
+
 ASE
 ---
 

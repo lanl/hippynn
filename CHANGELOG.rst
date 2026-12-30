@@ -88,12 +88,16 @@ Breaking changes:
 - The padded form of pairs, such as bonds from ``Predictor``, now has the value of the nearest periodic image. Before, it was the
   value of any image, which could change from run to run. To get all images, use ``keep_index_states`` of ``Predictor``.
   ``PairDeIndexer`` needs the pair distances for this, so saved graphs which contain a ``PairDeIndexer`` no longer run.
+- ``Predictor.apply_to_database`` takes its batches from ``make_generator`` for all databases, so the database needs to have all arrays
+  of its ``inputs`` and ``targets``, with the inputs of the model among them. It no longer takes ``single_prediction``.
 
 New Features:
 -------------
 
 - ``Predictor`` has a new option ``keep_index_states`` to return the values of atoms and pairs without padding, for all outputs
   or for a list of them. For periodic systems, this gives the values of all images of a pair, where the padded form only has room for one.
+- ``Predictor.db_split_iterator`` gives the predictions for a split of a database one batch at a time, so that you can save
+  predictions which don't fit in memory together.
 - ``savegraph`` and ``loadgraph`` support loss graphs.
 - The physical constants in ``ChEQ`` are arguments, in the units of the model. The ``units`` argument gives the default
   values in those units, and also takes sizes in ``ase.units``.

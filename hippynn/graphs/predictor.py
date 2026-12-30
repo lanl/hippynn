@@ -210,39 +210,42 @@ class Predictor:
             full_outputs[node] = combine([output[node] for output in batched_outputs])
         return full_outputs
 
-    def apply_to_database(self, db, *, batch_size=None, **kwargs):
+    def apply_to_database(self, db, *, batch_size=None):
         """
         Predict for every split of a database.
 
-        If a split does not contain the input arrays, e.g. because the database reads them
-        when they are needed, the inputs are taken from ``db.make_generator``.
-        In that case ``batch_size`` is required.
-
-        :param db: database to predict for
-        :param batch_size: number of systems per batch, see :meth:`__call__`
-        :param kwargs: passed to :meth:`__call__` for splits which contain the input arrays
+        :param db: database to predict for, which must have the inputs of the graph in its ``inputs`` or ``targets``
+        :param batch_size: number of systems per batch. If None, each split is one batch.
+                           Scalar outputs have one value per batch, along a new first axis.
         :return: dictionary of split name to dictionary of output values
         """
         results = {}
-        input_names = [x.db_name for x in self.inputs]
-
-        for split_name, split_arrdict in db.splits.items():
-            if all(k in split_arrdict for k in input_names):
-                dict_inputs = {k: split_arrdict[k] for k in input_names}
-                results[split_name] = self(**dict_inputs, batch_size=batch_size, **kwargs)
-            else:
-                results[split_name] = self.apply_to_generated_split(db, split_name, batch_size)
+        for split_name in db.splits:
+            batches = progress_bar(self._database_batches(db, split_name, batch_size), desc=self.name, unit="batch")
+            results[split_name] = self.wrap_outputs(self.predict_and_concatenate(batches))
         return results
 
-    def apply_to_generated_split(self, db, split_name, batch_size):
-        if batch_size is None:
-            raise ValueError(f"The arrays of split '{split_name}' are not in memory, batch_size must be specified.")
+    def db_split_iterator(self, db, split_name, batch_size):
+        """
+        Predict for one split of a database, one batch at a time, for outputs which don't fit in memory together.
 
-        positions = {x: db.var_list.index(x.db_name) for x in self.inputs}
-        generator = db.make_generator(split_name, "eval", batch_size)
-        batches = progress_bar(generator, desc=self.name, unit="batch")
-        out = self.predict_and_concatenate({x: batch[i] for x, i in positions.items()} for batch in batches)
-        return self.wrap_outputs(out)
+        Outputs which are indices of atoms or systems, such as ``pair_first``, count from the start of their batch.
+
+        :param db: database to predict for, as in :meth:`apply_to_database`
+        :param split_name: name of the split
+        :param batch_size: number of systems per batch
+        :return: generator of dictionaries of output values, one for each batch in the order of the split
+        """
+        for node_values in self._database_batches(db, split_name, batch_size):
+            yield self.wrap_outputs(self.predict_all(node_values))
+
+    def _database_batches(self, db, split_name, batch_size):
+        # Yield the inputs of the graph for one batch at a time. If batch_size is None, the whole split is one batch.
+        if batch_size is None:
+            batch_size = arrdict_len(db.splits[split_name])
+        for batch in db.make_generator(split_name, "eval", batch_size):
+            arrays = dict(zip(db.var_list, batch, strict=True))
+            yield {node: arrays[node.db_name] for node in self.inputs}
 
     def predict_all(self, node_values):
 

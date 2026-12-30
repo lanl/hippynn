@@ -2,7 +2,7 @@ import pytest
 
 import torch
 import hippynn
-from conftest import ignore_sensitivity_warning
+from conftest import ignore_pin_memory_mps_warning, ignore_sensitivity_warning
 
 
 def test_local_charge_energy_uses_quadratic_layers():
@@ -114,6 +114,7 @@ def test_atomization_conversion(example_box, neural_network_node, tmp_path):
         assert torch.allclose(loaded_energy, en_1)
 
 @ignore_sensitivity_warning
+@ignore_pin_memory_mps_warning
 def test_predictor_apply_to_database(example_all_target_nodes, example_database):
     from hippynn.graphs import Predictor
 
@@ -145,9 +146,25 @@ def test_predictor_apply_to_database(example_all_target_nodes, example_database)
     on_demand = OnDemandDatabase(arrays, example_database.inputs, example_database.targets, seed=0)
     on_demand.splits = {name: {"indices": split["indices"]} for name, split in example_database.splits.items()}
 
-    generated = predictor.apply_to_database(on_demand, batch_size=3)
-    assert generated.keys() == results.keys()
-    for name in results:
-        assert generated[name].keys() == results[name].keys()
-        for key in results[name]:
-            torch.testing.assert_close(generated[name][key], batched[name][key], rtol=1e-4, atol=1e-4)
+    for name, split in example_database.splits.items():
+        split_inputs = {input_name: split[input_name] for input_name in input_names}
+        expected = predictor(**split_inputs), predictor(**split_inputs, batch_size=3)
+        for outputs, expected_outputs in zip((results, batched), expected, strict=True):
+            assert outputs[name].keys() == expected_outputs.keys()
+            for key in expected_outputs:
+                torch.testing.assert_close(outputs[name][key], expected_outputs[key], rtol=1e-4, atol=1e-4)
+
+    # The batches of a stream are the same predictions, in the same order.
+    streamed = list(predictor.db_split_iterator(example_database, "train", batch_size=3))
+    assert len(streamed) > 1
+    for target in targets:
+        joined = torch.cat([outputs[target] for outputs in streamed])
+        torch.testing.assert_close(joined, batched["train"][target], rtol=1e-4, atol=1e-4)
+
+    for batch_size, expected in (None, results), (3, batched):
+        generated = predictor.apply_to_database(on_demand, batch_size=batch_size)
+        assert generated.keys() == expected.keys()
+        for name in expected:
+            assert generated[name].keys() == expected[name].keys()
+            for key in expected[name]:
+                torch.testing.assert_close(generated[name][key], expected[name][key], rtol=1e-4, atol=1e-4)
