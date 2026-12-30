@@ -10,6 +10,8 @@ from .graph import GraphModule
 from .gops import search_by_name
 from .indextypes import IdxType, db_form
 
+# Values with these index states have no axis for the systems of the batch. Atoms and pairs of all systems are in one list.
+NO_BATCH_AXIS = IdxType.Unlabeled, IdxType.Scalar, IdxType.Atoms, IdxType.Pairs
 
 
 class Predictor:
@@ -179,8 +181,7 @@ class Predictor:
             out = self.predict_all(node_values)
 
         if single_prediction:
-            no_batch_axis = IdxType.Unlabeled, IdxType.Scalar, IdxType.Atoms, IdxType.Pairs
-            out = {n: v if n.index_state in no_batch_axis else v.squeeze(0) for n, v in out.items()}
+            out = {n: v if n.index_state in NO_BATCH_AXIS else v.squeeze(0) for n, v in out.items()}
 
         out = self.wrap_outputs(out)
 
