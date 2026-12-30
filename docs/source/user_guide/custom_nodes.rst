@@ -66,9 +66,15 @@ Note that we have added the ``input_names`` tuple as well, this attribute can be
 both SingleNode and MultiNode classes.
 
 The ``main_output_name`` attribute specifies what tensor to use by default when sending information
-to a child node. This class also makes use of the ``AutoModule`` mix-in for defining a new module
-using keyword arguments. These arguments will be passed to a new instance of the attribute
-``auto_module_class``. To use this node, we now only need to supply the arguments for the pytorch module:
+to a child node.
+
+This class also makes use of the ``AutoModule`` mix-in, which creates the pytorch module for us from
+``auto_module_class``. The names in ``auto_module_kwargs`` are the settings of the module that you can give
+directly to the node. Any other settings can go in a dictionary, ``module_kwargs``. That's why the class
+doesn't need an ``__init__`` method: we only describe the node, and ``AutoModule`` does the rest. It also lets
+``savegraph`` save the settings of the node.
+
+To use this node, we now only need to supply the parents and the settings of the pytorch module:
 
 .. literalinclude:: ../../../tests/test_node_classes.py
    :language: python
@@ -106,7 +112,9 @@ expander to be run when the form of the parents matches the given one, in this c
 a single parent with node type ``Network``. The function does two things.
 
 1. It sets the value of the feature sizes for the underlying torch module based on those found
-   in the network, if they have not already been defined.
+   in the network, if they have not already been defined. The settings are in ``self.module_kwargs``.
+   This works because ``AutoModule`` comes before ``ExpandParents`` in the list of parent classes: it collects
+   the settings, lets the parent expansion add to them, and then builds the module.
 
 2. It attempts to find a unique ``AtomIndexer`` object which is connected to the network node,
    and gets the outputs ``system_index`` and ``n_systems`` from that object.
@@ -153,8 +161,7 @@ This is the base class for the Dipole and Quadrupole Nodes. It uses several pare
 
 A full list of available methods is  at the API documentation for the
 :func:`~hippynn.graphs.nodes.base.parent_expander.ParentExpander`.
-These directives are executed when the node's ``expand_parents`` method is run, which
-should be performed *before* calling to the ``super().__init__()`` method.
+``ExpandParents`` runs these directives when you create the node, so you don't have to call them yourself.
 In combination, these directives allow for a powerful flexibility in building graphs
 so that where possible, information is re-used or automatically generated in order
 to simplify the syntax of invoking the node from a user perspective, but still allow

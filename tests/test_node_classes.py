@@ -46,10 +46,7 @@ def test_create_simple_henergy_class(neural_network_node):
         main_output_name = "system_energies"
         output_index_states = IdxType.Molecules, IdxType.Atoms, None, IdxType.Molecules
         auto_module_class = target_modules.HEnergy
-
-        def __init__(self, name, parents, module="auto", module_kwargs=None, **kwargs):
-            self.module_kwargs = module_kwargs
-            super().__init__(name, parents, module=module, **kwargs)
+        auto_module_kwargs = "feature_sizes", "first_is_interacting"
 
     # end doc snippet
 
@@ -59,9 +56,9 @@ def test_create_simple_henergy_class(neural_network_node):
     encoder, padding_indexer = acquire_encoding_padding(neural_network_node, None)
 
     parents = neural_network_node, padding_indexer.system_index, padding_indexer.n_systems
-    module_kwargs = dict(feature_sizes=neural_network_node.torch_module.feature_sizes)
+    feature_sizes = neural_network_node.torch_module.feature_sizes
 
-    energy = SimpleHEnergyNode("HEnergy", parents, module_kwargs=module_kwargs)
+    energy = SimpleHEnergyNode("HEnergy", parents, feature_sizes=feature_sizes)
     # end usage snippet
 
     # Trigger some properties on the node:
