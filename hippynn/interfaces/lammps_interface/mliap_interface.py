@@ -40,6 +40,7 @@ class MLIAPInterface(MLIAPUnified):
         energy_unit: float = None,
         distance_unit: float = None,
         copy_model: bool = True,
+        atom_properties: dict | None = None,
     ):
         """
         :param energy_node: Node for energy
@@ -59,6 +60,9 @@ class MLIAPInterface(MLIAPUnified):
             If False, it uses the model's own modules: it moves them to ``model_device``, casts them to
             ``compute_dtype``, and adds LAMMPS communication hooks to them, which other uses of the model
             then also run.
+        :param atom_properties: If present, dictionary of names to other per-atom nodes to compute, e.g. charges.
+            After each force evaluation, ``atom_property_values`` has the values for the local atoms, in the
+            model's units, and ``atom_property_callback(atom_property_values, data)`` is called if it is set.
         """
         check_valid_unit(distance_unit)
         super().__init__()
@@ -71,7 +75,9 @@ class MLIAPInterface(MLIAPUnified):
         self.distance_unit = distance_unit
 
         # Build the calculator
-        self.rcutfac, self.species_set, self.graph = setup_LAMMPS_graph(energy_node)
+        atom_properties = atom_properties or {}
+        self.atom_property_names = list(atom_properties)
+        self.rcutfac, self.species_set, self.graph = setup_LAMMPS_graph(energy_node, atom_properties.values())
         if copy_model:
             self.graph = copy.deepcopy(self.graph)
         if distance_unit is not None:
@@ -89,7 +95,8 @@ class MLIAPInterface(MLIAPUnified):
         self.handles = []
         self.using_kokkos = None
         self.memory_set = None
-
+        self.atom_property_values = {}
+        self.atom_property_callback = None
 
     def compute_gradients(self, data):
         pass
@@ -148,6 +155,21 @@ class MLIAPInterface(MLIAPUnified):
             handle.remove()
         self.handles.clear()
 
+    def exchange_mapped_atoms(self, exchange, features):
+        """
+        Exchange features when some atoms have type ``NULL`` in ``pair_coeff``.
+        The model leaves out these atoms, but LAMMPS needs a row for every atom.
+
+        :param exchange: function of the LAMMPS data to use, forward or reverse
+        :param features: features or gradients of the atoms in the model
+        :return: the features after the exchange
+        """
+        in_model = self.as_tensor(self.mliap_data.elems) >= 0
+        all_features = features.new_zeros((len(in_model), features.shape[1]))
+        all_features[in_model] = features
+        exchange(all_features, all_features, features.shape[1])
+        return all_features[in_model]
+
     def comms_forward_pre_hook(self, module, args):  # -> None or modified input
         """
         :param module: Torch Module for Interaction Layer
@@ -156,6 +178,9 @@ class MLIAPInterface(MLIAPUnified):
         Invokes blocking MPI exchanges within LAMMPS to retrieve ghost inputs
         """
         local_in_features, *other_args = args
+
+        if local_in_features.shape[0] < self.mliap_data.ntotal:
+            return self.exchange_mapped_atoms(self.mliap_data.forward_exchange, local_in_features), *other_args
 
         global_in_features = local_in_features  # We can modify in-place in the forward_pre_hook
 
@@ -183,6 +208,9 @@ class MLIAPInterface(MLIAPUnified):
         # Only the gradients with respect to the first input need changes
         local_grad_in_features, *rest_grad_in = grad_input
 
+        if local_grad_in_features.shape[0] < self.mliap_data.ntotal:
+            return self.exchange_mapped_atoms(self.mliap_data.reverse_exchange, local_grad_in_features), *rest_grad_in
+
         # Can't modify in-place in backward_hook
         global_grad_in_features = local_grad_in_features.detach().clone()  # Copy entire tensor
 
@@ -199,6 +227,7 @@ class MLIAPInterface(MLIAPUnified):
         This function writes results to the input `data`.
         """
 
+        self.atom_property_values = {}
         # Ranks without local atoms run the model too, as the feature exchange needs every rank.
         has_local_atoms = data.nlistatoms > 0
         nlocal = self.as_tensor(data.nlistatoms)
@@ -232,7 +261,7 @@ class MLIAPInterface(MLIAPUnified):
 
             # note your sign for rij might need to be +1 or -1, depending on how your implementation works
             inputs = [z_vals, pair_i, pair_j, -rij, nlocal]
-            atom_energy, total_energy, fij = self.graph(*inputs)
+            atom_energy, total_energy, fij, *atom_properties = self.graph(*inputs)
         finally:
             self.mliap_data = None  # unhook data, see hooking above.
 
@@ -262,13 +291,14 @@ class MLIAPInterface(MLIAPUnified):
         f = torch.as_tensor(data.f)
         fij = fij.type(f.dtype).detach().to(return_device)
 
-        if npairs > 0:
+        if npairs > 0 and data.natomneigh > data.nlistatoms:  # With ghostneigh 1, ghost atoms have neighbors.
             self.add_ghost_pair_forces(f, pair_i, pair_j, fij, data.nlocal)
 
         if not self.using_kokkos:
             # write back to data.eatoms directly.
             fij = fij.numpy()
-            data.eatoms = atom_energy.numpy().astype(np.double)
+            if has_local_atoms:
+                data.eatoms = atom_energy.numpy().astype(np.double)
             if npairs > 0:
                 data.update_pair_forces(fij)
         else:
@@ -282,29 +312,35 @@ class MLIAPInterface(MLIAPUnified):
                 else:
                     data.update_pair_forces_gpu(fij)
 
+        if has_local_atoms:
+            for name, values in zip(self.atom_property_names, atom_properties, strict=True):
+                self.atom_property_values[name] = values[:data.nlistatoms].detach()  # The rest are ghost atoms.
+            if self.atom_property_callback is not None:
+                self.atom_property_callback(self.atom_property_values, data)
+
     @staticmethod
     def add_ghost_pair_forces(f, pair_i, pair_j, fij, nlocal):
         """
-        Add the forces of pairs whose first atom is a ghost to the LAMMPS forces ``f``, in place.
+        Move the forces of pairs whose first atom is a ghost from ``fij`` to the LAMMPS forces ``f``, in place.
 
-        LAMMPS' ``update_pair_forces`` skips these pairs, as it takes their forces to come from the energy of the
-        ghost atom. Here they come from the energy of local atoms: with ``ghostneigh 1``, a multilayer model's
-        local energy depends on pairs between ghosts. LAMMPS sums the forces on ghost atoms into their owners,
+        Some versions of LAMMPS skip these pairs in ``update_pair_forces``, but with ``ghostneigh 1``, a multilayer
+        model's local energy depends on pairs between ghosts. LAMMPS sums the forces on ghost atoms into their owners,
         and computes the global virial from all forces, ghosts included.
         The per-atom virial still leaves these pairs out.
         """
         ghost_pairs = (pair_i >= nlocal).to(fij.device)
-        if not ghost_pairs.any():
-            return
         ghost_fij = fij[ghost_pairs]
         f.index_add_(0, pair_i.to(fij.device)[ghost_pairs], ghost_fij)
         f.index_add_(0, pair_j.to(fij.device)[ghost_pairs], -ghost_fij)
+        fij[ghost_pairs] = 0.0  # Other versions of LAMMPS would add them again.
 
     def __getstate__(self):
         self.uninstall_hooks()  # The next step installs them again.
         state = self.__dict__.copy()
         # LAMMPS attaches a live Cython object here and supplies a new one when it loads the model.
         state["interface"] = None
+        # The callback usually refers to LAMMPS too.
+        del state["atom_property_values"], state["atom_property_callback"]
         # Save CPU copies, so the file loads without the model device and this interface and its model stay put.
         state["species_set"] = self.species_set.cpu()
         state["graph"] = copy.deepcopy(self.graph).cpu()
@@ -323,6 +359,8 @@ class MLIAPInterface(MLIAPUnified):
             self.energy_unit = None
         if not hasattr(self, "distance_unit"):
             self.distance_unit = None
+        if not hasattr(self, "atom_property_names"):
+            self.atom_property_names = []
 
         self.species_set = self.species_set.to(self.model_device)
         self.graph.to(self.model_device)

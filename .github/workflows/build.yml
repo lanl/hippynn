@@ -92,8 +92,23 @@ jobs:
         tests/test_training.py
 
   # conda-forge's CPU LAMMPS has no KOKKOS, so the KOKKOS tests skip here.
+  # The mpich job has an older LAMMPS, which handles the forces of ghost atoms differently, and runs on two ranks.
   lammps:
+    name: lammps (${{ matrix.mpi }})
     runs-on: ubuntu-latest
+    timeout-minutes: 15  # If one rank fails, the other can wait for it forever.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mpi: nompi
+            build: nompi*
+            launch: ""
+          - mpi: mpich
+            build: mpi_mpich_2
+            launch: mpiexec -n 2
+    env:
+      UCX_TLS: self,sm,tcp  # MPICH can fail to start on a runner's network device.
     defaults:
       run:
         shell: bash -el {0}
@@ -105,7 +120,7 @@ jobs:
         environment-name: lammps
         create-args: >-
           python=3.14
-          lammps=2025.07.22=cpu_py314*nompi*
+          lammps=2025.07.22=cpu_py314*${{ matrix.build }}
         condarc: |
           channels:
             - conda-forge
@@ -127,6 +142,6 @@ jobs:
         PY
 
     - name: Run the ML-IAP tests
-      run: python -m pytest tests/test_lammps_interface.py -rs
+      run: ${{ matrix.launch }} python -m pytest tests/test_lammps_interface.py -rs
       env:
         HIPPYNN_USE_CUSTOM_KERNELS: "false"

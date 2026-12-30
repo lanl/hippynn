@@ -75,15 +75,15 @@ def network_parameters(network_parameters):
     }
 
 
-def predict(energy, positions=WATER_R, box=ISOLATED_BOX):
-    """Energy and forces of the water molecule in a periodic cubic box, from the model itself."""
+def predict(energy, positions=WATER_R, box=ISOLATED_BOX, *atom_nodes):
+    """Energy, forces and ``atom_nodes`` of the water molecule in a periodic cubic box, from the model itself."""
     species, coordinates, cell = (energy.find_unique_relative(node_type)
                                   for node_type in (inputs.SpeciesNode, inputs.PositionsNode, inputs.CellNode))
     forces = physics.GradientNode("F", (energy, coordinates), sign=-1)
-    model = GraphModule([species, coordinates, cell], [energy.system_energy, forces])
+    model = GraphModule([species, coordinates, cell], [energy.system_energy, forces, *atom_nodes])
     positions = torch.tensor(positions[None], dtype=torch.float32, requires_grad=True)
-    total, force = model(torch.tensor([WATER_Z]), positions, box * torch.eye(3)[None])
-    return total.item(), force.detach().numpy()[0]
+    total, force, *atom_values = model(torch.tensor([WATER_Z]), positions, box * torch.eye(3)[None])
+    return total.item(), force.detach().numpy()[0], *(values.detach().numpy() for values in atom_values)
 
 
 @pytest.fixture(scope="module")
@@ -91,9 +91,8 @@ def lammps(request):
     """LAMMPS that runs ML-IAP models from Python, ``"plain"`` or with ``"kokkos"``, shared by the module's tests.
     Tests choose with ``WITH_EACH_LAMMPS``.
 
-    KOKKOS can only be started once in a process, and finalizing it ends MPI, after which no LAMMPS can start.
-    The fixture is module-scoped, so pytest runs the tests of one parameter before those of the next, and the
-    plain LAMMPS tests run first.
+    KOKKOS can only be started once in a process. The fixture is module-scoped, so pytest runs the tests of one
+    parameter before those of the next, and the plain LAMMPS tests run first.
     """
     try:
         module = import_module("lammps")
@@ -122,51 +121,58 @@ def lammps(request):
     on_gpu = bool({"cuda", "hip"} & set(kokkos_apis))
     if on_gpu and not torch.cuda.is_available():
         pytest.skip("this LAMMPS runs KOKKOS on a GPU, but torch has none")
-    # As LAMMPS' examples/mliap/mliap_pytorch_Ta06A_kokkos.py runs it.
+    # Recent versions of LAMMPS don't take "neigh full" with "newton on". The pair style asks for a full list itself.
     device = ["g", "1"] if on_gpu else ["t", "1"]
-    lmp = module.lammps(cmdargs=[*QUIET, "-k", "on", *device, "-sf", "kk", "-pk", "kokkos", "neigh", "full", "newton", "on"])
+    lmp = module.lammps(cmdargs=[*QUIET, "-k", "on", *device, "-sf", "kk", "-pk", "kokkos", "neigh", "half", "newton", "on"])
     module.mliap.activate_mliappy_kokkos(lmp)
     # clear resets these.
-    setup = ["package kokkos neigh full newton on", "suffix kk"]
+    setup = ["package kokkos neigh half newton on", "suffix kk"]
     yield SimpleNamespace(lmp=lmp, kokkos=True, load=module.mliap.load_unified_kokkos, setup=setup)
-    lmp.finalize()
+    lmp.close()
+    lmp.lib.lammps_kokkos_finalize()  # lmp.finalize would also end the Python interpreter.
 
 
 WITH_EACH_LAMMPS = pytest.mark.parametrize("lammps", ["plain", "kokkos"], indirect=True)
 
 
 def lammps_results(lmp):
-    """Energy, sum of the atom energies, and forces from the last run, in LAMMPS units."""
-    forces = np.array(lmp.gather_atoms("f", 1, 3)).reshape(-1, 3)
+    """Energy, sum of the atom energies, and forces on the water from the last run, in LAMMPS units."""
+    forces = np.array(lmp.gather_atoms("f", 1, 3)).reshape(-1, 3)[:len(WATER_Z)]
     return lmp.get_thermo("pe"), lmp.extract_variable("summed_atom_pe"), forces
 
 
-def run_water(lammps, source, box, scale=1.0, periodic=False, ghostneigh=False):
+def run_water(lammps, source, box, scale=1.0, periodic=False, ghostneigh=False, other_atom=False):
     """Run LAMMPS for no steps on the water molecule at ``WATER_R + 1`` in a cubic box ``box`` long, both in
     model units. ``scale`` is the model's distance unit in LAMMPS units. See ``lammps_results`` for the return value.
 
     ``ghostneigh`` gives ghost atoms their own neighbors, and a halo as long as all the interaction layers,
     so the model sees ghost atoms correctly without exchanging features.
+
+    ``other_atom`` adds an atom that the model leaves out.
     """
     side = box * scale
     # As in LAMMPS' pair_mliap docs: interaction layers times the cutoff, plus the neighbor skin (2 in metal units).
     ghost_setup = [f"comm_modify cutoff {N_INTERACTIONS * HARD_CUTOFF * scale + 2.0}"] if ghostneigh else []
+    mliap = f"mliap unified {source} {int(ghostneigh)}"
+    pair_setup = [f"pair_style {mliap}", "pair_coeff * * O H"]
+    if other_atom:
+        pair_setup = ["create_atoms 3 single 0 0 0", "mass 3 1.0", f"pair_style hybrid zero {HARD_CUTOFF} {mliap}",
+                      "pair_coeff * * mliap O H NULL", "pair_coeff * 3 zero"]
     lammps.lmp.commands_list(
         [
             "clear",
             *lammps.setup,
             "units metal",
-            "atom_style atomic",
+            "atom_style charge",
             "atom_modify map array",
             f"boundary {'p p p' if periodic else 'm m m'}",
             f"region box block 0 {side} 0 {side} 0 {side}",
-            "create_box 2 box",
+            f"create_box {3 if other_atom else 2} box",
             *(f"create_atoms {1 if z == 8 else 2} single {x} {y} {w}"
               for z, (x, y, w) in zip(WATER_Z, (WATER_R + 1.0) * scale, strict=True)),
             "mass 1 15.999",
             "mass 2 1.008",
-            f"pair_style mliap unified {source} {int(ghostneigh)}",
-            "pair_coeff * * O H",
+            *pair_setup,
             *ghost_setup,
             "compute atom_pe all pe/atom",
             "compute summed_atom_pe all reduce sum c_atom_pe",
@@ -210,9 +216,10 @@ def test_mliap_basic(lammps, interface_class, energy_node, tmp_path, distance_un
 
 @ignore_sensitivity_warning
 @WITH_EACH_LAMMPS
+@pytest.mark.parametrize("other_atom", [False, True], ids=["water", "other_atom"])
 @pytest.mark.parametrize("exchange", [True, False], ids=["exchange", "no_exchange"])
 def test_mliap_with_periodic(
-    lammps, request, monkeypatch, interface_class, energy_node, tmp_path, exchange
+    lammps, request, monkeypatch, interface_class, energy_node, tmp_path, exchange, other_atom
 ):
     # Either the interface exchanges the features of ghost atoms, or LAMMPS gives ghost atoms their own neighbors.
     monkeypatch.setattr(hippynn.settings, "COMM_FEATURES_LAMMPS", exchange)
@@ -226,7 +233,7 @@ def test_mliap_with_periodic(
     unified = interface_class(energy_node, ELEMENTS)
 
     lammps.load(unified)
-    run = dict(box=box, periodic=True, ghostneigh=not exchange)
+    run = dict(box=box, periodic=True, ghostneigh=not exchange, other_atom=other_atom)
     check_results(run_water(lammps, "EXISTS", **run), expected_energy, expected_forces)
     saved = tmp_path / "model.pt"
     torch.save(unified, saved)
@@ -234,3 +241,23 @@ def test_mliap_with_periodic(
     check_results(run_water(lammps, saved, **run), expected_energy, expected_forces)
     # The interface works on a copy, so the original model still works outside LAMMPS.
     np.testing.assert_allclose(predict(energy_node, WATER_R + 1.0, box)[1], expected_forces, atol=1e-5)
+
+
+@ignore_sensitivity_warning
+@WITH_EACH_LAMMPS
+def test_mliap_atom_properties(lammps, interface_class, neural_network_node, energy_node, tmp_path):
+    # The model also computes charges for the ghost atoms, which the callback shouldn't get.
+    box = 3.3
+    charges = hippynn.targets.HChargeNode("Charges", neural_network_node).atom_charges
+    expected_energy, expected_forces, expected_charges = predict(energy_node, WATER_R + 1.0, box, charges)
+    unified = interface_class(energy_node, ELEMENTS, atom_properties={"charges": charges})
+
+    def write_charges(values, data):
+        q = lammps.lmp.numpy.extract_atom("q")
+        q[:data.nlistatoms] = values["charges"].squeeze(1).cpu()
+
+    unified.atom_property_callback = write_charges
+    lammps.load(unified)
+    check_results(run_water(lammps, "EXISTS", box, periodic=True, ghostneigh=True), expected_energy, expected_forces)
+    np.testing.assert_allclose(lammps.lmp.gather_atoms("q", 1, 1), expected_charges[:, 0], atol=1e-5)
+    torch.save(unified, tmp_path / "model.pt")  # Without the callback, which can't be pickled.
