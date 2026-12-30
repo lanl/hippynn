@@ -229,7 +229,7 @@ Improvements:
 - The outputs of ``PairFilter`` have the same names as those of the pair finders, such as ``pair_dist``.
   The old names, such as ``out_pair_dist``, are deprecated.
 - ``AutoModule`` builds the module after the parents are expanded, so nodes don't need code for settings which are found in the
-  parents. ``savegraph`` now warns about nodes which were given their own module.
+  parents. ``savegraph`` now raises an error for nodes which were given their own module.
 
 Bug Fixes:
 ----------

@@ -1,4 +1,3 @@
-import warnings
 from typing import Optional, Union, Tuple, Dict
 
 from .serializable import SerializableNode
@@ -70,12 +69,10 @@ class AutoModule(SerializableNode):
 
 
     def to_record(self):
-        # Nodes from older saved models may not have this attribute.
-        if not getattr(self, "_auto_module_captured", True):
-            warnings.warn(
-                f"{self} was given its own module. Its settings are saved as {self.module_kwargs}. "
-                "If they don't match the module, the loaded graph will be different.",
-                stacklevel=2,
+        if not self._auto_module_captured:
+            raise ValueError(
+                f"{self} was given its own module, so its settings are not known and it can't be saved as a record. "
+                "Build the node with `module_kwargs` instead of `module`, or save the model with `torch.save`."
             )
         record = super().to_record()
         record["state_dict"] = self.torch_module.state_dict(keep_vars=True)

@@ -86,7 +86,7 @@ def test_run_predictor(example_all_target_nodes, example_box):
 
 
 @ignore_sensitivity_warning
-def test_atomization_conversion(example_box, neural_network_node):
+def test_atomization_conversion(example_box, neural_network_node, tmp_path):
     from hippynn.graphs import targets, base
 
     energy = targets.AtomizationEnergyNode("HEnergy", neural_network_node, db_name="T")
@@ -95,6 +95,9 @@ def test_atomization_conversion(example_box, neural_network_node):
 
     input_nodes = energy.find_relatives(base.InputNode)
     model = hippynn.GraphModule(input_nodes, [energy.system_energy, hen_equivalent.system_energy])
+    file = str(tmp_path / "model.pt")
+    hippynn.savegraph(model, file)
+    loaded = hippynn.loadgraph(file).to(torch.float64)
 
     args = [example_box[node.db_name] for node in input_nodes]
     
@@ -106,7 +109,9 @@ def test_atomization_conversion(example_box, neural_network_node):
 
     assert torch.allclose(en_1, en_2)
 
-    return
+    # The new node gives the same energies after saving and loading.
+    for loaded_energy in loaded(*args):
+        assert torch.allclose(loaded_energy, en_1)
 
 @ignore_sensitivity_warning
 def test_predictor_apply_to_database(example_all_target_nodes, example_database):

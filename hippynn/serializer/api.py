@@ -40,8 +40,8 @@ def savegraph(
     `file`.
 
     A node is saved with the settings of its module (`module_kwargs`) and the weights. If you gave a node your own module
-    (`module=...`), hippynn doesn't know all of its settings, and warns you about it. Pass `module_kwargs` that match the
-    module as well, or save the model with `torch.save`.
+    (`module=...`), hippynn doesn't know its settings, and raises a `ValueError`. Build the node with `module_kwargs`
+    instead, or save the model with `torch.save`.
 
     :param nodes_or_graph: an iterable of `Node`s, or a `GraphModule`, to serialize.
     :param file: destination for the main record - a filename (`str`) or an already-open file

@@ -7,6 +7,7 @@ import pytest
 from hippynn.graphs import targets
 from hippynn.graphs.nodes.pairs import PairCacher, PeriodicPairIndexer
 from hippynn.layers.targets import HEnergy
+from hippynn.serializer import savegraph
 
 
 def test_settings_from_expansion_reach_module(neural_network_node, input_nodes):
@@ -23,8 +24,8 @@ def test_failed_node_is_removed(neural_network_node):
     assert neural_network_node.children == children
 
 
-def test_warn_when_saving_own_module(neural_network_node):
+def test_own_module_is_not_saved(neural_network_node, tmp_path):
     module = HEnergy(neural_network_node.torch_module.feature_sizes)
     node = targets.HEnergyNode("energy", neural_network_node, module=module)
-    with pytest.warns(UserWarning, match="given its own module"):
-        node.to_record()
+    with pytest.raises(ValueError):
+        savegraph([node.main_output], str(tmp_path / "graph.pt"))

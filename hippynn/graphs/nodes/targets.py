@@ -202,17 +202,15 @@ class AtomizationEnergyNode(Energies, HAtomRegressor, AutoModule, _AtomizationPa
         feature_sizes = self.torch_module.feature_sizes
         feature_sizes = (total_e0.shape[1], *feature_sizes)
         n_target = self.torch_module.layers[0].out_features
-        henergy_mod = target_modules.HEnergy(feature_sizes=feature_sizes, first_is_interacting=False, n_target=n_target)
+        module_kwargs = {"feature_sizes": feature_sizes, "first_is_interacting": False, "n_target": n_target}
+        henergy_node = HEnergyNode(f"{self.name}[HEnergy]", new_parents, module_kwargs=module_kwargs)
 
-        en_0_layer = henergy_mod.layers[0]
+        en_0_layer, *other_layers = henergy_node.torch_module.layers
         en_0_layer.weight = torch.nn.Parameter(total_e0)
-        en_0_layer.bias = None
 
-        for lay1, lay2 in zip(henergy_mod.layers[1:], self.torch_module.layers, strict=True):
+        for lay1, lay2 in zip(other_layers, self.torch_module.layers, strict=True):
             lay1.weight = lay2.weight
-            # lay1.bias.set_(torch.zeros_like(lay1.bias))
-            lay1.bias = lay2.bias
-
-        henergy_node = HEnergyNode(f"{self.name}[HEnergy]", new_parents, module=henergy_mod)
+            # AtomizationEnergy has no biases, while HEnergy needs them in order to load a saved graph.
+            lay1.bias = torch.nn.Parameter(lay2.weight.new_zeros(n_target))
 
         return henergy_node
