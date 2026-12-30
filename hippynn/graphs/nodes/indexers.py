@@ -174,12 +174,11 @@ def acquire_encoding_padding(search_nodes, species_set, purpose=None):
         encoder = find_unique_relative(search_nodes, Encoder, why_desc=purpose)
     except NodeNotFound as ee:
         if species_set is None:
-            ee.add_note(
-                "An encoder can only be built automatically if a species_set is specified."
-                " Make an encoder for the needed species node e.g. using the command:\n"
-                "`encoder = OneHotEncoder('OneHot', species_node, species_set=species_set)`."
-            )
-            raise
+            raise ValueError(
+                "Building encode and padder requires a species_set, but a species set is not specified,"
+                " Make an encoder for the needed species node e.g. using the command: \n"
+                "`encoder = OneHotEncoder('OneHot', species_node, species_set=species_set)`.\n"
+            ) from ee
         encoder = None
 
     if encoder is None:

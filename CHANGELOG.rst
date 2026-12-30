@@ -234,10 +234,8 @@ Bug Fixes:
 - Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
 - Load saved models with ``HChargeNode``, ``CombineScreenings``, or ``LocalDampingCosine`` from older versions.
   The test ``tests/slop/test_saved_models.py`` compares models from older versions, made by ``make_saved_models.py``.
-- Errors while building a graph now reach the user as they were raised, in place of a chain of several errors. Notes on the
-  error say which node was being built, its parents, and the step of the parent expansion. A ``NodeNotFound`` error also
-  names the type of node that is missing. Some errors change type because of this: a missing encoder is a ``NodeNotFound``,
-  where it was a ``ValueError``, and a database that fails to reload keeps the original type.
+- Errors while building a graph now say which node was being built, its parents, and the step of the parent expansion.
+  A ``NodeNotFound`` error also names the type of node that is missing.
 - Fix ``HChargeNode`` and other targets changing the ``module_kwargs`` of the user, so that a second node
   with the same dictionary had the feature sizes of the first network.
 - Fix ``CoulombEnergyNode`` and ``ScreenedCoulombEnergyNode`` failing to build a pair finder when the graph has none.

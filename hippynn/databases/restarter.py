@@ -61,8 +61,7 @@ class RestartDB(Restarter):
         try:
             db = self.cls(*self.args, **self.kwargs)
         except Exception as eee:
-            eee.add_note("Exception while attempting to reload the database.")
-            raise
+            raise RuntimeError("Exception while attempting to reload the database.") from eee
         return db
 
 

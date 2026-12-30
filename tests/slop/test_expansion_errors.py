@@ -6,16 +6,14 @@ from hippynn.graphs.nodes.base import NodeNotFound
 
 
 def test_error_from_expansion():
-    """The error is the original one, without a chain, and a note names the node."""
+    """The error says what to do, the original one says what is missing, and a note names the node."""
     positions = inputs.PositionsNode(db_name="R")
     species = inputs.SpeciesNode(db_name="Z")
     cell = inputs.CellNode(db_name="cell")
-    with pytest.raises(NodeNotFound) as info:
+    with pytest.raises(ValueError, match="species_set") as info:
         pairs.PeriodicPairIndexer("pairs", (positions, species, cell), dist_hard_max=3.0)
-    assert info.value.__context__ is None and info.value.__cause__ is None
-    assert "Encoder" in str(info.value)
-    notes = "\n".join(info.value.__notes__)
-    assert "species_set" in notes and "PeriodicPairIndexer" in notes
+    assert isinstance(info.value.__cause__, NodeNotFound) and "Encoder" in str(info.value.__cause__)
+    assert any("PeriodicPairIndexer" in note for note in info.value.__notes__)
 
 
 def test_wrong_number_of_parents():
