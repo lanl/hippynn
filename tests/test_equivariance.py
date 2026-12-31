@@ -1,8 +1,9 @@
 """
 Check that every value in a graph changes as it should when the systems are changed.
 
-If the systems and atoms are put in another order, then the rows of a value must follow, as declared by its index state.
-If the systems are rotated, reflected or translated, then a value must stay the same or move with them.
+If the systems and atoms are permuted, then a value must be permuted in the same way, as declared by its index state.
+If the systems are rotated or reflected, then a value must transform as a scalar, a vector or a tensor.
+If the systems are translated, then only positions, and moments of charged systems, may change.
 """
 
 import itertools
@@ -34,9 +35,7 @@ def bond_parameters(bond_parameters):
     return bond_parameters | {"dist_soft_max": 3.0, "dist_hard_max": 3.5}
 
 
-@pytest.fixture(
-    params=[networks.Hipnn, networks.HipnnVec, networks.HipnnQuad, networks.HipHopnn], ids=lambda c: c.__name__
-)
+@pytest.fixture(params=[networks.Hipnn, networks.HipnnVec, networks.HipnnQuad, networks.HipHopnn], ids=lambda c: c.__name__)
 def neural_network_node(request, input_nodes, network_parameters):
     torch.manual_seed(0)
     return request.param("HIPNN", input_nodes, module_kwargs=network_parameters, periodic=True)
@@ -44,209 +43,154 @@ def neural_network_node(request, input_nodes, network_parameters):
 
 @pytest.fixture
 def systems():
-    """Systems with different elements, sizes and skewed cells. Blank atoms are last."""
+    """
+    Systems with different elements, sizes and skewed cells. ``atom_index`` numbers the real atoms, to recognize them later.
+    """
     rng = torch.Generator().manual_seed(0)
     species = torch.tensor([[8, 1, 1, 6, 0, 0], [6, 8, 1, 1, 1, 6], [1, 6, 6, 8, 1, 0], [6, 1, 8, 1, 0, 0]])
     cell = 4.5 * torch.eye(3, dtype=torch.float64) + 0.5 * torch.rand(4, 3, 3, generator=rng, dtype=torch.float64)
     grid = torch.tensor(list(itertools.product([0.0, 0.5], repeat=3)), dtype=torch.float64)[:6]
     fractional = grid + 0.1 * torch.rand(4, 6, 3, generator=rng, dtype=torch.float64)
-    return {"species": species, "coordinates": (fractional @ cell) * (species != 0).unsqueeze(2), "cell": cell}
+    real = species != 0
+    return {
+        "species": species,
+        "coordinates": (fractional @ cell) * real.unsqueeze(2),
+        "cell": cell,
+        "atom_index": real.flatten().cumsum(0).reshape(real.shape) - 1,
+    }
 
 
 def evaluate(nodes, systems):
     """
-    Find the value of each node needed for ``nodes``, including outputs that are not used.
-    :return: dictionary from nodes to lists of arrays
-    """
-    subgraph = get_subgraph(nodes)
-    unused = [
-        child for node in subgraph for child in node.children if isinstance(child, IndexNode) and child not in subgraph
-    ]
-    wires = [node for node in [*subgraph, *unused] if not isinstance(node, (InputNode, MultiNode))]
-    inputs = find_relatives(nodes, InputNode)
-    model = GraphModule(inputs, wires).double().eval()
-    values = model(*[systems[node.db_name] for node in inputs])
+    Find the values of all nodes needed for ``nodes``, including outputs that are not used.
 
+    Pairs can be found in any order, so values for pairs are sorted by the indices of the two atoms, and then by distance.
+    The cells are wider than the cutoff, so no atom is paired with its own images, which would have equal distances.
+
+    :return: dictionary from (node, position in its list of values) to array
+    """
+    # Nodes with several outputs give a tuple, so evaluate each of their outputs instead.
+    subgraph = get_subgraph(nodes)
+    all_outputs = {child for node in subgraph for child in node.children if isinstance(child, IndexNode)}
+    single_nodes = [node for node in {*subgraph, *all_outputs} if not isinstance(node, (InputNode, MultiNode))]
+
+    inputs = find_relatives(nodes, InputNode)
+    model = GraphModule(inputs, single_nodes).double().eval()
+    values = dict(zip(single_nodes, model(*[systems[node.db_name] for node in inputs]), strict=True))
+
+    # Find the permutation that sorts the pairs of each pair finder. The last key of lexsort is the most important one.
+    # The pair finders of a graph have different cutoffs, so the number of pairs tells which one a value belongs to.
+    atom_index = systems["atom_index"][systems["species"] != 0]
+    pair_permutations = {}
+    for finder in find_relatives(nodes, PairIndexer):
+        first, second = atom_index[values[finder.pair_first]], atom_index[values[finder.pair_second]]
+        pair_permutations[len(first)] = np.lexsort([values[finder.pair_dist].detach(), second, first])
+
+    # Some values are lists, such as the features of each interaction layer, so store each array on its own.
     arrays = {}
-    for node, value in zip(wires, values):
-        value = value if isinstance(value, (list, tuple)) else [value]
-        # Integers hold positions of systems, atoms or pairs in other arrays, or numbers of them.
-        arrays[node] = [
-            v.detach() for v in value if torch.is_tensor(v) and (v.is_floating_point() or v.dtype == torch.bool)
-        ]
+    for node, value in values.items():
+        for i, array in enumerate(value if isinstance(value, (list, tuple)) else [value]):
+            # Integers hold positions of systems, atoms or pairs in other arrays, or numbers of them.
+            if torch.is_tensor(array) and (array.is_floating_point() or array.dtype == torch.bool):
+                if node.index_state is IdxType.Pairs:
+                    array = array[pair_permutations[len(array)]]
+                arrays[node, i] = array.detach().double()
     return arrays
 
 
-def pair_orders(nodes, before, after, names_before, names_after, matrix=torch.eye(3, dtype=torch.float64)):
-    """
-    Match the pairs of two versions of the same systems, since pairs can be found in any order.
-
-    :param names_before: a number for each real atom, used to recognize it in ``names_after``
-    :param matrix: rotation from ``before`` to ``after``
-    :return: dictionary from the number of pairs to two orders, which give the same list of pairs
-    """
-    orders = {}
-    for indexer in {node for node in get_subgraph(nodes) if isinstance(node, PairIndexer)}:
-        outputs = [indexer.pair_first, indexer.pair_second, indexer.pair_coord]
-        inputs = find_relatives(outputs, InputNode)
-        model = GraphModule(inputs, outputs).double()
-        tables = []
-        for systems, names, turn_back in (before, names_before, torch.eye(3, dtype=torch.float64)), (
-            after,
-            names_after,
-            matrix.T,
-        ):
-            first, second, coord = model(*[systems[node.db_name] for node in inputs])
-            coord = coord.detach().reshape(len(first), 3) @ turn_back
-            tables.append(np.column_stack([names[first], names[second], coord.round(decimals=5)]))
-        found = [np.lexsort(table.T[::-1]) for table in tables]
-        np.testing.assert_allclose(tables[0][found[0]], tables[1][found[1]], atol=2e-5)
-        orders[len(tables[0])] = found
-    return orders
-
-
-def same(first, second):
+def is_close(first, second):
     # Some constants of HIP-HOP-NN are computed in single precision.
-    return first.shape == second.shape and torch.allclose(first.double(), second.double(), rtol=1e-5, atol=1e-5)
-
-
-def wrong_order(nodes, systems):
-    """
-    Put the systems and atoms in another order.
-    :return: number of values checked, and the nodes which did not follow as declared by their index state
-    """
-    rng = torch.Generator().manual_seed(1)
-    n_systems, n_atoms = systems["species"].shape
-    n_real = (systems["species"] != 0).sum(1)
-    system_order = torch.randperm(n_systems, generator=rng)
-    atom_order = torch.stack(
-        [
-            torch.cat([torch.randperm(int(n_real[i]), generator=rng), torch.arange(int(n_real[i]), n_atoms)])
-            for i in system_order
-        ]
-    )
-
-    def reorder(array):
-        return array[system_order[:, None], atom_order]
-
-    shuffled = {
-        "species": reorder(systems["species"]),
-        "coordinates": reorder(systems["coordinates"]),
-        "cell": systems["cell"][system_order],
-    }
-    before, after = evaluate(nodes, systems), evaluate(nodes, shuffled)
-
-    names = torch.arange(n_systems * n_atoms).reshape(n_systems, n_atoms)
-    names_before = names[systems["species"] != 0]
-    names_after = reorder(names)[shuffled["species"] != 0]
-    follow = torch.argsort(names_before)[torch.searchsorted(names_before, names_after)]
-
-    pairs = pair_orders(nodes, systems, shuffled, names_before, names_after)
-
-    def is_right(state, first, second):
-        if state is IdxType.Scalar:
-            return same(first, second)
-        if state is IdxType.Systems:
-            return len(first) == n_systems and same(first[system_order], second)
-        if state is IdxType.SysAtom:
-            return first.shape[:2] == (n_systems, n_atoms) and same(reorder(first), second)
-        if state is IdxType.Atoms:
-            return len(first) == len(follow) and same(first[follow], second)
-        if state is IdxType.Pairs:
-            return (
-                len(first) == len(second)
-                and len(first) in pairs
-                and same(first[pairs[len(first)][0]], second[pairs[len(first)][1]])
-            )
-
-    known = IdxType.Scalar, IdxType.Systems, IdxType.SysAtom, IdxType.Atoms, IdxType.Pairs
-    checks = [
-        (node, is_right(node.index_state, *arrays))
-        for node in before
-        if node.index_state in known
-        for arrays in zip(before[node], after[node], strict=True)
-    ]
-    return len(checks), [node for node, right in checks if not right]
-
-
-def kinds_of_change(nodes, systems, matrix, shift):
-    """
-    Rotate or reflect the systems with a matrix, then translate each by a row of ``shift``.
-    :return: dictionary from nodes to how they change: "same", "vector", "tensor", "position", or "wrong"
-    """
-    real = (systems["species"] != 0).unsqueeze(2)
-    turned = systems | {
-        "coordinates": (systems["coordinates"] @ matrix + shift.unsqueeze(1)) * real,
-        "cell": systems["cell"] @ matrix,
-    }
-    system_index = real.squeeze(2).nonzero()[:, 0]
-    shifts = {IdxType.SysAtom: shift.unsqueeze(1) * real, IdxType.Atoms: shift[system_index]}
-    before, after = evaluate(nodes, systems), evaluate(nodes, turned)
-    names = torch.arange(int((systems["species"] != 0).sum()))
-    pairs = pair_orders(nodes, systems, turned, names, names, matrix)
-    kinds = {}
-    for node in before:
-        for first, second in zip(before[node], after[node], strict=True):
-            if node.index_state is IdxType.Pairs:
-                first, second = first[pairs[len(first)][0]], second[pairs[len(second)][1]]
-            if same(first, second):
-                kind = "same"
-            elif first.shape[-1:] == (3,) and same(first @ matrix, second):
-                kind = "vector"
-            elif first.shape[-2:] == (3, 3) and same(matrix.T @ first @ matrix, second):
-                kind = "tensor"
-            elif first.shape[-1:] == (9,) and same(
-                (matrix.T @ first.unflatten(-1, (3, 3)) @ matrix).flatten(-2), second
-            ):
-                kind = "tensor"
-            elif (
-                node.index_state in shifts
-                and first.shape[-1:] == (3,)
-                and same(first @ matrix + shifts[node.index_state], second)
-            ):
-                kind = "position"
-            else:
-                kind = "wrong"
-            kinds.setdefault(node, set()).add(kind)
-    return kinds
+    return first.shape == second.shape and torch.allclose(first, second, rtol=1e-5, atol=1e-5)
 
 
 @ignore_sensitivity_warning
-def test_order_of_systems_and_atoms(example_all_target_nodes, systems):
-    n_checked, wrong = wrong_order(example_all_target_nodes, systems)
-    assert not wrong
-    assert n_checked > 50
+def test_permutations(example_all_target_nodes, systems):
+    rng = torch.Generator().manual_seed(1)
+    n_systems, n_atoms_max = systems["species"].shape
+
+    # Blank atoms are permuted too, so they end up between the real ones.
+    system_permutation = torch.randperm(n_systems, generator=rng)
+    atom_permutations = torch.stack([torch.randperm(n_atoms_max, generator=rng) for _ in range(n_systems)])
+
+    def permute_atoms(array):
+        return array[system_permutation[:, None], atom_permutations]
+
+    permuted = {name: permute_atoms(systems[name]) for name in ("species", "coordinates", "atom_index")}
+    permuted["cell"] = systems["cell"][system_permutation]
+
+    # For arrays with only the real atoms: where each atom of the permuted systems was before.
+    flat_permutation = permuted["atom_index"][permuted["species"] != 0]
+
+    # How to permute a value, for each index state. Values with other index states are not checked.
+    permute = {
+        IdxType.Scalar: lambda array: array,
+        IdxType.Systems: lambda array: array[system_permutation],
+        IdxType.SysAtom: permute_atoms,
+        IdxType.Atoms: lambda array: array[flat_permutation],
+        IdxType.Pairs: lambda array: array,  # These are sorted by ``evaluate``.
+    }
+
+    before, after = evaluate(example_all_target_nodes, systems), evaluate(example_all_target_nodes, permuted)
+
+    checked = [(node, i) for node, i in before if node.index_state in permute]
+    assert len(checked) > 50
+    assert not [(node, i) for node, i in checked if not is_close(permute[node.index_state](before[node, i]), after[node, i])]
 
 
-# How the outputs in the fixture change when the systems are rotated. The others are the same.
-TURNING = {
-    "dipole": "vector",
-    "c.dipole": "vector",
-    "quadrupole": "tensor",
-    "F_E": "vector",
-    "F_T": "vector",
-    "StressForceCalculator.forces": "vector",
-    "StressForceCalculator.stress": "tensor",
+def find_tensor_rank(before, after, matrix):
+    """
+    :return: 0 for a scalar, 1 for a vector, 2 for a tensor, or None if the value doesn't transform like any of these
+    """
+    # Vectors are rows, so they are multiplied by the matrix from the right. The shape decides which ranks are possible.
+    transformed = {0: before}
+    if before.shape[-1:] == (3,):
+        transformed[1] = before @ matrix
+    if before.shape[-2:] == (3, 3):
+        transformed[2] = matrix.T @ before @ matrix
+    if before.shape[-1:] == (9,):  # A flattened tensor
+        transformed[2] = before @ torch.kron(matrix, matrix)
+
+    return next((rank for rank, expected in transformed.items() if is_close(expected, after)), None)
+
+
+# Tensor ranks of the outputs in the fixture. The others are scalars.
+TENSOR_RANKS = {
+    "dipole": 1,
+    "c.dipole": 1,
+    "quadrupole": 2,
+    "F_E": 1,
+    "F_T": 1,
+    "StressForceCalculator.forces": 1,
+    "StressForceCalculator.stress": 2,
 }
 
 
 @ignore_sensitivity_warning
-@pytest.mark.parametrize("determinant", [1, -1], ids=["rotate", "reflect"])
+@pytest.mark.parametrize("determinant", [1, -1], ids=["rotation", "reflection"])
 def test_rotations_and_reflections(example_all_target_nodes, systems, determinant):
-    matrix = torch.linalg.qr(torch.randn(3, 3, generator=torch.Generator().manual_seed(2), dtype=torch.float64))[0]
+    matrix = torch.nn.init.orthogonal_(torch.empty(3, 3, dtype=torch.float64), generator=torch.Generator().manual_seed(2))
+    # The determinant is 1 or -1, and changing the sign of a 3x3 matrix changes the sign of its determinant.
     matrix = matrix * torch.linalg.det(matrix) * determinant
-    kinds = kinds_of_change(example_all_target_nodes, systems, matrix, torch.zeros(4, 3, dtype=torch.float64))
-    assert not [node for node, kind in kinds.items() if "wrong" in kind]
+    transformed = systems | {"coordinates": systems["coordinates"] @ matrix, "cell": systems["cell"] @ matrix}
+
+    before, after = evaluate(example_all_target_nodes, systems), evaluate(example_all_target_nodes, transformed)
+
+    # Everything in the graph must transform in one of the known ways, and the outputs in the expected way.
+    ranks = {key: find_tensor_rank(before[key], after[key], matrix) for key in before}
+    assert not [key for key, rank in ranks.items() if rank is None]
     for node in example_all_target_nodes:
-        assert kinds[node.main_output] == {TURNING.get(node.main_output.name, "same")}
+        assert ranks[node.main_output, 0] == TENSOR_RANKS.get(node.main_output.name, 0)
 
 
 @ignore_sensitivity_warning
 def test_translations(example_all_target_nodes, systems):
-    shift = 5 * torch.randn(4, 3, generator=torch.Generator().manual_seed(3), dtype=torch.float64)
-    kinds = kinds_of_change(example_all_target_nodes, systems, torch.eye(3, dtype=torch.float64), shift)
+    # Each system moves by its own vector, and blank atoms move too.
+    shift = 5 * torch.randn(4, 1, 3, generator=torch.Generator().manual_seed(3), dtype=torch.float64)
+    translated = systems | {"coordinates": systems["coordinates"] + shift}
+
+    before, after = evaluate(example_all_target_nodes, systems), evaluate(example_all_target_nodes, translated)
+
+    changed = {node.name for node, i in before if not is_close(before[node, i], after[node, i])}
+    positions = {"coordinates[IdxType.Atoms]", "Strain_inducer.strained_coordinates"}
     # The moments of systems which are not neutral depend on the origin.
-    assert {node.name for node, kind in kinds.items() if "wrong" in kind} == {"dipole", "quadrupole"}
-    for node in example_all_target_nodes:
-        if node.main_output.name not in ("dipole", "quadrupole"):
-            assert kinds[node.main_output] == {"same"}
+    assert changed == positions | {"dipole", "quadrupole"}
