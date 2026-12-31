@@ -58,10 +58,10 @@ def standard_step_fn(optimizer, model, loss, batch_inputs, batch_targets):
     # The extra .mean call here deals with an edge case for multi-GPU DataParallel with scalar outputs
     batch_train_loss = loss(*batch_model_outputs, *batch_targets)[0].mean()
 
-    batch_train_loss.backward()
-    # Checking after the backward pass lets a GPU keep working while we wait for the loss.
+    # The check makes the CPU wait for the GPU. In our timings, this cost less here than after the backward pass.
     if not batch_train_loss.isfinite():
         diagnose_loss(model, loss, batch_inputs, batch_model_outputs, batch_targets)
+    batch_train_loss.backward()
     optimizer.step()
     return batch_model_outputs
 
@@ -72,16 +72,16 @@ def twostep_step_fn(optimizer, model, loss, batch_inputs, batch_targets):
 
     batch_model_outputs = model(*batch_inputs)
     batch_train_loss = loss(*batch_model_outputs, *batch_targets)[0].mean()
-    batch_train_loss.backward()
     if not batch_train_loss.isfinite():
         diagnose_loss(model, loss, batch_inputs, batch_model_outputs, batch_targets)
+    batch_train_loss.backward()
     optimizer.first_step(zero_grad=True)
 
     batch_model_outputs_2 = model(*batch_inputs)
     batch_train_loss_2 = loss(*batch_model_outputs_2, *batch_targets)[0].mean()
-    batch_train_loss_2.backward()
     if not batch_train_loss_2.isfinite():
         diagnose_loss(model, loss, batch_inputs, batch_model_outputs_2, batch_targets)
+    batch_train_loss_2.backward()
     optimizer.second_step(zero_grad=True)
     return batch_model_outputs
 
@@ -94,12 +94,12 @@ def closure_step_fn(optimizer, model, loss, batch_inputs, batch_targets):
         optimizer.zero_grad(set_to_none=True)
         batch_model_outputs = model(*batch_inputs)
         batch_train_loss = loss(*batch_model_outputs, *batch_targets)[0].mean()
-        batch_train_loss.backward()
         if return_outputs is None:
             return_outputs = batch_model_outputs
             # Later evaluations can be part of a line search, which recovers from steps that are too large.
             if not batch_train_loss.isfinite():
                 diagnose_loss(model, loss, batch_inputs, batch_model_outputs, batch_targets)
+        batch_train_loss.backward()
         return batch_train_loss
 
     optimizer.step(closure)
