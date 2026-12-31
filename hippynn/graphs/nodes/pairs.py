@@ -60,6 +60,12 @@ class PeriodicPairIndexer(AutoModule, ExpandParents,  PeriodicPairOutputs, PairI
         super().__init__(name, parents, dist_hard_max=dist_hard_max, **kwargs)
 
 class SparsePairIndexer(PeriodicPairIndexer):
+    """
+    Node for finding pairs in periodic systems with a cell list. This is the best choice in most cases, and the default of networks.
+
+    The time and memory grow linearly with the number of atoms. The cells can have any shape and size.
+    """
+
     auto_module_class = pairs_modules.SparsePairIndexer
 
 class Memory:
@@ -364,9 +370,10 @@ class NumpyDynamicPairs(_DispatchNeighbors):
 
 class DynamicPeriodicPairs(_DispatchNeighbors):
     """
-    Node for finding pairs in arbitrary periodic boundary conditions.
-    Note: This will often be slower than PeriodicPairIndexer, but more general.
-    If the speed is a concern, consider precomputing pairs with experiment.assembly.precompute_pairs
+    Node for finding pairs in periodic systems, one system at a time. The cells can have any shape and size.
+
+    This compares all atoms of a system with each other. It may be faster than :class:`SparsePairIndexer` for a single small system,
+    but it is slow for batches, and needs much more time and memory for large systems.
     """
 
     auto_module_class = pairs_modules.TorchNeighbors
@@ -374,7 +381,7 @@ class DynamicPeriodicPairs(_DispatchNeighbors):
 class KDTreePairs(_DispatchNeighbors):
     '''
     Node for finding pairs under periodic boundary conditions using Scipy's KD Tree algorithm. 
-    Cell must be orthorhombic.
+    Cell must be orthorhombic, with all sides longer than twice the cutoff.
     '''
     auto_module_class = pairs_modules.dispatch.KDTreeNeighbors
 
