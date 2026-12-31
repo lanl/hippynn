@@ -25,6 +25,30 @@ ignore_pin_memory_mps_warning = pytest.mark.filterwarnings("ignore:.*pin_memory.
 ignore_registry_mismatch_warning = pytest.mark.filterwarnings("ignore:Registry round-trip mismatch")
 
 
+# Tests which don't run by default. Each option runs only its own tests.
+OPTIONAL_TESTS = {
+    "slop": "--slop",
+}
+
+
+def pytest_addoption(parser):
+    parser.addoption("--slop", action="store_true", help="only run the tests in tests/slop, written by AI assistants")
+
+
+def pytest_ignore_collect(collection_path, config):
+    # Pytest doesn't ask this about files and folders which are named on the command line, so those always run.
+    chosen = [name for name, option in OPTIONAL_TESTS.items() if config.getoption(option)]
+    if chosen:
+        ignore = collection_path.name not in chosen
+    else:
+        ignore = collection_path.name in OPTIONAL_TESTS
+
+    # Only choose between the files and folders directly in tests. None leaves the decision to pytest.
+    if ignore and collection_path.parent == Path(__file__).parent:
+        return True
+    return None
+
+
 @pytest.fixture
 def network_parameters():
     return {

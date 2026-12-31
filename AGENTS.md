@@ -6,6 +6,8 @@ existing code, so when this file and a nearby module disagree, follow the module
 Each directory of the source code has its own `AGENTS.md`, and so do `tests` and `docs`. Read the one where you work, and those above it.
 Skills, step-by-step guides for common jobs, are in `.claude/skills`.
 
+New tests written by AI assistants go in `tests/slop/` by default, not in the main suite. Read `tests/AGENTS.md` for the details.
+
 ## Setup and commands
 
 Needs Python 3.14 or later. Run these from the top of the repository:
@@ -13,7 +15,8 @@ Needs Python 3.14 or later. Run these from the top of the repository:
 ```bash
 pip install torch                                 # or a build for your GPU, see pytorch.org
 pip install -e ".[tests]"                         # or ".[full]" for all optional packages
-pytest                                            # all tests
+pytest                                            # the main suite
+pytest --slop                                     # only the tests written by AI assistants, in tests/slop
 pytest tests/test_run_nodes.py -k predictor       # one file, some tests
 pytest -m "not slow"                              # without the slow ones
 pip install ".[docs]" && cd docs && make html_all # documentation
@@ -33,6 +36,7 @@ Then run the checks of the CI, from `.github/workflows/build.yml`:
 2. `HIPPYNN_USE_CUSTOM_KERNELS=true pytest tests/test_kernels_*.py tests/test_run_nodes.py tests/test_training.py`, with numba installed.
 3. The documentation builds, if you changed it or a docstring.
 4. `pytest tests/test_lammps_interface.py -rs`, if you changed pairs, forces or the LAMMPS interface.
+5. `HIPPYNN_USE_CUSTOM_KERNELS=false pytest --slop`
 
 For a quick check from end to end, train on QM7 with `examples/QM7_example.py`. It loads data, trains, saves, plots and predicts:
 

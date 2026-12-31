@@ -2,10 +2,25 @@
 
 - `tests/test_<subject>.py`, with plain functions named `test_<what is true>`. Shared pieces are fixtures in `conftest.py`.
   Imports of hippynn's parts can go inside of the test.
-- Tests written with an AI assistant go in `tests/slop/`. Only well-chosen, well-justified ones go in the main suite, directly in `tests/`.
-  `pytest --ignore=tests/slop` runs the main suite alone. File names must differ from those in `tests/`.
+- New tests written with an AI assistant go in `tests/slop/`, see below. File names must differ from those in `tests/`.
 - Test what the feature promises: a result that is known exactly, a symmetry, a conserved quantity, agreement between two ways to
   calculate it, a derivative against finite differences. Don't test how it is done, or the text of messages.
 - Use `pytest.mark.parametrize` for variants, and `torch.testing.assert_close` for numbers, in double precision if the tolerance is tight.
 - Tests take about a second. Slower ones are marked with `@pytest.mark.slow`. Tests which need a package or a GPU skip without it.
 - `tests/test_build_nodes.py`, `tests/test_run_nodes.py` and `tests/test_serialization.py` cover all nodes, so add new nodes there.
+
+## The slop folder
+
+AI assistants write tests quickly, and in many cases test in extreme detail without careful enough consideration about the longevity of the test. People have to read and maintain these excessive tests. So tests written by AI agents default to `tests/slop/`. The main suite is in `tests/`, which people have reviewed, deemed important, and rely on.
+
+- If you are an AI assistant, by default put your new test files in `tests/slop/`. Adding a new node to the lists in the main suite is fine.
+- Only propose the best tests to go into the main suite, and get confirmation from the user first. It should be simple to read, and check something that matters to users.
+- When tests in `slop` fail, it might be that the test was too rigid. If your change breaks one, find out why. Don't automatically delete it, but consider whether the library needs a fix or if the test simply reflects changed behavior. If the test needs removal, still ask the user for confirmation first.
+
+## Tests that don't run by default
+
+`pytest` runs the main suite alone. This option runs only its own tests, without the main suite:
+
+- `pytest --slop` runs `tests/slop/`.
+
+Tests also run if you name their file or folder, such as `pytest tests/slop/test_pair_filter.py`. The option is in `conftest.py`.
