@@ -36,27 +36,25 @@ class GradientNode(AutoModule, SingleNode):
 
 class MultiGradientNode(AutoModule, MultiNode):
     """
-    Compute the gradient of a quantity.
+    Compute the gradients of a quantity. The parents are the quantity, followed by each of the coordinates.
     """
 
     auto_module_class = physics_layers.MultiGradient
     auto_module_kwargs = "signs",
 
-
-    def __init__(self, name: str, molecular_energies_parent: Node, generalized_coordinates_parents: tuple[Node], signs: tuple[int], **kwargs):
+    def __init__(self, name, parents, signs, **kwargs):
+        energy, *coordinates = parents
         if isinstance(signs, int):
             signs = (signs,)
-
         self.signs = signs
 
-        parents = molecular_energies_parent, *generalized_coordinates_parents
+        for parent in coordinates:
+            parent.requires_grad = True
 
-        for parent in generalized_coordinates_parents:
-            parent.requires_grad = True        
-
-        self.input_names = tuple((parent.name for parent in parents))
-        self.output_names = tuple((parent.name + "_grad" for parent in generalized_coordinates_parents))
-        self.output_index_states = tuple(parent.index_state for parent in generalized_coordinates_parents)
+        parents = energy.main_output, *coordinates
+        self.input_names = tuple(parent.name for parent in parents)
+        self.output_names = tuple(parent.name + "_grad" for parent in coordinates)
+        self.output_index_states = tuple(parent.index_state for parent in coordinates)
 
         super().__init__(name, parents, signs=signs, **kwargs)
 
@@ -123,12 +121,6 @@ class HessianNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.require_idx_states(IdxType.MolAtom, IdxType.MolAtom, None)
 
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        self._index_state = IdxType.Molecules
-        self.module_kwargs = {}
-        super().__init__(name, parents, module=module, **kwargs)
-
 
 class HVPVectorNode(ExpandParents, AutoModule, SingleNode):
     """
@@ -137,6 +129,7 @@ class HVPVectorNode(ExpandParents, AutoModule, SingleNode):
     input_names = "coordinates", "nonblank"
     index_state = IdxType.MolAtom
     auto_module_class = physics_layers.HVPVector
+    auto_module_kwargs = "vector_type",
 
     @parent_expander.match(PositionsNode)
     def expand_from_positions(self, positions, *, purpose=None, **kwargs):
@@ -146,11 +139,6 @@ class HVPVectorNode(ExpandParents, AutoModule, SingleNode):
     parent_expander.assertlen(2)
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.MolAtom, IdxType.MolAtom)
-
-    def __init__(self, name, parents,  module="auto", vector_type="random", **kwargs):
-        self.module_kwargs = {"vector_type": vector_type}
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 class HVPNode(ExpandParents, AutoModule, MultiNode):
@@ -206,12 +194,6 @@ class HVPNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.MolAtom, IdxType.MolAtom, IdxType.MolAtom, None)
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        self._index_state = IdxType.Molecules
-        self.module_kwargs = {}
-        super().__init__(name, parents, module=module, **kwargs)
-
 
 class TrueHVPNode(ExpandParents, AutoModule, SingleNode):
     """
@@ -223,17 +205,12 @@ class TrueHVPNode(ExpandParents, AutoModule, SingleNode):
 
     @parent_expander.match(Node, HVPVectorNode)
     def expand_from_hessian_and_vector(self, hessian, vector, **kwargs):
-        if hessian._index_state != IdxType.Molecules:
-            raise TypeError(f"Expected Molecules-indexed Hessian, got {hessian._index_state}")
+        if hessian.index_state != IdxType.Molecules:
+            raise TypeError(f"Expected Molecules-indexed Hessian, got {hessian.index_state}")
         return hessian, vector
 
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Molecules, IdxType.MolAtom)
-
-    def __init__(self, name, parents=None, module="auto", **kwargs):
-        self.module_kwargs = {}
-        parents = self.expand_parents(parents, **kwargs)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 class StressForceNode(AutoModule, MultiNode):

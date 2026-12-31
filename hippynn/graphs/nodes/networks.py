@@ -13,47 +13,48 @@ from ... import networks as network_modules
 
 
 class DefaultNetworkExpansion(ExpandParents):
-    parent_expansion_kwargs = {
-        "dist_hard_max": "dist_hard_max",
-        "species_set": "possible_species",
-        "periodic": "periodic",
-        }
+    parent_expansion_kwargs = "periodic",
 
     @parent_expander.match(SpeciesNode, PositionsNode)
     @parent_expander.match(SpeciesNode, PositionsNode, CellNode)
-    def expansion0(self, species, *other_parents, species_set, purpose, **kwargs):
+    def expansion0(self, species, *other_parents, module_kwargs, purpose, **kwargs):
         """
         Finds or sets up a default one-hot encoder if species are passed as first argument.
 
         :return: (encoder,padding_indexer,*other_parents)
 
         """
-        encoder, pidxer = acquire_encoding_padding(species, species_set, purpose=purpose)
+        encoder, pidxer = acquire_encoding_padding(species, module_kwargs["possible_species"], purpose=purpose)
         return (encoder, pidxer, *other_parents)
 
     @parent_expander.match(Encoder, AtomIndexer, PositionsNode)
     @parent_expander.match(Encoder, AtomIndexer, PositionsNode, CellNode)
-    def expansion1(self, encoder, pidxer, positions, cell=None, *, dist_hard_max, periodic, **kwargs):
+    def expansion1(self, encoder, pidxer, positions, cell=None, *, module_kwargs, periodic, **kwargs):
         """
         Setup pair finder if positions and cell are passed with encoding.
 
-        :param periodic: [bool | PairIndexer]: if True, use default pair indexer. if False, use open boundary conditions. If node, use that node for pair indexing.
+        :param periodic: if True, use the default pair indexer. If False, use open boundary conditions.
+         If a class of PairIndexer, build the pair indexer with it. If a PairIndexer node, use that node.
 
         :return: (padding_indexer, pairfinder)
         """
-        if periodic:
+        if periodic is False:
+            assert cell is None, "When providing a cell node, periodic must be set to true"
+        else:
             assert isinstance(cell, CellNode), f"Processsing periodic data requires a cell input (got: {cell})"
 
-            if isinstance(periodic, PairIndexer):
-                pair_cls = periodic
-            elif isinstance(periodic,bool):
-                pair_cls = SparsePairIndexer                
-            pair_parents = (positions, encoder, pidxer, cell)
+        dist_hard_max = module_kwargs["dist_hard_max"]
+        if periodic is False:
+            pairfinder = OpenPairIndexer("PairIndexer", (positions, encoder, pidxer), dist_hard_max=dist_hard_max)
+        elif periodic is True:
+            # The typical path for periodic systems.
+            pairfinder = SparsePairIndexer("PairIndexer", (positions, encoder, pidxer, cell), dist_hard_max=dist_hard_max)
+        elif isinstance(periodic, type):
+            pairfinder = periodic("PairIndexer", (positions, encoder, pidxer, cell), dist_hard_max=dist_hard_max)
         else:
-            assert cell is None, "When providing a cell node, periodic must be set to true"
-            pair_parents = (positions, encoder, pidxer)
-            pair_cls = OpenPairIndexer
-        pairfinder = pair_cls("PairIndexer", pair_parents, dist_hard_max=dist_hard_max)
+            # A pair finder node.
+            pairfinder = periodic
+
         return pidxer, pairfinder
 
     @parent_expander.match(AtomIndexer, PairIndexer)
@@ -69,34 +70,19 @@ class DefaultNetworkExpansion(ExpandParents):
 class _FeatureNodesMixin:
     @property
     def feature_nodes(self):
-        if not hasattr(self, "_feature_nodes"):
-            self._make_feature_nodes()
-        return self._feature_nodes
-
-    def _make_feature_nodes(self):
         """
-        This function can be used on a network to make nodes that refer to the individual feature blocks.
-        We use this function/class to provide backwards compatibility with models that did not have this
-        attribute when created.
-        :param self: the input network, which is modified in-place
-        :return: None
+        Nodes for the individual feature blocks. 
         """
-
-        net_module = self.torch_module
-        n_interactions = net_module.ni
-
-        feature_nodes = []
-
-        index_state = IdxType.Atoms
-        parents = (self,)
-        for i in range(n_interactions + 1):
-            name = f"{self.name}_features_{i}"
-            fnode = IndexNode(name=name, parents=parents, index=i, index_state=index_state)
-            feature_nodes.append(fnode)
-        self._feature_nodes = feature_nodes
+        # dev note: These look like they are made every time, but indexnode caches
+        # instances based on the parent and index, so this will return existing nodes if they
+        # are there.
+        return [
+            IndexNode(f"{self.name}_features_{i}", (self,), index=i, index_state=IdxType.Atoms)
+            for i in range(self.torch_module.ni + 1)
+        ]
 
 
-class Hipnn(AutoModule, DefaultNetworkExpansion,  Network, SingleNode, _FeatureNodesMixin):
+class Hipnn(DefaultNetworkExpansion, AutoModule,  Network, SingleNode, _FeatureNodesMixin):
     """
     Node for HIP-NN neural networks
     """
@@ -118,7 +104,7 @@ class Hipnn(AutoModule, DefaultNetworkExpansion,  Network, SingleNode, _FeatureN
 
 
 
-class HipnnVec(AutoModule, DefaultNetworkExpansion, Network, SingleNode, _FeatureNodesMixin):
+class HipnnVec(DefaultNetworkExpansion, AutoModule, Network, SingleNode, _FeatureNodesMixin):
     """
     Node for HIP-NN-TS neural network, l=2
     """

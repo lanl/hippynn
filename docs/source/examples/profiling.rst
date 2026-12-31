@@ -27,7 +27,7 @@ Simply swap ``setup_and_train`` with ``setup_and_profile``::
     )
 
 
-By default, the function runs only 3 epochs with 5 batches each, temporarily overriding 
+By default, the function runs only 3 epochs with 3 batches each, temporarily overriding 
 your ``max_epochs`` setting. This provides enough data to capture representative performance 
 patterns without the overhead of a full training run.
 
@@ -39,7 +39,7 @@ not available in ``setup_and_train`` to control the profiling behavior::
         database=database,
         setup_params=experiment_params,
         profile_epochs=5,              # Optional: defaults to 3
-        batches_per_epoch=10,          # Optional: defaults to 5
+        batches_per_epoch=10,          # Optional: defaults to 3
         trace_file="my_trace.json",    # Optional: defaults to "profile_trace.json"
     )
 

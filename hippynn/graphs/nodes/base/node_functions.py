@@ -7,6 +7,7 @@ from typing import Optional, Tuple
 
 import torch
 from .. import _debprint
+from ...indextypes.type_def import IdxType
 from ...._deprecations import _DeprecatedNamesMixin
 
 DEFAULT_WHY_DESC = "<purpose not specified>"
@@ -23,6 +24,11 @@ class _NodeFunctions(_DeprecatedNamesMixin):
     """
     input_names = NotImplemented
     torch_module: Optional[torch.nn.Module] = None
+    index_state = IdxType.Unlabeled
+
+    # Empty until __init__ connects the node to the graph.
+    parents = ()
+    children = ()
 
     _DEPRECATED_NAMES = {
         "_input_names" : "input_names",
@@ -239,10 +245,11 @@ def find_relatives(node_or_nodes, constraint_key, ancestors=True, descendants=Tr
     """
 
     if isinstance(constraint_key, type):
+        missing = f"No {constraint_key.__name__} node"
         # We must bind the constraint key to a name within the lambda -- search_type
         constraint_key = lambda node, *, search_type=constraint_key: isinstance(node, search_type)
     elif callable(constraint_key):
-        pass
+        missing = "No node satisfying the constraint"
     else:
         raise ValueError("constraint must be a type or callable filter function")
 
@@ -258,7 +265,7 @@ def find_relatives(node_or_nodes, constraint_key, ancestors=True, descendants=Tr
         _debprint("Node not found, all relatives:")
         for n in relatives:
             _debprint(n)
-        raise NodeNotFound("({}) Missing: Could not automatically find satisfying node in graph.".format(why_desc))
+        raise NodeNotFound("({}) Missing: {} was found in the graph.".format(why_desc, missing))
 
     return candidates
 

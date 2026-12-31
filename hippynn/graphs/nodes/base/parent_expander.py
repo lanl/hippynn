@@ -16,7 +16,7 @@ from .. import _debprint
 
 from ...indextypes import index_type_coercion, get_reduced_index_state
 from . import Node
-from typing import Dict, Union, Tuple, Optional
+from typing import Tuple
 
 
 @contextlib.contextmanager
@@ -33,12 +33,7 @@ def temporary_parents(child, parents):
     """
     # Raise error if this is called on an already-build child.
     # (This function could be refactored to deal with this case... delicately.)
-    assert not hasattr(child, "children"), "Temporary connection to node requires that it is not initialized."
-
-    if hasattr(child, "parents"):
-        old_parents = child.parents
-    else:
-        old_parents = None  # No parents!
+    assert child.parents == (), "Temporary connection to node requires that it is not initialized."
 
     parents_set = set(parents)  # don't iterate over the same thing twice.
     disconnect_child_set = set()
@@ -51,20 +46,15 @@ def temporary_parents(child, parents):
                 p.children = (*p.children, child)
                 disconnect_child_set.add(p)
         child.parents = tuple(parents_set)
-        child.children = ()
         yield
     finally:
         for p in disconnect_child_set:
             p.children = tuple(c for c in p.children if c is not child)
 
-        if old_parents is not None:  # non-empty
-            child.parents = old_parents
-        else:
-            del child.parents
-        del child.children
+        child.parents = ()
 
 
-class TupleTypeMismatch(Exception):
+class TupleTypeMismatch(TypeError):
     pass
 
 
@@ -139,6 +129,38 @@ class ParentExpander:
             return matchfn
 
         return inner
+
+    def modify_kwargs_with_match(self, *form):
+        """
+        Decorator: like ``modify_kwargs``, but only applied if the parents match the form.
+        ``setdefault`` keeps the value if the user gave one::
+
+            @parent_expander.modify_kwargs_with_match(Network)
+            def find_feature_sizes(self, net, **kwargs):
+                kwargs.setdefault("feature_sizes", net.torch_module.feature_sizes)
+                return kwargs
+        """
+
+        def inner(fn):
+            self.matches = *self.matches, KwargsTransformer(form, fn)
+            return fn
+
+        return inner
+
+    def modify_kwargs(self, fn):
+        """
+        Decorator: the applied function returns new keyword arguments, and leaves the parents as they are.
+
+        Use it to find settings in the parents. The function gets the current parents and the keyword arguments of the node.
+        Later steps and the next ``__init__`` get the new ones. List settings of the module in ``auto_module_kwargs``::
+
+            @parent_expander.modify_kwargs
+            def count_parents(self, *parents, **kwargs):
+                kwargs["n_parents"] = len(parents)
+                return kwargs
+        """
+        self.matches = *self.matches, KwargsTransformer(AlwaysMatch, fn)
+        return fn
 
     def matchlen(self, length):
         """
@@ -313,12 +335,39 @@ class FormTransformer(FormHandler):
         _debprint("Match function:", self.fn)
         _debprint("Supplied kwargs:", kwargs)
         if purpose is None:
-            purpose = "{}: Expanding parents {} based on form {}".format(type(self), parents, self.form)
+            purpose = f"expanding the parents of {type(node_self).__name__}"
         with temporary_parents(node_self, parents):
             # We have to pass self here explicitly because the form handler stores unbound functions.
             new_parents = self.fn(node_self, *parents, purpose=purpose, **kwargs)
         return new_parents
-        ### Note: used to exception chain here, was too verbose.
+
+
+class KwargsTransformer(FormTransformer):
+    """
+    Changes the keyword arguments during expansion.
+    The parent set is unchanged.
+    """
+
+    def add_class_doc(self):
+        if self.form is AlwaysMatch:
+            doc = f"Updates the keyword arguments with {self.fn.__name__}"
+        else:
+            doc = f"If matching {format_form_name(self.form)}, then update the keyword arguments with {self.fn.__name__}"
+        return doc
+
+    def __call__(self, node_self, *parents, purpose=None, **kwargs):
+        try:
+            _assert_tupleform(parents, self.form)
+        except TupleTypeMismatch:
+            _debprint("Didn't pass form!")
+            new_kwargs = kwargs
+        else:
+            with temporary_parents(node_self, parents):
+                found_kwargs = self.fn(node_self, *parents, purpose=purpose, **kwargs)
+            # Keep the others: a step doesn't return the arguments that it lists by name.
+            new_kwargs = kwargs | found_kwargs
+            new_kwargs.pop("purpose", None)  # Describes the expansion, and is not a setting.
+        return new_kwargs
 
 
 class IndexFormTransformer(FormTransformer):
@@ -386,10 +435,7 @@ class FormAssertion(FormHandler):
 
     def __call__(self, self_cls, *parents, **kwargs):
         _debprint("Attempting Assertion", self)
-        try:
-            _assert_tupleform(parents, self.form)
-        except TupleTypeMismatch as ee:
-            raise TypeError("Input does not meet required form: \nInput: {} \nForm: {}".format(parents, self)) from ee
+        _assert_tupleform(parents, self.form)
         return parents
 
     def __repr__(self):
@@ -446,42 +492,24 @@ def _append_docs(cls):
 
 class ExpandParents(metaclass=ExpandParentMeta):
     """
-    Keyword Argument sources (lower precedence first):
+    The steps of the expansion get all keyword arguments of the node. Steps with ParentExpander.modify_kwargs can change
+    them, and the result goes to the next __init__. Put this class before AutoModule, which builds the module from them.
 
-        - expansion_kwargs argument to init.
-        - kwarg-source pairs from self.parent_expansion_kwargs,
-          where the value for the source is popped from the kwargs to the node.
-        - self.module_kwargs.
-
-    If self.parent_expansion_kwargs is not a dictionary it will be interpreted as
-        a list of keys for an identity key-value mapping.
-
+    List the names of keyword arguments that are only for the expansion in parent_expansion_kwargs. They don't go to the
+    next __init__.
     """
 
     parent_expander: ParentExpander
-    parent_expansion_kwargs: Optional[Union[Tuple[str], Dict[str, str]]] = None
+    parent_expansion_kwargs: Tuple[str, ...] = ()
 
     def __init__(self, name, parents, *args, **kwargs):
 
-        expansion_kwargs = kwargs.pop("expansion_kwargs", {})
+        parents, kwargs = self.expand_parents(parents, **kwargs)
 
-        parent_expansion_kwargs = getattr(self, "parent_expansion_kwargs")
-        if parent_expansion_kwargs is None:
-            parent_expansion_kwargs = {}
-        elif not isinstance(parent_expansion_kwargs, dict):
-            # Assume list of keys-values which are identical.
-            parent_expansion_kwargs = dict(zip(parent_expansion_kwargs, parent_expansion_kwargs))
+        # These are kwargs that are "eaten" by the parent expander.
+        for k in self.parent_expansion_kwargs:
+            kwargs.pop(k, None)
 
-        for k, v in parent_expansion_kwargs.items():
-            if v in kwargs:
-                expansion_kwargs[k] = kwargs.pop(v)
-
-        if getattr(self, "module_kwargs", None) is not None:
-            for k, v in parent_expansion_kwargs.items():
-                if v in self.module_kwargs:
-                    expansion_kwargs[k] = self.module_kwargs[v]
-
-        parents = self.expand_parents(parents, **expansion_kwargs)
         super().__init__(name, parents, *args, **kwargs)
 
     def __init_subclass__(cls, **kwargs):
@@ -510,8 +538,14 @@ class ExpandParents(metaclass=ExpandParentMeta):
             return super().__getattr__(item)
 
     def expand_parents(self, parents, *, purpose=None, **kwargs):
+        """
+        Apply the steps of the expansion.
+
+        :return: the new parents, and the keyword arguments with the changes from the steps that modify them
+        """
         if isinstance(parents, Node):
             parents = (parents,)
+        given_parents = parents
         for form_handler in self.parent_expander:
             _debprint("Processing form:")
             _debprint("\tForm:", form_handler.form)
@@ -519,10 +553,22 @@ class ExpandParents(metaclass=ExpandParentMeta):
             _debprint("\t\tkwargs:", kwargs)
             # We have to pass self here explicitly because the form handler stores unbound functions,
             # rather than bound methods.
-            ### Note: used to exception chain here, was too verbose.
-            parents = form_handler(self, *parents, purpose=purpose, **kwargs)
+            try:
+                if isinstance(form_handler, KwargsTransformer):
+                    kwargs = form_handler(self, *parents, purpose=purpose, **kwargs)
+                else:
+                    parents = form_handler(self, *parents, purpose=purpose, **kwargs)
+            except Exception as ee:
+                # Describe the step, and let the original error continue. Raising a new one here makes long tracebacks.
+                ee.add_note(
+                    f"Raised while expanding the parents of {type(self).__name__}.\n"
+                    f"  Given parents: {given_parents}\n"
+                    f"  Current parents: {parents}\n"
+                    f"  Step: {form_handler.add_class_doc()}"
+                )
+                raise
 
-        return parents
+        return parents, kwargs
 
 
 def __getattr__(name: str):

@@ -71,9 +71,18 @@ try:
     import seqm
 except ImportError:
     pass
+except Exception as eee:
+    import warnings
+
+    warnings.warn(f"PYSEQM was not importable due to exception: {eee!r}")
 else:
     del seqm
-    from .interfaces import pyseqm_interface
+    try:
+        from .interfaces import pyseqm_interface
+    except Exception as eee:
+        import warnings
+
+        warnings.warn(f"PYSEQM interface was not importable due to exception: {eee!r}")
 
 # Submodules that require lammps
 try:

@@ -34,7 +34,7 @@ class OneHotEncoder(AutoModule, Encoder, MultiNode):
         super().__init__(name, parents, species_set=species_set, module=module, **kwargs)
 
 
-class PaddingIndexer(AtomIndexer, AutoModule, ExpandParents, MultiNode, _DeprecatedNamesMixin):
+class PaddingIndexer(AtomIndexer, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
     """
     Node for building information to convert from
     SysAtom to Atom index state.
@@ -62,10 +62,6 @@ class PaddingIndexer(AtomIndexer, AutoModule, ExpandParents, MultiNode, _Depreca
 
     parent_expander.assertlen(2)
 
-    def __init__(self, name, parents, *args, **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, *args, **kwargs)
-
 
 class AtomReIndexer(ExpandParents, AutoModule, SingleNode):
     """
@@ -86,10 +82,6 @@ class AtomReIndexer(ExpandParents, AutoModule, SingleNode):
 
     parent_expander.assertlen(2)
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
-
 
 class AtomDeIndexer(ExpandParents, AutoModule, SingleNode):
     """
@@ -109,10 +101,6 @@ class AtomDeIndexer(ExpandParents, AutoModule, SingleNode):
         return features.main_output, system_index, atom_index, n_mol, n_atom
 
     parent_expander.assertlen(5)
-
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 class QuadUnpackNode(AutoModule, SingleNode):
@@ -153,10 +141,6 @@ class SysMaxOfAtomsNode(ExpandParents, AutoModule, SingleNode):
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Atoms, None, None)
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
-
 
 def acquire_encoding_padding(search_nodes, species_set, purpose=None):
     """
@@ -172,19 +156,25 @@ def acquire_encoding_padding(search_nodes, species_set, purpose=None):
     """
     try:
         encoder = find_unique_relative(search_nodes, Encoder, why_desc=purpose)
-    except NodeNotFound:
+    except NodeNotFound as ee:
         if species_set is None:
             raise ValueError(
                 "Building encode and padder requires a species_set, but a species set is not specified,"
                 " Make an encoder for the needed species node e.g. using the command: \n"
                 "`encoder = OneHotEncoder('OneHot', species_node, species_set=species_set)`.\n"
-            )
+            ) from ee
+        encoder = None
+
+    if encoder is None:
         species_node = find_unique_relative(search_nodes, SpeciesNode, why_desc=purpose)
         encoder = OneHotEncoder("OneHot", (species_node,), species_set=species_set)
 
     try:
         pidxer = find_unique_relative(search_nodes, PaddingIndexer, why_desc=purpose)
     except NodeNotFound:
+        pidxer = None
+
+    if pidxer is None:
         pidxer = PaddingIndexer("PaddingIndexer", (encoder.encoding, encoder.nonblank))
 
     return encoder, pidxer
@@ -202,15 +192,16 @@ class FuzzyHistogrammer(AutoModule, SingleNode):
     auto_module_kwargs = "length", "vmin", "vmax"
 
     def __init__(self, name, parents, length, vmin, vmax, module="auto", **kwargs):
-        self.output_index_state = parents[0].index_state
+        self.index_state = parents[0].index_state
         super().__init__(name, parents, length=length, vmin=vmin, vmax=vmax, module=module, **kwargs)
 
-class SpeciesIndexer(AutoModule, SingleNode, ExpandParents):
+class SpeciesIndexer(ExpandParents, AutoModule, SingleNode):
     """
     Separate an atom-wise tensor into sub-tensors for each species.
     """
     input_names = "input_values", "onehot_encoding"
     auto_module_class = index_modules.SpeciesIndexer
+    parent_expansion_kwargs = "species_set",
     index_state = IdxType.Atoms
 
 
@@ -239,8 +230,7 @@ class SpeciesIndexer(AutoModule, SingleNode, ExpandParents):
     parent_expander.require_idx_states(IdxType.Atoms, IdxType.Atoms)
 
     def __init__(self, name, parents, *args, module="auto", species_set=None, **kwargs):
-        parents = self.expand_parents(parents, species_set=species_set)
-        super().__init__(name, parents, *args, module=module, **kwargs)
+        super().__init__(name, parents, *args, module=module, species_set=species_set, **kwargs)
 
         nonzero_species = [species for species in self.species_set if species != 0]
         self.species_to_idx = {species: idx for idx, species in enumerate(nonzero_species)}

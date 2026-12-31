@@ -252,10 +252,10 @@ def calculate_min_dists(
     >>> db.arr_dict = {k:v[~low_distance_system] for k,v in db.arr_dict.items()}
 
     .. Note::
-       The cutoff radius ``dist_hard_max`` should be set large enough such that each atom is expected
-       to have at least one neighbor. If an atom has no neighbors, its min_dist will be set to the
-       largest distance found in the current *batch*.
-       If an entire system has no neighbors, the minimum distance will be set to zero.
+       The cutoff radius ``dist_hard_max`` should be set large enough such that each system is expected
+       to have at least one pair of atoms within it. If a system has no pairs, its minimum distance will be
+       set to the largest distance between neighbors found in the current *batch*.
+       If no system in the batch has pairs, the minimum distances will be set to zero.
 
     :param array_dict: dictionary mapping strings to tensors/numpy arrays
     :param dist_hard_max: maximum distance to search

@@ -127,6 +127,8 @@ def setup_and_train(
         The training loop will capture KeyboardInterrupt exceptions to abort the experiment early.
         If you would like to gracefully kill training programmatically, see :func:`train_model` with callbacks argument.
     .. Note::
+        Training stops with a FloatingPointError if the training loss is NaN or infinite.
+    .. Note::
         Saves files in the active directory; recommend you switch
         to a fresh directory with a descriptive name for your experiment.
 
@@ -483,14 +485,18 @@ def training_loop(
         epoch_run_time = timeit.default_timer()
         train_generator = database.make_generator("train", "train", batch_size=controller.batch_size)
 
-        for batch in tools.progress_bar(train_generator, desc="Training Batches", unit="batch"):
+        for batch_idx, batch in enumerate(tools.progress_bar(train_generator, desc="Training Batches", unit="batch")):
 
             batch = [item.to(device=device, non_blocking=True) for item in batch]
             batch_inputs = batch[:n_inputs]
             batch_targets = batch[-n_targets:]
             batch_targets = [x.requires_grad_(False) for x in batch_targets]
 
-            batch_model_outputs = step_function(optimizer, model, loss, batch_inputs, batch_targets)
+            try:
+                batch_model_outputs = step_function(optimizer, model, loss, batch_inputs, batch_targets)
+            except FloatingPointError as error:
+                error.add_note(f"This happened in epoch {epoch}, batch {batch_idx}.")
+                raise
 
             if batch_callbacks:
                 for cb in batch_callbacks:
@@ -596,7 +602,7 @@ def setup_and_profile(
     :param database: see :func:`train_model`
     :param setup_params: see :func:`setup_training`
     :param profile_epochs: Number of epochs to profile (default: 3)
-    :param batches_per_epoch: Number of batches per epoch to profile (default: 5)
+    :param batches_per_epoch: Number of batches per epoch to profile (default: 3)
     :param trace_file: Output path for Chrome trace file (default: "profile_trace.json")
 
     :return: Path to the saved trace file

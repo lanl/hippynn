@@ -24,7 +24,7 @@ class ExternalNeighbors(_PairIndexer):
             cell = cell.squeeze(0)
             
         atom_coordinates = coordinates[real_atoms]
-        paircoord = atom_coordinates[pair_second] - atom_coordinates[pair_first] + shifts.to(cell.dtype) @ cell
+        paircoord = atom_coordinates[pair_first] - atom_coordinates[pair_second] - shifts.to(cell.dtype) @ cell
         distflat = paircoord.norm(dim=1)
         # We filter the lists to only send forward relevant pairs (those with distance under cutoff), improving performance.   
         return filter_pairs(self.dist_hard_max, distflat, pair_first, pair_second, paircoord)
@@ -43,33 +43,52 @@ class PairReIndexer(torch.nn.Module):
 
 
 class PairDeIndexer(torch.nn.Module):
-    def forward(self, features, system_index, atom_index, n_systems, n_atoms_max, pair_first, pair_second):
-        system_pair_index = system_index[pair_first]
-        absolute_first = atom_index[pair_first]
-        absolute_second = atom_index[pair_second]
+    """
+    Convert values of pairs to the padded form, which has one place for each two atoms of a system.
 
+    In a periodic system, several images of a pair can share a place. The value of the nearest image is kept.
+    """
+
+    def forward(self, features, system_index, atom_index, n_systems, n_atoms_max, pair_first, pair_second, pair_dist):
         if features.ndimension() == 1:
             features = features.unsqueeze(-1)
-        featshape = features.shape[1:]
-        out_shape = (n_systems, n_atoms_max, n_atoms_max, *featshape)
 
-        result = torch.zeros(*out_shape, device=features.device, dtype=features.dtype)
-        result[system_pair_index, absolute_first, absolute_second] = features
-        return result
+        # Find the nearest pair of each place explicitly. Assigning several values to one place has no defined order.
+        n_pairs = len(pair_dist)
+        order = torch.argsort(pair_dist, stable=True)
+        place = (system_index[pair_first] * n_atoms_max + atom_index[pair_first]) * n_atoms_max + atom_index[pair_second]
+        nearest = torch.full((n_systems * n_atoms_max**2,), n_pairs, device=place.device)
+        nearest.scatter_reduce_(0, place[order], torch.arange(n_pairs, device=place.device), "amin")
+        has_pair = nearest < n_pairs
+
+        result = torch.zeros(len(nearest), *features.shape[1:], device=features.device, dtype=features.dtype)
+        result[has_pair] = features[order[nearest[has_pair]]]
+        return result.reshape(n_systems, n_atoms_max, n_atoms_max, *features.shape[1:])
 
 
 class MolPairSummer(torch.nn.Module):
     def forward(self, pairfeatures, system_index, n_systems, pair_first):
         pair_mol = system_index[pair_first]
-        if pairfeatures.shape[0] == 1:
-            feat_shape = (1,)
-            pairfeatures.unsqueeze(-1)
-        else:
-            feat_shape = pairfeatures.shape[1:]
-        out_shape = (n_systems, *feat_shape)
+        out_shape = (n_systems, *pairfeatures.shape[1:])
         result = torch.zeros(out_shape, device=pairfeatures.device, dtype=pairfeatures.dtype)
         result.index_add_(0, pair_mol, pairfeatures)
         return result
+
+
+def count_repeated_pairs(pair_first, pair_second):
+    """
+    Number the images of each pair of atoms.
+
+    :param pair_first: index of the first atom of each pair
+    :param pair_second: index of the second atom of each pair
+    :return: for each pair, the number of earlier entries with the same two atoms
+    """
+    _, pair_index, counts = torch.unique(torch.stack([pair_first, pair_second]), dim=1, return_inverse=True, return_counts=True)
+    order = torch.argsort(pair_index, stable=True)
+    starts = torch.cumsum(counts, dim=0) - counts
+    image_index = torch.empty_like(pair_index)
+    image_index[order] = torch.arange(len(pair_index), device=pair_index.device) - starts[pair_index[order]]
+    return image_index
 
 
 class PairCacher(torch.nn.Module):
@@ -91,6 +110,9 @@ class PairCacher(torch.nn.Module):
 
         n_offsets = (2 * self.n_images + 1) ** 3
 
+        if offset_index is None:
+            offset_index = count_repeated_pairs(pair_first, pair_second)
+
         # Reorder the indices
         order = offset_index + n_offsets * (psabs + n_atoms_max * (pfabs + n_atoms_max * mol))
         order = torch.argsort(order)
@@ -105,15 +127,16 @@ class PairCacher(torch.nn.Module):
         values = cell_offsets
         size = (n_systems, n_atoms_max, n_atoms_max, n_offsets, 3)
         s = torch.sparse_coo_tensor(
-            indices=indices, values=values, size=size, dtype=torch.int, device=pair_first.device
+            indices=indices, values=values, size=size, dtype=torch.int, device=pair_first.device, check_invariants=True
         )
         s = s.coalesce()
         return s
 
 
 class PairUncacher(torch.nn.Module):
-    def __init__(self, n_images=1):
+    def __init__(self, n_images=1, dist_hard_max=None):
         super().__init__()
+        self.dist_hard_max = dist_hard_max
         self.set_images(n_images=n_images)
 
     def set_images(self, n_images):
@@ -121,8 +144,6 @@ class PairUncacher(torch.nn.Module):
 
     def forward(self, sparse, coordinates, cell, real_atoms, inv_real_atoms, n_atoms_max, n_systems):
 
-        if not sparse.is_sparse:
-            sparse = sparse.to_sparse(sparse_dim=4)
         sparse = sparse.coalesce()
         index = sparse.indices()
         values = sparse.values()

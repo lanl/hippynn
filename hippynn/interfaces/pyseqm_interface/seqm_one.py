@@ -1,8 +1,7 @@
-import seqm
 import torch
 from seqm.seqm_functions.fock import fock
 from seqm.seqm_functions.hcore import hcore
-from seqm.seqm_functions.diag import sym_eig_trunc1
+from seqm.seqm_functions.diag import sym_eig_trunc
 from seqm.basics import Hamiltonian, Energy
 
 
@@ -10,68 +9,48 @@ class Hamiltonian_One(Hamiltonian):
     def __init__(self, seqm_parameters):
         super().__init__(seqm_parameters)
 
-    def forward(
-        self,
-        const,
-        molsize,
-        nHeavy,
-        nHydro,
-        nOccMO,
-        Z,
-        maskd,
-        mask,
-        atom_molid,
-        pair_molid,
-        idxi,
-        idxj,
-        ni,
-        nj,
-        xij,
-        rij,
-        parameters,
-        P0,
-    ):
-        beta = torch.cat((parameters["beta_s"].unsqueeze(1), parameters["beta_p"].unsqueeze(1)), dim=1)
-        nmol = nOccMO.shape[0]
-        zetas = parameters["zeta_s"]
-        zetap = parameters["zeta_p"]
-        uss = parameters["U_ss"]
-        upp = parameters["U_pp"]
-        gss = parameters["g_ss"]
-        gsp = parameters["g_sp"]
-        gpp = parameters["g_pp"]
-        gp2 = parameters["g_p2"]
-        hsp = parameters["h_sp"]
-        M, w = hcore(
-            const,
-            nmol,
-            molsize,
-            maskd,
-            mask,
-            idxi,
-            idxj,
-            ni,
-            nj,
-            xij,
-            rij,
-            Z,
-            zetas,
-            zetap,
-            uss,
-            upp,
-            gss,
-            gpp,
-            gp2,
-            hsp,
-            beta,
+    def forward(self, molecule, themethod, P0=None):
+        if molecule.has_d:
+            raise NotImplementedError("Evaluating a given density matrix is not implemented with d orbitals")
+
+        parameters = molecule.parameters
+        M, w, rho0xi, rho0xj, riXH, ri = hcore(molecule)
+        F = fock(
+            molecule.nmol,
+            molecule.molsize,
+            P0,
+            M,
+            molecule.maskd,
+            molecule.mask,
+            molecule.idxi,
+            molecule.idxj,
+            w,
+            W=None,  # Only used with d orbitals, like the exponents and F0SD, G2SD below.
+            gss=parameters["g_ss"],
+            gpp=parameters["g_pp"],
+            gsp=parameters["g_sp"],
+            gp2=parameters["g_p2"],
+            hsp=parameters["h_sp"],
+            has_d=False,
+            zetas=None,
+            zetap=None,
+            zetad=None,
+            Z=molecule.Z,
+            F0SD=None,
+            G2SD=None,
         )
-        F = fock(nmol, molsize, P0, M, maskd, mask, idxi, idxj, w, gss, gpp, gsp, gp2, hsp)
-        Hcore = M.reshape(nmol, molsize, molsize, 4, 4).transpose(2, 3).reshape(nmol, 4 * molsize, 4 * molsize)
+        n_orbitals = 4 * molecule.molsize
+        Hcore = (
+            M.reshape(molecule.nmol, molecule.molsize, molecule.molsize, 4, 4)
+            .transpose(2, 3)
+            .reshape(molecule.nmol, n_orbitals, n_orbitals)
+        )
         if self.eig:
-            e, v = sym_eig_trunc1(F, nHeavy, nHydro, nOccMO, eig_only=True)
-            return F, e, P0, Hcore, w, None, None
+            e, v = sym_eig_trunc(F, molecule.nHeavy, molecule.nHydro, molecule.nocc, eig_only=True)
         else:
-            return F, None, P0, Hcore, w, None, None
+            e, v = None, None
+        charge, notconverged = None, None
+        return F, e, P0, Hcore, w, charge, rho0xi, rho0xj, riXH, ri, notconverged, v
 
 
 class Energy_One(Energy):
@@ -80,7 +59,7 @@ class Energy_One(Energy):
         self.hamiltonian = Hamiltonian_One(seqm_parameters)
 
 
-from hippynn.interfaces.pyseqm_interface.seqm_modules import SEQM_Energy, SEQM_All, pack_par
+from hippynn.interfaces.pyseqm_interface.seqm_modules import SEQM_Energy, SEQM_All, make_molecule, pack_par
 
 
 class SEQM_One_Energy(SEQM_Energy):
@@ -90,11 +69,10 @@ class SEQM_One_Energy(SEQM_Energy):
 
     def forward(self, par_atom, coordinates, species, single_particle_density_matrix):
         learned_parameters = pack_par(self, species, par_atom)
+        molecule = make_molecule(self.energy, self.const, coordinates, species, learned_parameters)
 
         Etot_m_Eiso, Etot = self.energy(
-            self.const,
-            coordinates,
-            species,
+            molecule,
             learned_parameters=learned_parameters,
             all_terms=True,
             P0=single_particle_density_matrix,
@@ -109,11 +87,10 @@ class SEQM_One_All(SEQM_All):
 
     def forward(self, par_atom, coordinates, species, single_particle_density_matrix):
         learned_parameters = pack_par(self, species, par_atom)
+        molecule = make_molecule(self.energy, self.const, coordinates, species, learned_parameters)
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const,
-            coordinates,
-            species,
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e_gap, e, P, charge, notconverged = self.energy(
+            molecule,
             learned_parameters=learned_parameters,
             all_terms=True,
             P0=single_particle_density_matrix,
@@ -157,6 +134,8 @@ class SEQM_One_EnergyNode(ExpandParents, AutoModule, MultiNode):
     main_output_name = "Etot_m_Eiso"
     output_index_states = (IdxType.Systems,) * len(output_names)
     auto_module_class = SEQM_One_Energy
+    auto_module_kwargs = "seqm_parameters",
+    parent_expansion_kwargs = "decay_factor",
 
     @parent_expander.match(Network, DensityMatrixNode)
     def expand0(self, network, single_particle_density_matrix, seqm_parameters, decay_factor=1.0e-2, **kwargs):
@@ -182,9 +161,7 @@ class SEQM_One_EnergyNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.require_idx_states(IdxType.Atoms, None, None, None)
 
     def __init__(self, name, parents, seqm_parameters, decay_factor=1.0e-2, module="auto", **kwargs):
-        parents = self.expand_parents(parents, seqm_parameters=seqm_parameters, decay_factor=decay_factor, **kwargs)
-        self.module_kwargs = dict(seqm_parameters=seqm_parameters)
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, seqm_parameters=seqm_parameters, decay_factor=decay_factor, module=module, **kwargs)
 
 
 class SEQM_One_AllNode(SEQM_One_EnergyNode):

@@ -1,8 +1,8 @@
 import torch
 from seqm.basics import Energy
+from seqm.Molecule import Molecule
 from seqm.seqm_functions.constants import Constants
 from seqm.seqm_functions.parameters import params
-from seqm.seqm_functions.energy import elec_energy_isolated_atom
 
 from .check import check, check_dist
 
@@ -193,6 +193,22 @@ def pack_par(obj, species, par_atom, par_bond=None):
     return learned_parameters
 
 
+def make_molecule(energy, const, coordinates, species, learned_parameters):
+    """
+    Collect the inputs of a PYSEQM ``Energy`` module into a ``Molecule``.
+
+    ``Molecule`` stores the coordinates as a new parameter. The original tensor is put back,
+    so that the energy is differentiable with respect to the positions of the graph.
+    """
+    molecule = Molecule(
+        const, energy.seqm_parameters, coordinates.detach(), species, learned_parameters=learned_parameters
+    )
+    del molecule.coordinates
+    molecule.coordinates = coordinates
+    molecule.verbose = False  # Otherwise every batch prints its SCF iterations.
+    return molecule
+
+
 class SEQM_Energy(torch.nn.Module):
     def __init__(self, seqm_parameters):
         """
@@ -231,8 +247,9 @@ class SEQM_Energy(torch.nn.Module):
         """
         learned_parameters = pack_par(self, species, par_atom)
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const, coordinates, species, learned_parameters=learned_parameters, all_terms=True
+        molecule = make_molecule(self.energy, self.const, coordinates, species, learned_parameters)
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e_gap, e, P, charge, notconverged = self.energy(
+            molecule, learned_parameters=learned_parameters, all_terms=True
         )
 
         return Etot.reshape(-1, 1), Etot_m_Eiso.reshape(-1, 1), notconverged.reshape(-1, 1)
@@ -275,8 +292,9 @@ class SEQM_All(torch.nn.Module):
         """
         learned_parameters = pack_par(self, species, par_atom)
 
-        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e, P, charge, notconverged = self.energy(
-            self.const, coordinates, species, learned_parameters=learned_parameters, all_terms=True
+        molecule = make_molecule(self.energy, self.const, coordinates, species, learned_parameters)
+        Etot_m_Eiso, Etot, Eelec, Enuc, Eiso, EnucAB, e_gap, e, P, charge, notconverged = self.energy(
+            molecule, learned_parameters=learned_parameters, all_terms=True
         )
         n_systems, n_atom = species.shape
         atomic_charge = self.const.tore[species] - P.diagonal(dim1=1, dim2=2).reshape(n_systems, n_atom, -1).sum(dim=2)

@@ -16,7 +16,7 @@ from ..inputs import PositionsNode
 from ..tags import Charges
 
 
-class ChargeMomentNode(ExpandParents, SingleNode):
+class ChargeMomentNode(ExpandParents, AutoModule, SingleNode):
     input_names = "charges", "positions", "system_index", "n_systems"
 
     @parent_expander.matchlen(1)
@@ -36,12 +36,8 @@ class ChargeMomentNode(ExpandParents, SingleNode):
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Atoms, IdxType.Atoms, None, None)
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
-
-class DipoleNode(AutoModule, ChargeMomentNode):
+class DipoleNode(ChargeMomentNode):
     """
     Compute the dipole of point charges.
     """
@@ -50,7 +46,7 @@ class DipoleNode(AutoModule, ChargeMomentNode):
     index_state = IdxType.Systems
 
 
-class QuadrupoleNode(AutoModule, ChargeMomentNode):
+class QuadrupoleNode(ChargeMomentNode):
     """
     Compute the traceless quadrupole of point charges.
     """

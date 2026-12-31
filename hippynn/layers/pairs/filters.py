@@ -16,5 +16,6 @@ class FilterDistance(_PairIndexer):
         r_cut = self.dist_hard_max
         idx = torch.argwhere(pair_dist <= r_cut).squeeze(1)
         pair_tensors = pair_dist, *pair_tensors
-        return tuple(pl[idx] for pl in pair_tensors)
+        # Some pair finders have outputs which are not computed, and are None.
+        return tuple(pl if pl is None else pl[idx] for pl in pair_tensors)
 

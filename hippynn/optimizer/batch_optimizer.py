@@ -7,6 +7,7 @@ from .algorithms import BFGSv3
 from .utils import debatch, debatch_coords
 from ..graphs.nodes.physics import GradientNode
 from ..graphs import find_unique_relative
+from ..graphs.nodes.base import Node
 from ..graphs.nodes.base.node_functions import NodeNotFound
 from ..tools import device_fallback
 
@@ -30,8 +31,9 @@ class Optimizer:
         :param relocate_optimizer: where to put the optimizer itself.
         :param force_key: str or Node which specifies the forces on the coordinates.
             if None, try to auto-detect
-        :param force_sign: whether the above about it force (sign=-1) or gradient (sign=+1).
-         If none, try ot auto-detect from force key.
+        :param force_sign: factor which turns the output for ``force_key`` into forces:
+            1 if it is the force, and -1 if it is the gradient of the energy.
+            If None, use the sign of the :class:`~hippynn.graphs.nodes.physics.GradientNode` for ``force_key``.
         """
 
         if isinstance(algorithm, type):
@@ -52,6 +54,9 @@ class Optimizer:
                 except Exception as ee:
                     raise ValueError("No automatic force node could be found for optimizer.") from ee
                 # TODO even find an energy node if we can and add forces to it?
+            force_key = force_node
+        elif isinstance(force_key, Node):
+            force_node = force_key
         else:
             # Could be refactored into a search_by_name?
             force_node = find_unique_relative(model.nodes_to_compute, lambda node: node.db_name == force_key)
@@ -75,9 +80,11 @@ class Optimizer:
 
         self.force_key = force_key
 
-        if isinstance(force_key, str) and force_sign is None:
-            force_node = self.predictor.graph.node_from_name(force_key)
-            force_sign = force_node.torch_module.sign
+        if force_sign is None:
+            if not isinstance(force_node, GradientNode):
+                raise ValueError(f"The sign of the forces could not be found from {force_node}, please supply `force_sign`.")
+            # A GradientNode with sign=-1 already computes forces.
+            force_sign = -force_node.torch_module.sign
 
         self.force_sign = force_sign
 

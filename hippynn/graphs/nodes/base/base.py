@@ -100,7 +100,7 @@ class InputNode(SingleNode, SerializableNode):
 
         # todo: just reduce signature on subclasses?        
         if index_state is not None:
-            cls_index_state = getattr(self, "index_state", IdxType.Unlabeled)
+            cls_index_state = self.index_state
             if (index_state != cls_index_state) and (cls_index_state is not IdxType.Unlabeled):
                 raise ValueError(f"Cannot override IdxType {cls_index_state} of node type {self.__class__.__name__} "
                                  f"with user-specified type {index_state}.")                            
@@ -141,7 +141,7 @@ class LossInputNode(InputNode):
 class LossPredNode(LossInputNode):
     def __init__(self, name, origin_node):
         super().__init__(name, origin_node)
-        self.index_state = getattr(origin_node, "index_state", IdxType.Unlabeled)
+        self.index_state = origin_node.index_state
         self.origin_node._pred = self
 
 

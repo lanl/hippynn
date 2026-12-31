@@ -79,7 +79,7 @@ with hippynn.tools.log_terminal("training_log.txt",'wt'):
 
     network = networks.Hipnn("HIPNN", (species, positions), module_kwargs = network_params)
     
-    cheq = physics.ChEQNode("ChEQ", (network,), units={'energy':'kcal/mol', 'length':"Angstrom"}, lower_bound=0.01)
+    cheq = physics.ChEQNode("ChEQ", (network,), units={'energy':'kcal/mol', 'length':"Angstrom"})
 
     network1 = networks.Hipnn("HIPNN2", network.parents, module_kwargs = network1_params)
     henergy = targets.HEnergyNode("HEnergy",network1)

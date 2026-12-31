@@ -12,7 +12,7 @@ from ...indextypes import IdxType
 from ..networks import Network
 from ..targets import HChargeNode
 from ..inputs import PositionsNode, SpeciesNode, CellNode
-from ..tags import Charges, Energies, PairIndexer, AtomIndexer
+from ..tags import Charges, Encoder, Energies, PairIndexer, AtomIndexer
 from ..indexers import acquire_encoding_padding
 from ..pairs import OpenPairIndexer
 
@@ -20,9 +20,6 @@ from ..pairs import OpenPairIndexer
 
 # Setup for Coulomb Energy and Screened Coulomb Energy is nearly the same, up to validating the pair finder.
 class ChargePairSetup(ExpandParents):
-    parent_expansion_kwargs = "_pe_cutoff_distance",
-    
-
     @staticmethod
     def _validate_pairfinder(pairfinder, cutoff_distance):
         # This method required by this ExpandParents setup.
@@ -34,6 +31,9 @@ class ChargePairSetup(ExpandParents):
         try:
             pos_or_pair = find_unique_relative(charges, PairIndexer, why_desc=purpose)
         except NodeNotFound:
+            pos_or_pair = None
+
+        if pos_or_pair is None:
             pos_or_pair = find_unique_relative(charges, PositionsNode, why_desc=purpose)
         return charges, pos_or_pair
 
@@ -54,18 +54,21 @@ class ChargePairSetup(ExpandParents):
         return charges, pos_or_pair, pidxer
 
     @parent_expander.match(Charges, PositionsNode, AtomIndexer)
-    def expansion3(self, charges, positions, pidxer, *, _pe_cutoff_distance, **kwargs):
+    def expansion3(self, charges, positions, pidxer, *, cutoff_distance=None, **kwargs):
         try:
             pairfinder = find_unique_relative((charges, positions, pidxer), PairIndexer)
         except NodeNotFound:
+            pairfinder = None
+
+        if pairfinder is None:
             warnings.warn("Boundary conditions not specified, Building open boundary conditions.")
             encoder = find_unique_relative(pidxer, Encoder)
-            pairfinder = OpenPairIndexer("PairIndexer", (positions, encoder, pidxer), dist_hard_max=_pe_cutoff_distance)
+            pairfinder = OpenPairIndexer("PairIndexer", (positions, encoder, pidxer), dist_hard_max=cutoff_distance)
         return charges, pairfinder, pidxer
 
     @parent_expander.match(Charges, PairIndexer, AtomIndexer)
-    def expansion4(self, charges, pairfinder, pidxer, *, _pe_cutoff_distance, **kwargs):
-        self._validate_pairfinder(pairfinder, _pe_cutoff_distance)
+    def expansion4(self, charges, pairfinder, pidxer, *, cutoff_distance=None, **kwargs):
+        self._validate_pairfinder(pairfinder, cutoff_distance)
         
         pf = pairfinder
         return charges, pf.pair_dist, pf.pair_first, pf.pair_second, pidxer.system_index, pidxer.n_systems
@@ -76,7 +79,7 @@ class ChargePairSetup(ExpandParents):
 
 
 
-class CoulombEnergyNode(AutoModule, ChargePairSetup, Energies,  MultiNode, _DeprecatedNamesMixin):
+class CoulombEnergyNode(ChargePairSetup, AutoModule, Energies,  MultiNode, _DeprecatedNamesMixin):
     """
     Besides the normal 'name' and 'parents' arguments, this node requires an `energy_conversion` parameter.
     This corresponds to coulomb's constant k in the equation E = kqq/r.
@@ -93,7 +96,6 @@ class CoulombEnergyNode(AutoModule, ChargePairSetup, Energies,  MultiNode, _Depr
         
         super().__init__(name, parents,
                          energy_conversion_factor=energy_conversion_factor,
-                         _pe_cutoff_distance=None,
                          module=module,
                          **kwargs)
 
@@ -114,7 +116,7 @@ class CoulombEnergyNode(AutoModule, ChargePairSetup, Energies,  MultiNode, _Depr
             )
 
 
-class ScreenedCoulombEnergyNode(AutoModule, ChargePairSetup, Energies, MultiNode, _DeprecatedNamesMixin):
+class ScreenedCoulombEnergyNode(ChargePairSetup, AutoModule, Energies, MultiNode, _DeprecatedNamesMixin):
     """
     Besides the normal 'name' and 'parents' arguments, this node requires an `energy_conversion` parameter.
     This corresponds to coulomb's constant k in the equation E = kqq/r.
@@ -148,24 +150,24 @@ class ScreenedCoulombEnergyNode(AutoModule, ChargePairSetup, Energies, MultiNode
                 "To build this module automatically a screening module must\n"
                 "be provided (e.g. layers.physiscs.QScreening(p_value=4))"
             )
-        
-        
-        # Dev Note: the _pe_cutoff_distance argument duplicates the cutoff_distance argument
-        # because the AutoModule and ExpandParent mixins both consume their keywords.
-        # Since both of them require the cutoff, we have it supplied with two different names.
-        # Would be nice if the workflow didn't require this, but the workaround is not costly,
-        # just confusing to find.
 
         super().__init__(name, parents,
                         energy_conversion_factor=energy_conversion_factor,
                          cutoff_distance=cutoff_distance,
-                         _pe_cutoff_distance=cutoff_distance,
                          screening=screening,
                          module=module,
                          **kwargs)
 
 
 class ChEQNode(ExpandParents, AutoModule, MultiNode):
+    """
+    Charge equilibration for neutral systems. All values are in the units of the model, with charges in units of
+    the elementary charge: ``coul_energy``, ``out_U`` and ``out_chi`` are energies, and ``dipole`` is charge * length.
+
+    Use ``units`` to get the default constants in the units of the model, or give your own constants with
+    ``module_kwargs``. See :func:`~hippynn.layers.physics.coulomb.cheq_constants` for both.
+    """
+
     input_names = "species", "coordinates", "U", "chi"
     output_names = "charge", "coul_energy", "dipole", "out_U", "out_chi"
     output_index_states = (
@@ -176,8 +178,9 @@ class ChEQNode(ExpandParents, AutoModule, MultiNode):
         IdxType.SysAtom,
     )
 
-    main_output = "charge"
+    main_output_name = "charge"
     auto_module_class = physics_layers.ChEQ
+    auto_module_kwargs = "units",
 
     @parent_expander.match(Network)
     def expand0(self, network, **kwargs):
@@ -210,9 +213,3 @@ class ChEQNode(ExpandParents, AutoModule, MultiNode):
                           stacklevel=3
                           )
         return parents
-
-
-    def __init__(self, name, parents, lower_bound=0.0, units={"energy": "eV", "length": "Angstrom"}, module="auto", **kwargs):
-        parents = self.expand_parents(parents, **kwargs)
-        self.module_kwargs = dict(lower_bound=lower_bound, units=units)
-        super().__init__(name, parents, module=module, **kwargs)

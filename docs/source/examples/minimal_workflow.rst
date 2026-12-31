@@ -187,3 +187,6 @@ The code looks something like this::
 Putting this together, we get (more or less) the ``/examples/barebones.py`` file:
 
 .. literalinclude:: /../../examples/barebones.py
+
+Once you have this working, see :doc:`/user_guide/training` for what else you can do, such as changing the learning rate
+during training, running your own code after each epoch, and finding the files that hippynn saves.

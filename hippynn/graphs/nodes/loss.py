@@ -7,7 +7,7 @@ import torch.nn.functional
 from ... import settings
 from ..indextypes import IdxType, elementwise_compare_reduce
 from ..indextypes.reduce_funcs import db_state_of
-from .base import SingleNode, Node, InputNode, AutoModule
+from .base import SingleNode, Node, InputNode, SerializableNode
 from ...layers import algebra as algebra_modules
 from ...layers import regularization as reg_modules
 
@@ -29,7 +29,7 @@ class _DebugBroadCast(torch.nn.Module):
         return self.inner(*inputs)
 
 
-class ReduceSingleNode(SingleNode):
+class ReduceSingleNode(SingleNode, SerializableNode):
     index_state = IdxType.Scalar
 
     def __init__(self, parent):
@@ -42,6 +42,7 @@ class ReduceSingleNode(SingleNode):
         return cls(node.pred)
 
     def __init_subclass__(cls, op=None, **kwargs):
+        super().__init_subclass__(**kwargs)
         if op is not None:
             cls._classname = op.__name__
             cls.torch_module = algebra_modules.LambdaModule(op)
@@ -67,7 +68,7 @@ class Var(ReduceSingleNode, op=torch.var):
     pass
 
 
-class _BaseCompareLoss(SingleNode):
+class _BaseCompareLoss(SingleNode, SerializableNode):
     index_state = IdxType.Scalar
 
     def __init__(self, predicted, true):
@@ -85,6 +86,7 @@ class _BaseCompareLoss(SingleNode):
         return cls(node.pred, node.true)
 
     def __init_subclass__(cls, op=None, **kwargs):
+        super().__init_subclass__(**kwargs)
         if op is not None:
             cls._classname = op.__name__
             if settings.DEBUG_LOSS_BROADCAST:
@@ -95,7 +97,8 @@ class _BaseCompareLoss(SingleNode):
                 # Add the lambda to the graph module instead to put the problem nearer to the solution?
                 cls.torch_module = algebra_modules.LambdaModule(op)
 
-class _WeightedCompareLoss(SingleNode):
+
+class _WeightedCompareLoss(SingleNode, SerializableNode):
     index_state = IdxType.Scalar
     def __init__(self, predicted,true, weight):
         name = "{}({},{},{})".format(self._classname, predicted.name, true.name, weight.name)
@@ -160,16 +163,21 @@ class HuberLoss(_BaseCompareLoss, op=torch.nn.functional.huber_loss):
     pass
 
 
-class _LPReg(AutoModule, SingleNode):
+class _LPReg(SingleNode, SerializableNode):
     index_state = IdxType.Scalar
-    auto_module_class = reg_modules.LPReg
-    auto_module_kwargs = "network",
+    # The network is not included, because it is determined by the parent.
+    serialization_attributes = ("p",)
 
-    def __init__(self, network, p=2, module="auto"):
+    def __init__(self, network, p=2):
         name = "L^P_Reg({},p={})".format(network.name, p)
-        parents = (network,)
         self.p = p
-        super().__init__(name, parents, module=module, network=network.torch_module)
+        super().__init__(name, (network,), module=reg_modules.LPReg(network.torch_module, p=p))
+
+    @classmethod
+    def from_record(cls, name, parents, db_name, p, **kwargs):
+        node = cls(*parents, p=p)
+        node.db_name = db_name
+        return node
 
 
 def lpreg(network, p):

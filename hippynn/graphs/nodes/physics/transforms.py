@@ -42,11 +42,9 @@ class VecMag(ExpandParents, AutoModule, SingleNode):
     parent_expander.assertlen(1)
     parent_expander.get_main_outputs()
 
-    def __init__(self, name, parents, module="auto", _helper=None, **kwargs):
-        parents = self.expand_parents(parents)
-        self.index_state = parents[0].index_state
-        assert len(parents) == 1, "Improper number of parents for {}".format(self.__class__.__name__)
-        super().__init__(name, parents, module=module, **kwargs)
+    def __init__(self, name, parents, **kwargs):
+        super().__init__(name, parents, **kwargs)
+        self.index_state = self.parents[0].index_state
 
 
 class PerAtom(ExpandParents, AutoModule, SingleNode):
@@ -65,10 +63,6 @@ class PerAtom(ExpandParents, AutoModule, SingleNode):
             features.index_state == IdxType.Systems
         ), "Can only calculate Per Atom averages on Molecular quantities"
         return features, species
-
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 
@@ -89,10 +83,6 @@ class AtomToMolSummer(ExpandParents, AutoModule, SingleNode):
     parent_expander.assertlen(3)
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Atoms, None, None)
-
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 # TODO: This seems broken for parent expanders, check the signature of the layer.
@@ -115,12 +105,8 @@ class BondToMolSummmer(ExpandParents, AutoModule, SingleNode):
     def expansion2(self, features, system_index, n_systems, **kwargs):
         return index_type_coercion(features.main_output, IdxType.Pairs), system_index, n_systems
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
-
-class CombineEnergyNode(AutoModule, Energies,  ExpandParents, MultiNode, _DeprecatedNamesMixin):
+class CombineEnergyNode(ExpandParents, AutoModule, Energies, MultiNode, _DeprecatedNamesMixin):
     """
     Combines Local atom energies from different Energy Nodes.
     """

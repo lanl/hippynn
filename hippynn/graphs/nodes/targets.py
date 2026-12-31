@@ -9,12 +9,16 @@ from .tags import AtomIndexer, Network, PairIndexer, HAtomRegressor, Charges, En
 from .indexers import PaddingIndexer
 from ..indextypes import IdxType, index_type_coercion
 from ...layers import targets as target_modules
+from ...networks.hipnn import Hipnn
 from ..._deprecations import _DeprecatedNamesMixin
 
 
 class HEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
     """
     Predict a system-level scalar such as energy from a sum over local components.
+
+    If ``first_is_interacting`` is True, drop the first feature components (which do not interact and so are based only
+    on initial features for the atom).
     """
     _DEPRECATED_NAMES = {"mol_energy": "system_energy"}
 
@@ -25,25 +29,15 @@ class HEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode
     auto_module_class = target_modules.HEnergy
     auto_module_kwargs = "first_is_interacting", "feature_sizes"
 
+    @parent_expander.modify_kwargs_with_match(Network)
+    def find_feature_sizes(self, net, **kwargs):
+        kwargs.setdefault("feature_sizes", net.torch_module.feature_sizes)
+        return kwargs
+
     @parent_expander.match(Network)
     def expansion0(self, net, **kwargs):
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
         pdindexer = find_unique_relative(net, AtomIndexer)
         return net, pdindexer.system_index, pdindexer.n_systems
-
-    def __init__(self, name, parents, first_is_interacting=False, module_kwargs=None, **kwargs):
-        """
-        :param name:
-        :param parents:
-        :param first_is_interacting: If True, drop the first feature
-         components (which do not interact and so are based only on initial features for the atom)
-        :param module:
-        :param module_kwargs: other module keywords to use in initialization.
-        :param kwargs:
-        """
-        self.module_kwargs = module_kwargs or {}
-        super().__init__(name, parents, first_is_interacting=first_is_interacting, **kwargs)
 
 
 class HChargeNode(Charges, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
@@ -57,20 +51,20 @@ class HChargeNode(Charges, HAtomRegressor, ExpandParents, AutoModule, MultiNode,
     main_output_name = "atom_charges"
     output_index_states = IdxType.Atoms, None, IdxType.Atoms, IdxType.Systems, IdxType.Systems, IdxType.Scalar
     auto_module_class = target_modules.HCharge
+    auto_module_kwargs = "feature_sizes",
+
+    @parent_expander.modify_kwargs_with_match(Network)
+    def find_feature_sizes(self, net, **kwargs):
+        kwargs.setdefault("feature_sizes", net.torch_module.feature_sizes)
+        return kwargs
 
     @parent_expander.match(Network)
     def expansion0(self, net, **kwargs):
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
         pdindexer = find_unique_relative(net, AtomIndexer)
         return net.main_output, pdindexer.system_index, pdindexer.n_systems
 
-    def __init__(self, name, parents, module="auto", module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
-        super().__init__(name, parents, module=module, **kwargs)
 
-
-class LocalChargeEnergy(Energies, ExpandParents, AutoModule, HAtomRegressor, MultiNode, _DeprecatedNamesMixin):
+class LocalChargeEnergy(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode, _DeprecatedNamesMixin):
     _DEPRECATED_NAMES = {"mol_energies": "system_energy"}
     input_names = "charges", "features", "system_index", "n_systems"
     output_names = "system_energy", "atom_energies"
@@ -80,48 +74,55 @@ class LocalChargeEnergy(Energies, ExpandParents, AutoModule, HAtomRegressor, Mul
     auto_module_kwargs = "first_is_interacting", "feature_sizes"
 
 
+    @parent_expander.modify_kwargs_with_match(Node, Network)
+    def find_feature_sizes(self, charge, network, **kwargs):
+        kwargs.setdefault("feature_sizes", network.torch_module.feature_sizes)
+        return kwargs
+
     @parent_expander.match(Node, Network)
     def expansion0(self, charge, network, **kwargs):
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = network.torch_module.feature_sizes
         charge = index_type_coercion(charge.main_output, IdxType.Atoms)
         pdxer = find_unique_relative(network, PaddingIndexer)
         return charge, network.main_output, pdxer.system_index, pdxer.n_systems
-
-    def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
-        super().__init__(name, parents, **kwargs)
 
 
 class HBondNode(ExpandParents, AutoModule, MultiNode):
     """
     Predict an pair-level scalar such as bond order from local features on both atoms
+
+    If the parent is a HIP-NN network, the number of sensitivity functions and their distances are taken from it. Other values
+    can be given in ``module_kwargs``. For example::
+
+        bond_order = targets.HBondNode("bond_order", network, module_kwargs={"symmetric": True, "dist_soft_max": 3.0})
     """
 
     auto_module_class = target_modules.HBondSymmetric
+    auto_module_kwargs = "feature_sizes", "n_sensitivities", "dist_soft_min", "dist_soft_max", "dist_hard_max"
     output_names = "bonds", "bond_hierarchality"
     output_index_states = IdxType.Pairs, IdxType.Pairs
     input_names = "features", "pair_first", "pair_second", "pair_dist"
     main_output_name = "bonds"
 
-    @parent_expander.match(Network)
-    def expand0(self, net, *, purpose, **kwargs):
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
-        return net,
+    @parent_expander.modify_kwargs_with_match(Network)
+    def find_network_settings(self, net, **kwargs):
+        network = net.torch_module
+        kwargs.setdefault("feature_sizes", network.feature_sizes)
+        if isinstance(network, Hipnn):
+            # Other networks don't have these settings, so the user has to give them.
+            kwargs.setdefault("n_sensitivities", network.n_sensitivities)
+            kwargs.setdefault("dist_soft_min", network.dist_soft_min)
+            kwargs.setdefault("dist_soft_max", network.dist_soft_max)
+            kwargs.setdefault("dist_hard_max", network.dist_hard_max)
+        return kwargs
 
     @parent_expander.matchlen(1)
-    def expand1(self, features, *, purpose, **kwargs):
+    def expand0(self, features, *, purpose, **kwargs):
         pairfinder = find_unique_relative(features, PairIndexer, why_desc=purpose)
         return features, pairfinder
 
     @parent_expander.matchlen(2)
-    def expand2(self, features, pairfinder, **kwargs):
+    def expand1(self, features, pairfinder, **kwargs):
         return features.main_output, pairfinder.pair_first, pairfinder.pair_second, pairfinder.pair_dist
-
-    def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
-        super().__init__(name, parents, **kwargs)
 
 
 class _AtomizationParents(ExpandParents):
@@ -131,12 +132,15 @@ class _AtomizationParents(ExpandParents):
 
     input_names = "hier_features", "vac_features", "encoding", "system_index", "n_systems"
 
+    @parent_expander.modify_kwargs_with_match(Network)
+    def find_feature_sizes(self, net, **kwargs):
+        kwargs.setdefault("feature_sizes", net.torch_module.feature_sizes)
+        return kwargs
+
     @parent_expander.match(Network)
     def expansion0(self, net, **kwargs):
         from ..gops import vacuum_outputs
         encoder = find_unique_relative(net, Encoder)
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
         pdindexer = find_unique_relative(net, AtomIndexer)
         species_set = net.torch_module.species_set[1:]
         vac_net, = vacuum_outputs([net], species_set=species_set)
@@ -152,10 +156,6 @@ class _AtomizationParents(ExpandParents):
     parent_expander.assertlen(5)
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(None, None, IdxType.Atoms, None, None)
-
-    def __init__(self, name, parents, module_kwargs=None, **kwargs):
-        self.module_kwargs = module_kwargs or {}
-        super().__init__(name, parents, **kwargs)
 
 
 class AtomizationChargeNode(Charges, HAtomRegressor, _AtomizationParents, AutoModule, MultiNode):
@@ -205,16 +205,12 @@ class AtomizationEnergyNode(Energies, HAtomRegressor, _AtomizationParents, AutoM
         #     index_node = AtomDeIndexer(f"{n.name}[SysAtom]", (n, system_index, atom_index, n_systems, n_atoms_max))
         #     assign_index_aliases(n, index_node)
 
-        # Alternative hacky way to solve the problem is much simpler.
-        for n in new_graph:
-            n.index_state = IdxType.SysAtom
-
-        pred = Predictor(inputs=[], outputs=new_graph)
+        # The vacuum graph has no padding indexer, so keep the index state of the features.
+        pred = Predictor(inputs=[], outputs=new_graph, keep_index_states=True)
         outputs = pred()
 
         # Note that atomization ignores the first (raw vacuum) features of the network.
-        # Note that we squeeze because each system has 1 atom.
-        feature_list = [outputs[n.name].squeeze(1) for n in new_graph[1:]]
+        feature_list = [outputs[n.name] for n in new_graph[1:]]
         weights = [x.weight for x in self.torch_module.layers]
 
         # Calculate the total bias terms per species.
@@ -225,17 +221,15 @@ class AtomizationEnergyNode(Energies, HAtomRegressor, _AtomizationParents, AutoM
         feature_sizes = self.torch_module.feature_sizes
         feature_sizes = (total_e0.shape[1], *feature_sizes)
         n_target = self.torch_module.layers[0].out_features
-        henergy_mod = target_modules.HEnergy(feature_sizes=feature_sizes, first_is_interacting=False, n_target=n_target)
+        module_kwargs = {"feature_sizes": feature_sizes, "first_is_interacting": False, "n_target": n_target}
+        henergy_node = HEnergyNode(f"{self.name}[HEnergy]", new_parents, module_kwargs=module_kwargs)
 
-        en_0_layer = henergy_mod.layers[0]
+        en_0_layer, *other_layers = henergy_node.torch_module.layers
         en_0_layer.weight = torch.nn.Parameter(total_e0)
-        en_0_layer.bias = None
 
-        for lay1, lay2 in zip(henergy_mod.layers[1:], self.torch_module.layers, strict=True):
+        for lay1, lay2 in zip(other_layers, self.torch_module.layers, strict=True):
             lay1.weight = lay2.weight
-            # lay1.bias.set_(torch.zeros_like(lay1.bias))
-            lay1.bias = lay2.bias
-
-        henergy_node = HEnergyNode(f"{self.name}[HEnergy]", new_parents, module=henergy_mod)
+            # AtomizationEnergy has no biases, while HEnergy needs them in order to load a saved graph.
+            lay1.bias = torch.nn.Parameter(lay2.weight.new_zeros(n_target))
 
         return henergy_node

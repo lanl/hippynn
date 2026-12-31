@@ -36,9 +36,6 @@ class NACRNode(AutoModule, SingleNode):
         :type module_kwargs: dict, optional
         """
 
-        self.module_kwargs = {}
-        if module_kwargs is not None:
-            self.module_kwargs.update(module_kwargs)
         charges1, charges2, positions, energy1, energy2 = parents
         positions.requires_grad = True
         self.index_state = IdxType.Systems
@@ -50,7 +47,7 @@ class NACRNode(AutoModule, SingleNode):
             energy1.main_output,
             energy2.main_output,
         )
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, module=module, module_kwargs=module_kwargs, **kwargs)
 
 
 class NACRMultiStateNode(AutoModule, SingleNode):
@@ -78,9 +75,6 @@ class NACRMultiStateNode(AutoModule, SingleNode):
         :type module_kwargs: dict, optional
         """
 
-        self.module_kwargs = {}
-        if module_kwargs is not None:
-            self.module_kwargs.update(module_kwargs)
         charges, positions, energies = parents
         positions.requires_grad = True
         self.index_state = IdxType.Systems
@@ -90,10 +84,10 @@ class NACRMultiStateNode(AutoModule, SingleNode):
             positions,
             energies.main_output,
         )
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, module=module, module_kwargs=module_kwargs, **kwargs)
 
 
-class LocalEnergyNode(Energies, ExpandParents, HAtomRegressor, MultiNode):
+class LocalEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode):
     """
     Predict a localized energy, with contributions from implicitly computed atoms.
     """
@@ -103,26 +97,23 @@ class LocalEnergyNode(Energies, ExpandParents, HAtomRegressor, MultiNode):
     main_output_name = "mol_energy"
     output_index_states = IdxType.Systems, IdxType.Atoms, IdxType.Atoms, IdxType.Atoms, IdxType.Atoms
     auto_module_class = excited_layers.LocalEnergy
+    auto_module_kwargs = "first_is_interacting", "feature_sizes"
 
     @parent_expander.match(Network)
     def expansion0(self, net, *, purpose, **kwargs):
         pdindexer = find_unique_relative(net, AtomIndexer, why_desc=purpose)
         return net, pdindexer
 
+    @parent_expander.modify_kwargs_with_match(Network, AtomIndexer)
+    def find_feature_sizes(self, net, pdindexer, **kwargs):
+        kwargs.setdefault("feature_sizes", net.torch_module.feature_sizes)
+        return kwargs
+
     @parent_expander.match(Network, AtomIndexer)
     def expansion1(self, net, pdindexer, **kwargs):
         return net, pdindexer.system_index, pdindexer.atom_index, pdindexer.n_systems, pdindexer.n_atoms_max
 
     parent_expander.assertlen(5)
-
-    def __init__(self, name, parents, first_is_interacting=False, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        self.module_kwargs = {"first_is_interacting": first_is_interacting}
-        super().__init__(name, parents, module=module, **kwargs)
-
-    def auto_module(self):
-        network = find_unique_relative(self, Network).torch_module
-        return self.auto_module_class(network.feature_sizes, **self.module_kwargs)
 
 
 def _mae_with_phases(predict: torch.Tensor, true: torch.Tensor):

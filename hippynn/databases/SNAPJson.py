@@ -47,6 +47,7 @@ class SNAPDirectoryDatabase(Database, Restartable):
             *args,
             transpose_cell=transpose_cell,
             files=files,
+            depth=depth,
             allow_unfound=allow_unfound,
             n_comments=n_comments,
             **kwargs,

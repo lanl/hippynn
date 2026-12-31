@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 import torch
 
@@ -612,6 +613,8 @@ def test_load_database(xyz_db: Database, temporary_directory) -> None:
     h5_dir.mkdir()
     xyz_db.write_h5(split=True, h5path=str(h5_dir / "data.h5"), overwrite=True)
     check(load_database(h5_dir), PyAniDirectoryDB, "h5 directory")
+    (h5_dir / "data.h5").rename(h5_dir / "data.hdf5")
+    check(load_database(h5_dir), PyAniDirectoryDB, "hdf5 directory")
 
     # directory of .npy files -> DirectoryDatabase (requires `name`)
     npy_dir = Path(temporary_directory) / "npy_dir"
@@ -622,6 +625,12 @@ def test_load_database(xyz_db: Database, temporary_directory) -> None:
     with pytest.raises(ValueError, match="requires `name`"):
         load_database(npy_dir)
     check(load_database(npy_dir, name="prefix_"), DirectoryDatabase, "npy directory")
+
+    # an empty directory raises an informative error
+    empty_dir = Path(temporary_directory) / "empty_dir"
+    empty_dir.mkdir()
+    with pytest.raises(ValueError, match="No files of a supported format"):
+        load_database(empty_dir)
 
     # unrecognized file extension raises an informative error
     bad_path = Path(temporary_directory) / "data.txt"

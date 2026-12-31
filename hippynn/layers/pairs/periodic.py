@@ -1,6 +1,6 @@
 import torch
 
-from .open import _PairIndexer, PairMemory
+from .open import _PairIndexer, PairMemory, trimmed_length
 from .csr_pairs import calc_neighbors
 
 # Deprecated?
@@ -24,7 +24,7 @@ class StaticImagePeriodicPairIndexer(_PairIndexer):
 
             # Figure out how many molecules and atoms we have
             n_systems, n_atoms, _ = coordinates.shape
-            n_atoms_max_batch = int(nonblank.sum(axis=1).max())
+            n_atoms_max_batch = trimmed_length(nonblank)
             # Construct a unique index for each atom (including blanks here)
             atom_index = torch.reshape(
                 torch.arange(n_systems * n_atoms, dtype=torch.long, device=cur_device), (n_systems, n_atoms)
@@ -214,7 +214,7 @@ class PeriodicPairIndexer(_PairIndexer):
 
             # Figure out how many molecules and atoms we have
             n_systems, n_atoms, _ = coordinates.shape
-            n_atoms_max_batch = nonblank.sum(dim=1).max()
+            n_atoms_max_batch = trimmed_length(nonblank)
             # Construct a unique index for each atom (including blanks here)
             atom_index = torch.arange(n_systems * n_atoms, dtype=torch.long, device=cur_device)
             atom_index = atom_index.reshape(n_systems, n_atoms)

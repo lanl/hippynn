@@ -10,6 +10,9 @@ Here we explain how the library works.
     features
     concepts
     databases
+    preparing_data
+    training
+    using_models
     units
     performance
     loss_graph

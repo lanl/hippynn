@@ -67,7 +67,7 @@ class InteractLayerVec(InteractLayer):
 
     def __setstate__(self, state):
         output = super().__setstate__(state)
-        if not hasattr(self, "cusp_reg"):
+        if "cusp_reg" not in state:
             # The layer was created before the cusp regularization was a parameter.
             # Add a patch that if a state dict is loaded in with no cusp parameter,
             # use the pre-introduction static value.

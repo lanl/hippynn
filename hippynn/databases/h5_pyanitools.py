@@ -278,7 +278,16 @@ class PyAniDirectoryDB(Database, PyAniMethods, Restartable):
 
         super().__init__(arr_dict, inputs, targets, *args, **kwargs, quiet=quiet, allow_unfound=allow_unfound)
         self.restarter = self.make_restarter(
-            directory, inputs, targets, *args, files=files, quiet=quiet, species_key=self.species_key, **kwargs
+            directory,
+            inputs,
+            targets,
+            *args,
+            files=files,
+            allow_unfound=allow_unfound,
+            species_key=self.species_key,
+            quiet=quiet,
+            driver=driver,
+            **kwargs,
         )
 
     def load_arrays(self, allow_unfound=False, quiet=False):

@@ -104,7 +104,9 @@ class HVPVector(torch.nn.Module):
         num_atoms = nonblank.sum(dim=1, dtype=torch.int64)
         N_max = nonblank.shape[1] # This is the maximum number of atoms across batches
         vectors = torch.zeros(len(num_atoms), 3*N_max, dtype=positions.dtype, device=positions.device)
+        components = nonblank.repeat_interleave(3, dim=1)  # Blank atoms can be in any position
 
+        # The loops below handle one system at a time. If this becomes slow for large batches, it could be vectorized.
         if self.vector_type == "random":
             for i in range(len(num_atoms)): # For each system,
                 N = num_atoms[i]               # Get the number of atoms
@@ -112,12 +114,13 @@ class HVPVector(torch.nn.Module):
                 values = torch.randn(3*N, dtype=positions.dtype, device=positions.device)
                 # Divide by its norm to get a unit vector (adds a 1/(3N) factor to the expected squared values)
                 values = values / torch.norm(values)
-                vectors[i][:3*N] = values
+                vectors[i][components[i]] = values
 
         elif self.vector_type == "one-hot":
             for i in range(len(num_atoms)): # For each system,
                 N = num_atoms[i]               # Get the number of atoms
                 column_idx = torch.randint(0,3*N, (1,)) # Create a random integer from 0 to 3N inclusive
+                column_idx = torch.nonzero(components[i])[column_idx, 0]  # Skip the blank atoms
                 vectors[i][column_idx] = 1.0            # Replace the 0.0 at the random index for 1.0
 
         else:
@@ -167,7 +170,7 @@ class StressForce(torch.nn.Module):
         total_energy = energy.sum()
         straingrad, grad = torch.autograd.grad(total_energy, [strain, coordinates], create_graph=True)
         if self.pbc:
-            volume = torch.det(cell)
+            volume = torch.det(cell).abs()  # The determinant is negative for left-handed cells.
             stress = straingrad / volume.unsqueeze(1).unsqueeze(1)
         else:
             stress = straingrad

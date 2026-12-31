@@ -95,6 +95,7 @@ def idx_pairs_sysatomatom(node, hints=None):
             padidx.n_atoms_max,
             pidx.pair_first,
             pidx.pair_second,
+            pidx.pair_dist,
         )
 
         return parents, PairDeIndexer

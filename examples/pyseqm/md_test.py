@@ -3,8 +3,8 @@ import torch
 torch.manual_seed(0)
 
 from seqm.seqm_functions.constants import Constants
-from seqm.MolecularDynamics import Molecular_Dynamics_Basic, Molecular_Dynamics_Langevin
-from seqm.XLBOMD import XL_BOMD
+from seqm.Molecule import Molecule
+from seqm.MolecularDynamics import Molecular_Dynamics_Basic, Molecular_Dynamics_Langevin, XL_BOMD
 from hippynn.interfaces.pyseqm_interface.gen_par import gen_par
 
 model_file = "./TEST1/experiment_structure.pt"
@@ -73,32 +73,14 @@ leared_par_generator = gen_par(model_file, state_file, par_atom_node_name, seqm_
 
 dt = 0.1
 N = 10
-md0 = Molecular_Dynamics_Basic(seqm_parameters, timestep=dt).to(device)
-md1 = Molecular_Dynamics_Langevin(
-    seqm_parameters,
-    timestep=dt,
-    damp=100.0,
-    Temp=300.0,
-    output={
-        "molid": [
-            0,
-        ],
-        "thermo": 1,
-        "dump": 10,
-        "prefix": "md",
-    },
-).to(device)
-md2 = XL_BOMD(seqm_parameters, timestep=dt, k=9).to(device)
+output = {"molid": [0], "prefix": "md", "print every": 1, "xyz": 10}
+integrators = [
+    Molecular_Dynamics_Basic(seqm_parameters, timestep=dt, Temp=300.0, output=output),
+    Molecular_Dynamics_Langevin(seqm_parameters=seqm_parameters, timestep=dt, damp=100.0, Temp=300.0, output=output),
+    XL_BOMD(seqm_parameters=seqm_parameters, timestep=dt, xl_bomd_params={"k": 9}, output=output),
+]
 
-velocities = md0.initialize_velocity(const, coordinates, species, Temp=300.0)
-# remove center of mass velocity
-
-coordinates, velocities, acceleration = md0.run(
-    const, N, coordinates, velocities, species, learned_parameters=leared_par_generator
-)
-coordinates, velocities, acceleration = md1.run(
-    const, N, coordinates, velocities, species, learned_parameters=leared_par_generator
-)
-coordinates, velocities, acceleration, P, Pt = md2.run(
-    const, N, coordinates, velocities, species, learned_parameters=leared_par_generator
-)
+# Each run continues from the coordinates and velocities of the previous one.
+molecule = Molecule(const, seqm_parameters, coordinates, species, learned_parameters=leared_par_generator).to(device)
+for integrator in integrators:
+    integrator.to(device).run(molecule, N, learned_parameters=leared_par_generator)

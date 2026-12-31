@@ -3,7 +3,7 @@ Nodes for finding and manipulating pairs and distances.
 """
 
 from .base.node_functions import NodeNotFound
-from .base import AutoModule, ExpandParents, SingleNode, MultiNode, find_unique_relative, Node
+from .base import AutoModule, ExpandParents, SingleNode, MultiNode, IndexNode, find_unique_relative, Node
 from .indexers import PaddingIndexer, acquire_encoding_padding, OneHotEncoder
 from .tags import Encoder, PairIndexer, AtomIndexer, PairCache
 from .inputs import PositionsNode, CellNode, SpeciesNode
@@ -11,7 +11,7 @@ from ..indextypes import IdxType
 from ...layers import pairs as pairs_modules
 
 
-class OpenPairIndexer(AutoModule, ExpandParents, PairIndexer, MultiNode):
+class OpenPairIndexer(ExpandParents, AutoModule, PairIndexer, MultiNode):
     input_names = "coordinates", "nonblank", "real_atoms", "inv_real_atoms"
     auto_module_class = pairs_modules.OpenPairIndexer
     auto_module_kwargs = "dist_hard_max",
@@ -40,7 +40,7 @@ class PeriodicPairOutputs:
     output_index_states = (IdxType.Pairs,) * len(output_names)
 
 
-class PeriodicPairIndexer(AutoModule, ExpandParents,  PeriodicPairOutputs, PairIndexer, MultiNode):
+class PeriodicPairIndexer(ExpandParents, AutoModule,  PeriodicPairOutputs, PairIndexer, MultiNode):
     input_names = "coordinates", "nonblank", "real_atoms", "inv_real_atoms", "cell"
     auto_module_class = pairs_modules.PeriodicPairIndexer
     auto_module_kwargs = "dist_hard_max",
@@ -60,6 +60,12 @@ class PeriodicPairIndexer(AutoModule, ExpandParents,  PeriodicPairOutputs, PairI
         super().__init__(name, parents, dist_hard_max=dist_hard_max, **kwargs)
 
 class SparsePairIndexer(PeriodicPairIndexer):
+    """
+    Node for finding pairs in periodic systems with a cell list. This is the best choice in most cases, and the default of networks.
+
+    The time and memory grow linearly with the number of atoms. The cells can have any shape and size.
+    """
+
     auto_module_class = pairs_modules.SparsePairIndexer
 
 class Memory:
@@ -95,14 +101,10 @@ class PeriodicPairIndexerMemory(PeriodicPairIndexer, Memory):
     auto_module_kwargs = "dist_hard_max", "skin"
 
     def __init__(self, name, parents, dist_hard_max, skin, module="auto", module_kwargs=None, **kwargs):
-        if module_kwargs is None:
-            module_kwargs = {}
-        self.module_kwargs = {"skin": skin, **module_kwargs}
-
-        super().__init__(name, parents, dist_hard_max, module=module, module_kwargs=self.module_kwargs, **kwargs)
+        super().__init__(name, parents, dist_hard_max, skin=skin, module=module, module_kwargs=module_kwargs, **kwargs)
 
 
-class ExternalNeighborIndexer(AutoModule, ExpandParents, PairIndexer,  MultiNode):
+class ExternalNeighborIndexer(ExpandParents, AutoModule, PairIndexer,  MultiNode):
     input_names = "coordinates", "real_atoms", "shifts", "cell", "ext_pair_first", "ext_pair_second"
     auto_module_class = pairs_modules.ExternalNeighbors
     auto_module_kwargs = {"dist_hard_max": "hard_dist_cutoff"}
@@ -124,13 +126,13 @@ class PairReIndexer(ExpandParents, AutoModule, SingleNode):
     index_state = IdxType.Pairs
 
     @parent_expander.match(Node)
-    def expand0(self, pair_features):
+    def expand0(self, pair_features, **kwargs):
         pad_idx = find_unique_relative(pair_features, PaddingIndexer)
         pair_idx = find_unique_relative(pair_features, PairIndexer)
         return pair_features, pad_idx, pair_idx
 
     @parent_expander.match(Node, PaddingIndexer, PairIndexer)
-    def expand1(self, pair_features, pad_idx, pair_idx):
+    def expand1(self, pair_features, pad_idx, pair_idx, **kwargs):
         return (
             pair_features.main_output,
             pad_idx.system_index,
@@ -152,7 +154,7 @@ class PairReIndexer(ExpandParents, AutoModule, SingleNode):
 class PairDeIndexer(ExpandParents, AutoModule, SingleNode):
     """
     For converting from IdxType.Pairs to IdxType.SysAtomAtom
-    (Padded form)
+    (Padded form). If a pair has several periodic images, the value of the nearest one is kept.
     """
 
     input_names = (
@@ -160,20 +162,22 @@ class PairDeIndexer(ExpandParents, AutoModule, SingleNode):
         "system_index",
         "atom_index",
         "n_systems",
-        "n_atoms_max" "pair_first",
+        "n_atoms_max",
+        "pair_first",
         "pair_second",
+        "pair_dist",
     )
     auto_module_class = pairs_modules.PairDeIndexer
     index_state = IdxType.SysAtomAtom
 
     @parent_expander.match(Node)
-    def expand0(self, pair_features):
+    def expand0(self, pair_features, **kwargs):
         pad_idx = find_unique_relative(pair_features, PaddingIndexer)
         pair_idx = find_unique_relative(pair_features, PairIndexer)
         return pair_features, pad_idx, pair_idx
 
     @parent_expander.match(Node, PaddingIndexer, PairIndexer)
-    def expand1(self, pair_features, pad_idx, pair_idx):
+    def expand1(self, pair_features, pad_idx, pair_idx, **kwargs):
         return (
             pair_features.main_output,
             pad_idx.system_index,
@@ -182,13 +186,14 @@ class PairDeIndexer(ExpandParents, AutoModule, SingleNode):
             pad_idx.n_atoms_max,
             pair_idx.pair_first,
             pair_idx.pair_second,
+            pair_idx.pair_dist,
         )
 
     def __init__(self, name, parents, module="auto", **kwargs):
         super().__init__(name, parents, module=module, **kwargs)
 
 
-class PairCacher(AutoModule, ExpandParents, PairCache, SingleNode):
+class PairCacher(ExpandParents, AutoModule, PairCache, SingleNode):
     input_names = (
         "pair_first",
         "pair_second",
@@ -200,13 +205,12 @@ class PairCacher(AutoModule, ExpandParents, PairCache, SingleNode):
         "n_systems",
     )
     auto_module_class = pairs_modules.PairCacher
+    auto_module_kwargs = "n_images",
     index_state = IdxType.Unlabeled
 
     @parent_expander.match(PairIndexer)
     def expand0(self, pair_indexer, *args, purpose, **kwargs):
         atomidx = find_unique_relative(pair_indexer, AtomIndexer)
-        if "n_images" not in self.module_kwargs:
-            self.module_kwargs["n_images"] = pair_indexer.torch_module.n_images
         return pair_indexer, atomidx
 
     @parent_expander.match(PairIndexer, AtomIndexer)
@@ -230,6 +234,7 @@ class PairUncacher(ExpandParents, AutoModule, PairIndexer, MultiNode):
     output_names = "pair_dist", "pair_first", "pair_second", "pair_coord", "cell_offsets", "offset_index"
     output_index_states = (IdxType.Pairs,) * len(output_names)
     auto_module_class = pairs_modules.PairUncacher
+    auto_module_kwargs = "dist_hard_max",
     index_state = IdxType.Unlabeled
 
     @parent_expander.match(PairCache)
@@ -254,11 +259,11 @@ class PairUncacher(ExpandParents, AutoModule, PairIndexer, MultiNode):
         super().__init__(name, parents, dist_hard_max=dist_hard_max, **kwargs)
 
 
-class RDFBins(AutoModule, ExpandParents, SingleNode):
+class RDFBins(ExpandParents, AutoModule, SingleNode):
     input_names = "pair_dists", "pair_first", "pair_second", "one_hot", "n_systems"
     index_state = IdxType.Scalar # Computes over whole batch.
     auto_module_class = pairs_modules.RDFBins
-    auto_module_kwargs = "bins",
+    auto_module_kwargs = "bins", "species_set"
     parent_expansion_kwargs = "dist_hard_max",
 
     @parent_expander.match(PositionsNode, SpeciesNode, CellNode)
@@ -286,12 +291,16 @@ class RDFBins(AutoModule, ExpandParents, SingleNode):
         pad = find_unique_relative(pairs, PaddingIndexer)
         return pairs, enc, pad
 
+    @parent_expander.modify_kwargs_with_match(PairIndexer, OneHotEncoder, PaddingIndexer)
+    def find_species_set(self, pairs, one_hot, pad, **kwargs):
+        kwargs.setdefault("species_set", one_hot.species_set)
+        return kwargs
+
     @parent_expander.match(PairIndexer, OneHotEncoder, PaddingIndexer)
     def expand3(self, pairs, one_hot, pad, *, purpose, **kwargs):
         """
         Expanded the needed children of pairs, encoder, and padding indexer.
         """
-        self.module_kwargs["species_set"] = one_hot.species_set
         return pairs.pair_dist, pairs.pair_first, pairs.pair_second, one_hot.encoding, pad.n_systems
 
     parent_expander.require_idx_states(IdxType.Pairs, IdxType.Pairs, IdxType.Pairs, IdxType.Atoms, None)
@@ -302,7 +311,7 @@ class RDFBins(AutoModule, ExpandParents, SingleNode):
         super().__init__(name, parents, bins=bins, dist_hard_max=dist_hard_max, **kwargs)
 
 
-class _DispatchNeighbors(AutoModule, ExpandParents, PeriodicPairOutputs, PairIndexer, MultiNode):
+class _DispatchNeighbors(ExpandParents, AutoModule, PeriodicPairOutputs, PairIndexer, MultiNode):
     """
     Superclass for nodes that compute neighbors for systems one at a time.
     These should be capable of searching all feasible neighbors (no limit on number of images)
@@ -360,9 +369,10 @@ class NumpyDynamicPairs(_DispatchNeighbors):
 
 class DynamicPeriodicPairs(_DispatchNeighbors):
     """
-    Node for finding pairs in arbitrary periodic boundary conditions.
-    Note: This will often be slower than PeriodicPairIndexer, but more general.
-    If the speed is a concern, consider precomputing pairs with experiment.assembly.precompute_pairs
+    Node for finding pairs in periodic systems, one system at a time. The cells can have any shape and size.
+
+    This compares all atoms of a system with each other. It may be faster than :class:`SparsePairIndexer` for a single small system,
+    but it is slow for batches, and needs much more time and memory for large systems.
     """
 
     auto_module_class = pairs_modules.TorchNeighbors
@@ -370,7 +380,7 @@ class DynamicPeriodicPairs(_DispatchNeighbors):
 class KDTreePairs(_DispatchNeighbors):
     '''
     Node for finding pairs under periodic boundary conditions using Scipy's KD Tree algorithm. 
-    Cell must be orthorhombic.
+    Cell must be orthorhombic, with all sides longer than twice the cutoff.
     '''
     auto_module_class = pairs_modules.dispatch.KDTreeNeighbors
 
@@ -413,9 +423,12 @@ class PaddedNeighborNode(ExpandParents, AutoModule, MultiNode):
             pad = pair_finder.find_unique_relative(AtomIndexer)
             atom_array = pad.indexed_features
         except NodeNotFound:
+            atom_array = None
+
+        if atom_array is None:
             # Fall back to finding -any- atom-indexed tensor.
             atom_arrays = pair_finder.find_relatives(
-                lambda node: hasattr(node, "index_state") and node.index_state == IdxType.Atoms
+                lambda node: node.index_state == IdxType.Atoms
             )
             atom_array = atom_arrays.pop()
 
@@ -424,10 +437,6 @@ class PaddedNeighborNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.assertlen(4)
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Pairs, IdxType.Pairs, IdxType.Pairs, IdxType.Atoms)
-
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 class MinDistNode(ExpandParents, AutoModule, MultiNode):
@@ -442,6 +451,9 @@ class MinDistNode(ExpandParents, AutoModule, MultiNode):
         try:
             neigh_list = pair_finder.find_unique_relative(PaddedNeighborNode)
         except NodeNotFound:
+            neigh_list = None
+
+        if neigh_list is None:
             neigh_list = PaddedNeighborNode("NeighList", pair_finder)
 
         return (neigh_list,)
@@ -467,23 +479,26 @@ class MinDistNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Atoms, IdxType.Atoms, None, None, None, None, None)
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
-
 
 # Graph Nodes for Filter Pair Indexer. Works with PeriodicPairs, OpenPairs, External Neighbors.
-class PairFilter(AutoModule, PairIndexer, ExpandParents, MultiNode):
+class PairFilter(ExpandParents, AutoModule, PairIndexer, MultiNode):
     auto_module_class = pairs_modules.FilterDistance
     auto_module_kwargs = "dist_hard_max",
+    _DEPRECATED_NAMES = {
+        "out_pair_dist": "pair_dist",
+        "out_pair_first": "pair_first",
+        "out_pair_second": "pair_second",
+        "out_pair_coord": "pair_coord",
+        "out_cell_offsets": "cell_offsets",
+        "out_offset_index": "offset_index",
+    }
 
     @parent_expander.match(PairIndexer)
-    def expand0(self, pair_indexer, purpose):
+    def expand0(self, pair_indexer, **kwargs):
 
-        # During graph construction, every node is connected to its current set of parents. 
-        # It is possible that pair_indexer.children can contain itself; an un-initialized PairFilter. 
-        # Only initialized PairIndexers are extracted here. 
-        parents = [c for c in pair_indexer.children if hasattr(c, "index_state")]
+        # While this filter is being built, it is itself one of the children of the pair finder.
+        # Take only the outputs of the pair finder.
+        parents = [c for c in pair_indexer.children if isinstance(c, IndexNode)]
 
         # Validate that nothing unexpected has happened.
         # Hopefully this can't fail, but if we update the pair API or someone customizes this aspect of the
@@ -496,12 +511,16 @@ class PairFilter(AutoModule, PairIndexer, ExpandParents, MultiNode):
         if idx_state != IdxType.Pairs:
             raise TypeError(f"Index state for inputs was {idx_state}, needs to be index type pair.")
         # Validation complete.
-        self.output_names = tuple(f"out_{name}" for name in pair_indexer.output_names)
-        self.input_names = tuple(f"in_{name}" for name in pair_indexer.output_names)
-        self.output_index_states = (IdxType.Pairs,)*len(parents)
-
         return parents
 
-    def __init__(self, name, parents, dist_hard_max, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, dist_hard_max=dist_hard_max, module=module, **kwargs)
+    @parent_expander.matchlen(4)
+    @parent_expander.matchlen(6)
+    def name_outputs(self, *parents, purpose, **kwargs):
+        # Some pair finders also have cell offsets, so the number of outputs depends on the parents.
+        self.output_names = PeriodicPairOutputs.output_names[: len(parents)]
+        self.input_names = tuple(f"in_{name}" for name in self.output_names)
+        self.output_index_states = (IdxType.Pairs,) * len(parents)
+        return parents
+
+    def __init__(self, name, parents, dist_hard_max, **kwargs):
+        super().__init__(name, parents, dist_hard_max=dist_hard_max, **kwargs)

@@ -171,17 +171,14 @@ from ..graphs import Predictor, gops, inputs
 _PAIRCACHE_COMPATIBLE_COMPUTERS = {pairs.NumpyDynamicPairs, pairs.PeriodicPairIndexer, pairs.DynamicPeriodicPairs}
 
 
-def precompute_pairs(model, database, batch_size=10, device=None, make_dense=False, n_images=1):
+def precompute_pairs(model, database, batch_size=10, device=None, n_images=1):
     """
 
     :param model: Assembled GraphModule involving a PairIndexer
     :param database: database that precomputation should be supplied with
     :param batch_size: batch size to do pre-computation with
     :param device: where to do the precomputation.
-    :param make_dense: return a dense array of pairs. Warning, this can be memory-expensive. However, it is necessary if you
-        are going to use num_workers>0 in your dataloaders. If False, the cache is stored as a sparse array.
     :param n_images: number of images for cache storage; increase this if it fails.
-        However, large values can incur a  very large memory cost if make_dense is True.
 
     :return: None-- changes the model graph.
 
@@ -202,7 +199,7 @@ def precompute_pairs(model, database, batch_size=10, device=None, make_dense=Fal
         nodes_to_compute, lambda node: isinstance(node, tuple(_PAIRCACHE_COMPATIBLE_COMPUTERS))
     )
     dist_hard_max = pair_indexer.dist_hard_max
-    cacher = pairs.PairCacher("PairCacher", pair_indexer, module_kwargs=dict(n_images=n_images))
+    cacher = pairs.PairCacher("PairCacher", pair_indexer, n_images=n_images)
 
     input_nodes = set([x for x in cacher.get_ancestors() if isinstance(x, base.InputNode)])
     pred = Predictor(input_nodes, [cacher], model_device=device, name="Pair Precomputer")
@@ -212,12 +209,7 @@ def precompute_pairs(model, database, batch_size=10, device=None, make_dense=Fal
             input_arrs = {node: arrdict[node.db_name] for node in input_nodes}
 
             outputs = pred(node_values=input_arrs, batch_size=batch_size)
-            cache = outputs[cacher]
-            if make_dense:
-                cache = cache.to_dense()
-            else:
-                cache = cache.coalesce()
-            database.splits[k][_PAIRCACHE_DB_NAME] = cache
+            database.splits[k][_PAIRCACHE_DB_NAME] = outputs[cacher].coalesce()
     except RuntimeError as re:
         msg = re.args[0]
         if "size is inconsistent with indices" in msg:

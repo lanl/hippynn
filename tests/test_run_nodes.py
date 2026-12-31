@@ -2,39 +2,7 @@ import pytest
 
 import torch
 import hippynn
-from conftest import ignore_sensitivity_warning
-
-
-@pytest.fixture
-def example_all_target_nodes(neural_network_node, bond_parameters):
-    from hippynn.graphs import inputs, targets, physics
-
-    network = neural_network_node
-    henergy = targets.HEnergyNode("E", network)
-    aenergy = targets.AtomizationEnergyNode("T", network)
-    hcharge = targets.HChargeNode("C", network)
-    acharge = targets.AtomizationChargeNode("AC", network)
-
-
-    bonds = targets.HBondNode("B", network, module_kwargs=bond_parameters)
-
-    dipole = physics.DipoleNode("dipole", hcharge)
-    quadrupole = physics.QuadrupoleNode("quadrupole", hcharge)
-    cheq = physics.ChEQNode("c", network).dipole
-
-    from hippynn.graphs import find_unique_relative
-
-    positions = find_unique_relative(network, inputs.PositionsNode)
-
-    force_h = physics.GradientNode("F_E", (henergy, positions), sign=-1)
-    force_a = physics.GradientNode("F_T", (aenergy, positions), sign=-1)
-    stress_s, force_s = physics.setup_stressforce_nodes(henergy)
-    
-
-    all_targets = [henergy, aenergy, hcharge, acharge, bonds, dipole, quadrupole, cheq, force_h, force_a, force_s, stress_s]
-    quadrupole.index_state = hippynn.graphs.IdxType.Systems  # hack to avoid db_form conversion
-
-    return all_targets
+from conftest import ignore_pin_memory_mps_warning, ignore_sensitivity_warning
 
 
 def test_local_charge_energy_uses_quadratic_layers():
@@ -118,7 +86,7 @@ def test_run_predictor(example_all_target_nodes, example_box):
 
 
 @ignore_sensitivity_warning
-def test_atomization_conversion(example_box, neural_network_node):
+def test_atomization_conversion(example_box, neural_network_node, tmp_path):
     from hippynn.graphs import targets, base
 
     energy = targets.AtomizationEnergyNode("HEnergy", neural_network_node, db_name="T")
@@ -127,6 +95,9 @@ def test_atomization_conversion(example_box, neural_network_node):
 
     input_nodes = energy.find_relatives(base.InputNode)
     model = hippynn.GraphModule(input_nodes, [energy.system_energy, hen_equivalent.system_energy])
+    file = str(tmp_path / "model.pt")
+    hippynn.savegraph(model, file)
+    loaded = hippynn.loadgraph(file).to(torch.float64)
 
     args = [example_box[node.db_name] for node in input_nodes]
     
@@ -138,9 +109,12 @@ def test_atomization_conversion(example_box, neural_network_node):
 
     assert torch.allclose(en_1, en_2)
 
-    return
+    # The new node gives the same energies after saving and loading.
+    for loaded_energy in loaded(*args):
+        assert torch.allclose(loaded_energy, en_1)
 
 @ignore_sensitivity_warning
+@ignore_pin_memory_mps_warning
 def test_predictor_apply_to_database(example_all_target_nodes, example_database):
     from hippynn.graphs import Predictor
 
@@ -148,14 +122,49 @@ def test_predictor_apply_to_database(example_all_target_nodes, example_database)
     from hippynn.graphs import find_relatives, inputs
     graph_inputs = find_relatives(targets, inputs.InputNode)
     from hippynn.graphs import GraphModule
-    graph = GraphModule(graph_inputs, targets)
+    # In double precision, because with several threads the rounding is different each time.
+    graph = GraphModule(graph_inputs, targets).double()
     predictor = Predictor.from_graph(graph)
 
     input_names = [node.db_name for node in graph_inputs]
     input_names = list(reversed(input_names))
 
+    for name, array in example_database.arr_dict.items():
+        if array.is_floating_point():
+            example_database.arr_dict[name] = array.double()
+    arrays = dict(example_database.arr_dict)  # Splitting moves the arrays out of the database.
     example_database.make_trainvalidtest_split(test_size=0.25, valid_size=0.25)
     results = predictor.apply_to_database(example_database)
-    
+    batched = predictor.apply_to_database(example_database, batch_size=3)
 
+    # A database which only holds the indices of each split, and reads the arrays for each batch.
+    class OnDemandDatabase(hippynn.databases.Database):
+        def make_generator(self, split_name, evaluation_mode, batch_size=None, subsample=False):
+            for idx in torch.split(self.splits[split_name]["indices"], batch_size):
+                yield [arrays[k][idx] for k in self.var_list]
 
+    on_demand = OnDemandDatabase(arrays, example_database.inputs, example_database.targets, seed=0)
+    on_demand.splits = {name: {"indices": split["indices"]} for name, split in example_database.splits.items()}
+
+    for name, split in example_database.splits.items():
+        split_inputs = {input_name: split[input_name] for input_name in input_names}
+        expected = predictor(**split_inputs), predictor(**split_inputs, batch_size=3)
+        for outputs, expected_outputs in zip((results, batched), expected, strict=True):
+            assert outputs[name].keys() == expected_outputs.keys()
+            for key in expected_outputs:
+                torch.testing.assert_close(outputs[name][key], expected_outputs[key], rtol=1e-4, atol=1e-4)
+
+    # The batches of a stream are the same predictions, in the same order.
+    streamed = list(predictor.db_split_iterator(example_database, "train", batch_size=3))
+    assert len(streamed) > 1
+    for target in targets:
+        joined = torch.cat([outputs[target] for outputs in streamed])
+        torch.testing.assert_close(joined, batched["train"][target], rtol=1e-4, atol=1e-4)
+
+    for batch_size, expected in (None, results), (3, batched):
+        generated = predictor.apply_to_database(on_demand, batch_size=batch_size)
+        assert generated.keys() == expected.keys()
+        for name in expected:
+            assert generated[name].keys() == expected[name].keys()
+            for key in expected[name]:
+                torch.testing.assert_close(generated[name][key], expected[name][key], rtol=1e-4, atol=1e-4)

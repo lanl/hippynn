@@ -166,7 +166,9 @@ class WrappedSensesum(NumbaCompatibleTensorFunction):
 
     @staticmethod
     @via_numpy
-    @numba.jit(nopython=True, parallel=True)
+    # Without permission to reorder the sum over features, the compiler can't vectorize it.
+    # In contrast to fastmath=True, these flags still handle NaN and infinity correctly.
+    @numba.jit(nopython=True, parallel=True, fastmath={"reassoc", "nsz", "contract"})
     def cpu_kernel(env, feat, pfirst, psecond):
         n_atom, n_nu, n_feat = env.shape
         (n_pairs,) = pfirst.shape
@@ -175,7 +177,7 @@ class WrappedSensesum(NumbaCompatibleTensorFunction):
             pfidx = pfirst[pidx]
             psidx = psecond[pidx]
             for nidx in numba.prange(n_nu):
-                tmp = 0
+                tmp = env.dtype.type(0)
                 for fidx in range(n_feat):
                     tmp += env[pfidx, nidx, fidx] * feat[psidx, fidx]
                 sense[pidx, nidx] = tmp

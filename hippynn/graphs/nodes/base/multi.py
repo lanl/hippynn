@@ -9,31 +9,48 @@ from ...._deprecations import _DeprecatedNamesMixin
 
 
 class IndexNode(AutoModule, SingleNode):
+    """
+    One of the outputs of its parent. There is only one of these for each parent and index: if it exists already,
+    ``IndexNode(...)`` returns the existing node, unchanged.
+    """
+
     input_names = ("parent",)
     auto_module_class = Idx
     # _repr_info required so this node can be serailized cleanly;
     # auto-modules must allow the keywords to be passed at the node level.
     auto_module_kwargs = {"repr_info": "_repr_info", "index": "index"}
 
+    def __new__(cls, name=None, parents=(), index=None, **kwargs):
+        # don't propagate copies of index nodes; if one already exists,
+        # then just get it.
+        # (Copying and unpickling call this without arguments, and get a new node.)
+        for parent in parents:
+            for child in parent.children:
+                if isinstance(child, IndexNode) and child.torch_module.index == index:
+                    return child
+
+        return super().__new__(cls)
+
     def __init__(self, name, parents, index, index_state=None, _repr_info=None, module_kwargs=None):
         if len(parents) != 1:
             raise TypeError("Index node takes exactly one parent.")
-        par = parents[0]
-        iname = par.output_names[index] if hasattr(par, "output_names") else "<{index}>".format(index=index)
-        repr_info = {"parent_name": par.name, "index": iname}
-        self.index_state = IdxType.Unlabeled if index_state is None else index_state
-        super().__init__(name, parents, _repr_info=repr_info, index=index, module="auto")
+
+        # Python also calls __init__ if __new__ returns an existing node, which has its parent already.
+        if not self.parents:
+            if _repr_info is None:
+                _repr_info = {"parent_name": parents[0].name, "index": f"<{index}>"}
+            self.index_state = IdxType.Unlabeled if index_state is None else index_state
+            super().__init__(name, parents, _repr_info=_repr_info, index=index, module="auto")
 
     @classmethod
     def from_record(cls, name, parents, module_kwargs, db_name, index_state, state_dict):
-        # `state_dict` is dropped: `Idx` holds no weights, and the child already exists on the parent.
-        (parent,) = parents
-        index = module_kwargs['index']
-        child = parent.children[index]
-        child.name = name
-        child.db_name = db_name
-        child.index_state = index_state
-        return child
+        # `state_dict` is ignored because the `Idx` torch module holds no weights.
+        node = cls(name, parents, index=module_kwargs["index"], _repr_info=module_kwargs["repr_info"])
+        # The parent may have made this node with other values.
+        node.name = name
+        node.db_name = db_name
+        node.index_state = index_state
+        return node
 
 
 class MultiNode(Node,_DeprecatedNamesMixin):  # Multinode
@@ -57,7 +74,7 @@ class MultiNode(Node,_DeprecatedNamesMixin):  # Multinode
             raise TypeError(f"no defined output names in {self.__class__.__name__}")
 
         self.children = tuple(
-            IndexNode(name + "." + cn, (self,), index=i, index_state=cidx)
+            IndexNode(name + "." + cn, (self,), index=i, index_state=cidx, _repr_info={"parent_name": name, "index": cn})
             for i, (cn, cidx) in enumerate(zip(self.output_names, self.output_index_states, strict=True))
         )
     
@@ -78,14 +95,12 @@ class MultiNode(Node,_DeprecatedNamesMixin):  # Multinode
 
         # Enforce no name conflict between input names and output names
         if cls.input_names is not NotImplemented:
-            try:
-                assert all(o not in cls.input_names for o in cls.output_names)
-            except AssertionError as ae:
+            if any(o in cls.input_names for o in cls.output_names):
                 raise ValueError(
                     "Multi-node output names {} conflict with input names {}".format(
                         cls.output_names, cls.input_names
                     )
-                ) from ae
+                )
             
     @property
     def pred(self):

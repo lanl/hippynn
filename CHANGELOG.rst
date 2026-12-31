@@ -52,6 +52,24 @@ Breaking changes:
 - ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
   Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
   Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
+- For authors of custom nodes, the parent expansion now runs before the module is built:
+
+  - Put ``ExpandParents`` before ``AutoModule`` in the bases.
+  - Pass settings of the module to ``super().__init__``, as ``module_kwargs`` or through ``auto_module_kwargs``.
+    Values that a node puts in ``self.module_kwargs`` are now ignored.
+  - To find settings in the parents, use ``@parent_expander.modify_kwargs_with_match(...)``, or ``@parent_expander.modify_kwargs``
+    for any parents. List settings of the module in ``auto_module_kwargs``.
+  - Methods for the parent expansion get all keyword arguments of the node, so they need ``**kwargs``.
+  - ``self.expand_parents`` returns the parents and the keyword arguments, not only the parents. Nodes don't need to call it
+    anymore, since ``ExpandParents.__init__`` does.
+  - ``parent_expansion_kwargs`` is a tuple of names, and can't be a dictionary that renames them. The ``expansion_kwargs``
+    argument of nodes is removed. Pass these keyword arguments to the node directly.
+
+- Networks take ``possible_species`` and ``dist_hard_max`` for finding their parents only from ``module_kwargs``, even if they are
+  given their own ``module``.
+- If a setting of an ``AutoModule`` node is given both directly and in ``module_kwargs``, the value in ``module_kwargs`` is used.
+- ``precompute_pairs`` no longer has the ``make_dense`` argument. It left out all pairs within one cell, so energies and forces
+  were wrong. The sparse cache now works with ``num_workers`` above zero, so you can leave the argument out.
 - ``log_terminal`` only logs output from the current context, not from other threads.
 - ``load_model_from_cwd`` and ``load_checkpoint_from_cwd`` are renamed to ``load_model_from_active_directory``
   and ``load_checkpoint_from_active_directory``. The old names still work with a deprecation warning.
@@ -67,24 +85,47 @@ Breaking changes:
   ``decay_factor`` argument. Call ``hierarchical_energy_initialization`` on it instead, which applies the decay
   without an E0 fit (no database is needed).
 - ``HChargeNode`` computes all the hierarchicality forms of ``HEnergyNode``: it gains the ``hierarchicality``
-  (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now requires the system index and number
-  of systems as inputs. Models with ``HChargeNode`` saved before this change cannot be loaded.
+  (system), ``mol_hier`` and ``batch_hier`` outputs, and ``HCharge`` now takes the system index and number
+  of systems as inputs. Models with ``HChargeNode`` saved before this change can still be loaded,
+  without the new outputs.
   The atom-level ``charge_hierarchality`` output is renamed ``atom_hier``; the old name still works with a
   deprecation warning. Single-level charge models now give zero hierarchicality instead of ``None``.
+- The ``pair_coord`` output of ``OpenPairIndexer`` and ``ExternalNeighborIndexer`` now points from the second atom to the first,
+  like in the other pair finders.
 - ``MLIAPInterface`` works on a copy of the model by default (``copy_model=True``), so it no longer
   moves, casts, or adds LAMMPS communication hooks to the model it is given, and later changes
   to that model do not reach the interface. Pass ``copy_model=False`` to use the model's own modules.
+- The conversions for the ``units`` ``"Hartree"`` and ``"Bohr"`` in ``ChEQNode`` were wrong and are corrected, so new models
+  with these units give different results. Models saved before this change still give the energies they were trained with.
+- The ``out_U`` and ``out_chi`` outputs of ``ChEQNode`` are in the energy unit of the model, instead of always in eV.
+- Removed the ``lower_bound`` argument of ``ChEQNode``, which had no effect.
+- ``MultiGradientNode`` takes its parents as one tuple, like ``GradientNode``: ``MultiGradientNode(name, (energy, *coordinates), signs)``.
+- The ``n_dist`` argument of ``HBondSymmetric``, and so of the ``module_kwargs`` of ``HBondNode``, is renamed to ``n_sensitivities``
+  to match the networks. Saved models still load.
+- ``first_is_interacting`` of ``HEnergyNode`` and ``module`` of ``HChargeNode`` are now keyword arguments only.
+- The padded form of pairs, such as bonds from ``Predictor``, now has the value of the nearest periodic image. Before, it was the
+  value of any image, which could change from run to run. To get all images, use ``keep_index_states`` of ``Predictor``.
+  ``PairDeIndexer`` needs the pair distances for this, so saved graphs which contain a ``PairDeIndexer`` no longer run.
+- ``Predictor.apply_to_database`` takes its batches from ``make_generator`` for all databases, so the database needs to have all arrays
+  of its ``inputs`` and ``targets``, with the inputs of the model among them. It no longer takes ``single_prediction``.
 
 New Features:
 -------------
 
+- ``Predictor`` has a new option ``keep_index_states`` to return the values of atoms and pairs without padding, for all outputs
+  or for a list of them. For periodic systems, this gives the values of all images of a pair, where the padded form only has room for one.
+- ``Predictor.db_split_iterator`` gives the predictions for a split of a database one batch at a time, so that you can save
+  predictions which don't fit in memory together.
+- ``savegraph`` and ``loadgraph`` support loss graphs.
+- The physical constants in ``ChEQ`` are arguments, in the units of the model. The ``units`` argument gives the default
+  values in those units, and also takes sizes in ``ase.units``.
 - ``active_directory`` can be used as a path, e.g. ``active_directory / "file.pt"``.
 - ``setup_and_train``, ``load_checkpoint``, and ``load_saved_tensors`` take a ``directory`` argument.
 - ``ContextDirectory`` in ``hippynn.tools`` provides context-local directories like ``active_directory``.
 - ``open_if_needed`` and ``infer_filetype`` accept ``os.PathLike`` filenames.
 
 - Added ``hippynn.databases.utils`` with tools to load databases from multiple
-  formats (``load_database``), auto-detect relevant keys (``auto_detect_key``:
+  formats (``load_database``: npz, npy, h5, ASE, and SNAP files), auto-detect relevant keys (``auto_detect_key``:
   species, coordinates, cell, etc.), and write databases to ``.extxyz``
   (``write_extxyz``).
 - Added ``hippynn.databases.metadatabase`` to generate and inspect metadata
@@ -180,6 +221,11 @@ New Features:
 Improvements:
 -------------
 
+- The README in ``examples`` lists all of the example scripts by topic (#113).
+- ``Predictor.apply_to_database`` works with databases which do not hold their arrays in memory,
+  by taking batches from ``make_generator`` (#192).
+- Checkpoints of ``HippynnLightningModule`` can be loaded without an additional structure file (#207).
+  They contain the graphs in the form that ``savegraph`` uses, and load with ``weights_only=True``.
 - Adjust the Database loader so that data is immediately transformed into
   PyTorch Tensors, rather than performing this transformation as part of 
   creating the data splits. 
@@ -187,6 +233,8 @@ Improvements:
   iterable of ``ase.Atoms`` objects (e.g., the result of ``ase.io.read`` 
   or ``ase.io.iread``).
 - Improve speed of `calculate_rdf` and `calculate_adf` functions.
+- HIP-NN and HIP-HOP-NN are faster on the CPU. The numba implementation of ``sensesum`` is now vectorized, and
+  the tails of the sensitivity functions are zero below 1e-18, since single precision denormal numbers are slow.
 - If a custom kernel fails to import after its package has been imported, we warn
   about that kernel and continue trying the other implementations.
 - ``environment.yml`` replaces ``conda_requirements.txt``, creating a conda environment with all dependencies
@@ -198,11 +246,49 @@ Improvements:
   the number of tensor components, ``n_alpha``, separately from the number of sensitivities.
 - ``ani1x_training.py`` can run on MPS devices, adds L2 regularization (``--l2_weight``, default ``1e-6``),
   and now defaults to ``--tensor_order 3`` (HIP-HOP-NN) and ``--init_lr 1e-4``.
+- ``HBondNode`` takes the number of sensitivity functions and the distances from a HIP-NN network, if they are not given
+  in ``module_kwargs``. For other networks, they have to be given.
+- Training now stops with an error if the training loss is NaN or infinite, before the optimizer uses its
+  gradient. The error names the epoch, the batch, and where in the loss the value first appears.
 
-
+- The outputs of ``PairFilter`` have the same names as those of the pair finders, such as ``pair_dist``.
+  The old names, such as ``out_pair_dist``, are deprecated.
+- There is only one ``IndexNode`` for each output of a node. Making another one returns the existing node.
+- ``savegraph`` raises an error for nodes which were given their own module.
 
 Bug Fixes:
 ----------
+- Fix ``PairCacher`` ignoring the number of images of its pair finder.
+- ``Predictor`` now returns scalar outputs. They were left out without a message. With ``batch_size``, there is one value per batch.
+- The result of an operation with a number on the left, such as ``-1 * node``, now has the index state of the node. It was
+  ``Scalar``, so ``Predictor`` left out these outputs, and ``HessianNode`` failed for a ``GradientNode`` with ``sign=1``.
+- Fix the unwrapped positions of ``ASELangevinDynamics`` leaving out a part of the random displacement.
+- Fix ``HippynnLightningModule.load_from_checkpoint`` failing because the structure file was never saved.
+- Fix ``RaiseBatchSizeOnPlateau`` with ``HippynnLightningModule``. The batches kept their size, while the learning rate was
+  lowered as if they had grown.
+- ``RaiseBatchSizeOnPlateau`` only warns about ``verbose`` if it is given.
+- Fix ``l1reg``, ``l2reg`` and ``lpreg`` failing in ``savegraph``.
+- Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
+- Load saved models with ``HChargeNode``, ``CombineScreenings``, or ``LocalDampingCosine`` from older versions.
+  The tests in ``tests/test_backwards_compatibility.py`` make models with older versions, and compare their outputs.
+- Errors while building a graph now say which node was being built, its parents, and the step of the parent expansion.
+  A ``NodeNotFound`` error also names the type of node that is missing.
+- Fix ``HChargeNode`` and other targets changing the ``module_kwargs`` of the user, so that a second node
+  with the same dictionary had the feature sizes of the first network.
+- Fix ``CoulombEnergyNode`` and ``ScreenedCoulombEnergyNode`` failing to build a pair finder when the graph has none.
+- Fix ``FuzzyHistogrammer`` joining the histograms of different atoms or systems into one axis. The output now has
+  the shape ``(n_atoms, length)`` for atom values, and the index state of the input.
+- Fix ``MolPairSummer`` failing for a batch with a single pair, unless the pair has a single feature.
+- Fix creating ``RDFBins`` nodes, which failed since ``species_set`` was missing.
+- Fix ``MinDistNode`` for positions which require gradients, and the shape of the locations when a batch has no pairs.
+- Fix ``loadgraph`` for graphs with ``PairFilter``, ``MultiGradientNode``, the ``feature_nodes`` of a network,
+  or ensembles from ``make_ensemble``.
+- Fix the ``periodic`` argument of networks for a class of pair finder, such as ``PeriodicPairIndexer``, or a pair finder node.
+- Fix looking up outputs of ``Predictor`` by the requested node, for nodes such as ``atom_energies`` that are converted
+  to the padded form. With ``single_prediction=True``, the batch axis is now removed from the outputs, as documented.
+- Fix ``WolfScreening`` failing when ``alpha`` is a number.
+- Fix ``ASELangevinDynamics`` overwriting the velocities of frames which were already recorded, when running on a CPU.
+- Fix ``WeightedMSELoss`` and ``WeightedMAELoss`` giving NaN for batches in which all weights are zero.
 - Fix ``import hippynn`` failing when ``lammps.mliap`` cannot load the Python library.
 - Fix ``MLIAPInterface`` in kokkos mode losing atom energies when the model and LAMMPS data
   are on different devices, and failing to pickle after an error.
@@ -216,6 +302,8 @@ Bug Fixes:
 - Fix ``MLIAPInterface`` forces of multilayer models with ``pair_style mliap unified ... 1`` (``ghostneigh``).
   LAMMPS drops the forces of pairs whose first atom is a ghost, and the interface now adds them itself.
   The per-atom virial still leaves these pairs out.
+- ``HBondNode`` gave NaN for the hierarchicality of pairs beyond its cutoff.
+- The stress had the wrong sign for cells with left-handed cell vectors.
 - ``hierarchical_energy_initialization`` and ``AtomizationEnergy`` decayed level N by ``df**(2**(N-1))``
   (``1e-2, 1e-4, 1e-8, ...``) rather than the documented ``df**N``. Both now use ``df**N``; only models
   with three or more interaction layers are affected.
@@ -228,13 +316,24 @@ Bug Fixes:
 - ``VecMag`` applied to a multi-target dipole ``(n_systems, n_targets, 3)`` took the norm over targets instead
   of the xyz components.
 - ``LocalChargeEnergy`` used its linear layers for the quadratic term; it now uses ``layers_quad``.
+- ``loadgraph`` did not restore the units of a ``ChEQNode``, so a model in kcal/mol gave energies in eV.
+- Second derivatives of ``ChEQ`` with respect to positions were nan.
+- ``ChEQNode`` has ``charge`` as its main output, instead of the text ``"charge"``.
 - ``ChEQNode`` warned about periodic boundaries when none were present, and not when they were.
+- ``LocalEnergyNode`` did not build its module, so no model could be made with it. The example
+  ``singlet_triplet_model.py``, which uses it, runs again, and reads the published dataset (#111).
+- The PYSEQM interface works with current PYSEQM, where ``Energy`` and ``hcore`` take a ``Molecule`` and
+  ``sym_eig_trunc1`` was renamed (#223). With that PYSEQM installed, ``import hippynn`` failed.
+  A PYSEQM which cannot be used now gives a warning when importing hippynn.
+  Older versions of PYSEQM are no longer supported. The examples in ``examples/pyseqm`` run again.
 - Fixed dtype bug in ``OneHotSpecies`` species indexing.
 - Fixed ``Database`` split-mask comparison (tensor cast, ``.any()`` instead of
   ``.all()``) and a ``torch.sum`` reduction bug when trimming outliers on
   scalar per-system properties.
 - Fix issue with friction coefficient being calculated incorrectly in
   LangevinDynamics.
+- ``ASELangevinDynamics`` with ``fix_cm=True`` stopped with an error for several systems, or mixed up their
+  centers of mass if there were as many systems as atoms.
 - Fix issue with optional dependencies being required by molecular dynamics subpackage
 - Fix bug in Predictor.add_output
 - Fix ``calculate_rdf`` normalization. RDFs were normalized by the number of pairs
@@ -248,7 +347,17 @@ Bug Fixes:
 - Fix ``HippynnCalculator`` with a ``dist_unit`` other than angstroms using the wrong
   neighbor-list cutoff and periodic cell. Invalid values of ``dist_unit`` are rejected.
 - Fix pair-list reuse check in ``PairMemory`` to use per-atom displacement.
+- Fix the open and periodic pair indexers silently missing pairs, and ``HVPVector`` selecting blank atoms,
+  when blank atoms were not after all the real atoms of a system.
 - Fix loading of models with old  ``ValueNode`` location with deprecation.
+- Fix ``precompute_pairs``, which raised errors for all pair finders. It now also works with ``SparsePairIndexer``,
+  the default for periodic systems, and raises an error if ``n_images`` is too small.
+- Fix ``hippynn.optimizer.Optimizer`` moving atoms uphill in energy when ``force_sign`` was not given, and failing
+  when ``force_key`` was not given or was a node.
+- Fix ``Predictor`` for atom values without a feature axis, such as ``MinDistNode.min_dist_atom``.
+- Fix ``PairFilter`` for the pairs of ``SparsePairIndexer``.
+- Fix ``RaiseBatchSizeOnPlateau`` failing with ``threshold_mode="abs"``.
+- Correct the default of ``batches_per_epoch`` in the documentation of ``setup_and_profile``.
 
 
 0.1.0

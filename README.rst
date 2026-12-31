@@ -17,7 +17,9 @@ Modular set of pytorch layers for atomistic operations
 ----------------------------------------------------------
 - Atomistic operations can be tricky to write in native pytorch.
   Most operations provided here support linear-scaling models.
-- Model energy, force charge & charge moments, bond orders, and more!
+- Networks: HIP-NN, HIP-NN-TS with tensor sensitivities, and HIP-HOP-NN with higher order tensor products.
+- Model energy, forces, stress, charges & charge moments, bond orders, excited states, and more!
+- Pair finders for open and periodic systems, including triclinic cells.
 - nn.Modules are written with minimal reference to the rest of the library;
   if you want to use them in your scripts without using the rest of the features
   provided here -- no problem!
@@ -38,16 +40,32 @@ Plot level API for tracking your training.
 - Using the graph API, define quantities to evaluate before, during, or after training as
   figures using matplotlib.
 
+Databases
+----------------------------------------------------------
+- Load data from numpy arrays, HDF5 files (pyanitools format), FitSNAP JSON files, and any format ASE can read.
+- Split, filter, and cache datasets, and write them to npz, h5, and extended xyz files.
+
 Training & Experiment API
 ----------------------------------------------------------
 - Integrated with graph level API
 - Pretty-printing loss metrics, generating plots periodically
-- Callbacks and checkpointing
+- Callbacks, checkpointing and restarting
+- Control of the batch size, learning rate and early stopping
+- Training on several GPUs or nodes with PyTorch Lightning
+
+Using trained models
+----------------------------------------------------------
+- Predict any quantity in the graph, for arrays or for a whole database.
+- Combine models into an ensemble with the mean and standard deviation of the predictions.
+- Molecular dynamics and geometry optimization for batches of systems, on the CPU or GPU.
+- Coarse graining of trajectories, and training and simulation of coarse-grained models.
+- Save graphs to pickle, pytorch, json, or yaml files.
 
 Custom Kernels for fast execution
 ----------------------------------------------------------
 - Certain operations are not efficiently written in pure pytorch, we provide
-  alternative implementations with ``numba`` and ``cupy``
+  alternative implementations with ``triton``, ``cupy``, ``numba``, Metal (on Apple GPUs),
+  and sparse pytorch operations.
 - These are directly linked in with pytorch Autograd -- use them like native pytorch functions.
 - These provide advantages in memory footprint and speed
 - Includes CPU and GPU execution for custom kernels
@@ -56,13 +74,15 @@ Interfaces to other codes
 ----------------------------------------------------------
 - ASE: Define ``ASE`` calculators based on the graph-level API.
 - PYSEQM: Use ``PYSEQM`` calculations as nodes in a graph.
+- SchNetPack: Use ``schnetpack`` models as nodes in a graph.
 - LAMMPS: Use models from ``hippynn`` in LAMMPS via the MLIAP Unified interface.
 
 Installation Instructions
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 
 We recommend installation from source, although you can also get hippynn
-from conda and pypi, see below. A base installation of hippynn only requires
+from conda and pypi, see `the documentation section on installation <doc_install_>`_.
+A base installation of hippynn only requires
 pytorch (`installation instructions <pytorch_install_>`_) and
 numpy (`installation instructions <numpy_install_>`_).
 We recommend you install these first using your package manager of choice,
@@ -96,8 +116,15 @@ various extended functionality.
 Documentation
 =============
 
-Please see https://lanl.github.io/hippynn/ for the latest documentation. You can also build
-the documentation locally, see `docs/README.txt <docs/README.txt>`_
+Please see https://lanl.github.io/hippynn/ for the latest documentation.
+
+- If you're new to hippynn, start with the `minimal workflow <https://lanl.github.io/hippynn/examples/minimal_workflow.html>`_,
+  which takes you from input nodes to a trained model.
+- To learn how the library works, read the `user guide <https://lanl.github.io/hippynn/user_guide/index.html>`_.
+- If you have a specific task in mind, look for it in the `example snippets <https://lanl.github.io/hippynn/examples/index.html>`_.
+- To see complete programs, look at the `example scripts <examples/README.md>`_ in this repository.
+
+You can also build the documentation locally, see `docs/README.txt <docs/README.txt>`_
 
 Other things
 ============
@@ -105,8 +132,8 @@ Other things
 We are currently under development. At the moment you should be prepared for breaking changes -- keep track
 of what version you are using if you need to maintain consistency.
 
-As we clean up the rough edges, we are preparing a manuscript.
-If, in the mean time, you are using hippynn in your work, please cite this repository and the HIP-NN paper:
+If you are using hippynn in your work, please cite this repository and the
+`HIP-NN paper <https://doi.org/10.1063/1.5011181>`_:
 
 .. code:: bibtex
 

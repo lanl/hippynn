@@ -180,6 +180,5 @@ class AseDatabaseIterable(AseMethods, Database):
         super().__init__(arr_dict, inputs, targets, *args, **kwargs, quiet=quiet, allow_unfound=allow_unfound)
 
     def load_arrays(self, iterable, inputs, targets, quiet=False, allow_unfound=False):
-        total = len(iterable) if hasattr(iterable, '__len__') else None
-        db = list(progress_bar(iterable, desc='configs', total=total))
+        db = list(progress_bar(iterable, desc='configs'))
         return self.read_from_iterable(db, inputs, targets, quiet=quiet, allow_unfound=allow_unfound)

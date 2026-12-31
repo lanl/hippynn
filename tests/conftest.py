@@ -25,6 +25,32 @@ ignore_pin_memory_mps_warning = pytest.mark.filterwarnings("ignore:.*pin_memory.
 ignore_registry_mismatch_warning = pytest.mark.filterwarnings("ignore:Registry round-trip mismatch")
 
 
+# Tests which don't run by default. Each option runs only its own tests.
+OPTIONAL_TESTS = {
+    "slop": "--slop",
+    "test_backwards_compatibility.py": "--backwards-compatibility",
+}
+
+
+def pytest_addoption(parser):
+    parser.addoption("--slop", action="store_true", help="only run the tests in tests/slop, written by AI assistants")
+    parser.addoption("--backwards-compatibility", action="store_true", help="only test models from older versions")
+
+
+def pytest_ignore_collect(collection_path, config):
+    # Pytest doesn't ask this about files and folders which are named on the command line, so those always run.
+    chosen = [name for name, option in OPTIONAL_TESTS.items() if config.getoption(option)]
+    if chosen:
+        ignore = collection_path.name not in chosen
+    else:
+        ignore = collection_path.name in OPTIONAL_TESTS
+
+    # Only choose between the files and folders directly in tests. None leaves the decision to pytest.
+    if ignore and collection_path.parent == Path(__file__).parent:
+        return True
+    return None
+
+
 @pytest.fixture
 def network_parameters():
     return {
@@ -47,7 +73,7 @@ def bond_parameters():
         "dist_soft_min": 0.8,
         "dist_soft_max": 5.0,
         "dist_hard_max": 5.5,
-        "n_dist": 20,
+        "n_sensitivities": 20,
     }
     return bond_parameters
 
@@ -74,6 +100,51 @@ def neural_network_node(input_nodes, network_parameters):
 def energy_node(neural_network_node):
     henergy = hippynn.targets.HEnergyNode("Energy", neural_network_node, db_name="T")
     return henergy
+
+
+@pytest.fixture
+def example_all_target_nodes(neural_network_node, bond_parameters):
+    from hippynn.graphs import excited, inputs, targets, physics
+
+    network = neural_network_node
+    henergy = targets.HEnergyNode("E", network)
+    aenergy = targets.AtomizationEnergyNode("T", network)
+    hcharge = targets.HChargeNode("C", network)
+    acharge = targets.AtomizationChargeNode("AC", network)
+    lenergy = excited.LocalEnergyNode("LE", network)
+
+    bonds = targets.HBondNode("B", network, module_kwargs=bond_parameters)
+
+    dipole = physics.DipoleNode("dipole", hcharge)
+    quadrupole = physics.QuadrupoleNode("quadrupole", hcharge)
+    cheq = physics.ChEQNode("c", network).dipole
+
+    from hippynn.graphs import find_unique_relative
+
+    positions = find_unique_relative(network, inputs.PositionsNode)
+
+    force_h = physics.GradientNode("F_E", (henergy, positions), sign=-1)
+    force_a = physics.GradientNode("F_T", (aenergy, positions), sign=-1)
+    stress_s, force_s = physics.setup_stressforce_nodes(henergy)
+
+    all_targets = [
+        henergy,
+        aenergy,
+        hcharge,
+        acharge,
+        lenergy,
+        bonds,
+        dipole,
+        quadrupole,
+        cheq,
+        force_h,
+        force_a,
+        force_s,
+        stress_s,
+    ]
+    quadrupole.index_state = hippynn.graphs.IdxType.Systems  # hack to avoid db_form conversion
+
+    return all_targets
 
 
 @pytest.fixture()

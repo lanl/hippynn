@@ -11,9 +11,8 @@ Some features of hippynn experiments may not be implemented yet.
     - The plotmaker is currently not supported.
 
 """
-import warnings
 import copy
-from pathlib import Path
+import warnings
 from typing import Optional
 
 import torch
@@ -24,16 +23,26 @@ from .routines import TrainingModules
 from ..databases import Database
 from .routines import SetupParams, setup_training
 from ..graphs import GraphModule
-from .controllers import Controller
+from .controllers import Controller, PatienceController, RaiseBatchSizeOnPlateau
 from .metric_tracker import MetricTracker
-from .step_functions import get_step_function, StandardStep
-from ..tools import print_lr
-from .checkpoints import DEFAULT_STRUCTURE_FNAME
+from .step_functions import diagnose_loss, get_step_function, StandardStep
+from ..tools import add_safe_globals, print_lr
+from ..serializer.processor import CONTEXT_CONVERTER
+
+_GRAPH_NAMES = "model", "loss", "eval_loss"
+
+# Checkpoints contain these objects, and lightning loads checkpoints with `weights_only=True` by default.
+add_safe_globals([Controller, PatienceController, RaiseBatchSizeOnPlateau])
+for _torch_module in torch.optim, torch.optim.lr_scheduler:
+    add_safe_globals([c for c in vars(_torch_module).values() if isinstance(c, type)])
 
 
 class HippynnLightningModule(pl.LightningModule):
     """
     A pytorch lightning module for running a hippynn experiment.
+
+    The checkpoint files contain the graphs, in the same form as :func:`~hippynn.savegraph` uses,
+    along with the optimizers, schedulers, and controller.
     """
     def __init__(
         self,
@@ -49,12 +58,10 @@ class HippynnLightningModule(pl.LightningModule):
         inputs: list[str],
         targets: list[str],
         n_outputs: int,
-        *args,
-        **kwargs,
-    ):  # forwards args and kwargs to where?
+    ):
         super().__init__()
 
-        self.save_hyperparameters(ignore=["loss", "model", "eval_loss", "controller", "optimizer_list", "scheduler_list"])
+        self.save_hyperparameters("eval_names", "stopping_key", "inputs", "targets", "n_outputs")
 
         self.model = model
         self.loss = loss
@@ -71,8 +78,6 @@ class HippynnLightningModule(pl.LightningModule):
         self.n_targets = len(self.targets)
         self.n_outputs = n_outputs
 
-        self.structure_file = None
-
         self._last_reload_dlene = None  # storage for whether batch size should be changed.
 
         # Storage for predictions across batches for eval mode.
@@ -83,8 +88,25 @@ class HippynnLightningModule(pl.LightningModule):
             if not isinstance(step_fn := get_step_function(optimizer), StandardStep):  # :=
                 raise NotImplementedError(f"Optimzers with non-standard steps are not yet supported. {optimizer,step_fn}")
 
-        if args or kwargs:
-            raise NotImplementedError("Generic args and kwargs not supported.")
+        try:
+            # The graphs are converted together because the losses refer to nodes and modules of the model.
+            record, tensors, nodes = CONTEXT_CONVERTER.unstructure_with_context(
+                {
+                    name: [list(g.input_nodes), list(g.nodes_to_compute), list(g.forward_output_list)]
+                    for name, g in zip(_GRAPH_NAMES, (model, loss, eval_loss), strict=True)
+                }
+            )
+            # Lightning already saves the parameters, so only store their shapes, as a single number which is expanded.
+            tensors = [
+                torch.zeros((), dtype=t.dtype).expand(t.shape) if isinstance(t, torch.nn.Parameter) else t for t in tensors
+            ]
+            self._graph_record = record, tensors, nodes
+        except (TypeError, ValueError, AttributeError, KeyError) as ee:
+            self._graph_record = None
+            warnings.warn(
+                f"The graphs are not compatible with `savegraph`: {ee!r}. To load a checkpoint, "
+                "`model`, `loss` and `eval_loss` will need to be passed to `load_from_checkpoint`."
+            )
 
     @classmethod
     def from_experiment_setup(cls, training_modules: TrainingModules, database: Optional[Database], setup_params: SetupParams, **kwargs):
@@ -166,68 +188,78 @@ class HippynnLightningModule(pl.LightningModule):
         :return:
         """
 
-        # Note to future developers:
-        # trainer.log_dir property needs to be called on all ranks! This is weird but important;
-        # do not move trainer.log_dir inside of a rank zero operation!
-        # see https://github.com/Lightning-AI/pytorch-lightning/discussions/8321
-        # Thank you to https://github.com/semaphore-egg .
-        log_dir = self.trainer.log_dir
-
-        if not self.structure_file:
-            # Perform change on all ranks.
-            sf = DEFAULT_STRUCTURE_FNAME
-            self.structure_file = sf
-
-        if self.global_rank == 0 and not self.structure_file:
-            self.print("creating structure file.")
-            structure = dict(
-                model=self.model,
-                loss=self.loss,
-                eval_loss=self.eval_loss,
-                controller=self.controller,
-                optimizer_list=self.optimizer_list,
-                scheduler_list=self.scheduler_list,
-            )
-            path: Path = Path(log_dir).joinpath(sf)
-            self.print("Saving structure file at", path)
-            torch.save(obj=structure, f=path)
-
+        checkpoint["graphs"] = self._graph_record
+        checkpoint["metric_tracker_state"] = vars(self.metric_tracker)
         checkpoint["controller_state"] = self.controller.state_dict()
+
+        # Lightning also saves the states of the optimizers and schedulers. The objects are stored without
+        # tensors: parameters are replaced by their names, and the optimizer states by empty ones.
+        replacements = {id(p): name for name, p in self.named_parameters()} | {id(o.state): {} for o in self.optimizer_list}
+        checkpoint["training_objects"] = copy.deepcopy(
+            {"controller": self.controller, "optimizer_list": self.optimizer_list, "scheduler_list": self.scheduler_list},
+            replacements,
+        )
+        checkpoint["frozen_parameters"] = [name for name, p in self.named_parameters() if not p.requires_grad]
         return
 
     @classmethod
-    def load_from_checkpoint(cls, checkpoint_path, map_location=None, structure_file=None, hparams_file=None, strict=True, weights_only=False, **kwargs):
+    def load_from_checkpoint(
+        cls, checkpoint_path, map_location=None, hparams_file=None, strict=True, weights_only=True, **kwargs
+    ):
         """
+        Load the module from a checkpoint file, to continue training or to use the model.
+
+        To continue training, also pass the checkpoint file to the trainer, which restores the epoch and the callbacks:
+        ``trainer.fit(module, datamodule=datamodule, ckpt_path=checkpoint_path)``.
+
+        If the graphs aren't compatible with :func:`~hippynn.savegraph`, a warning is given when the module is created.
+        In that case, build them again and pass them as the keyword arguments ``model``, ``loss`` and ``eval_loss``.
+
         :param checkpoint_path:
         :param map_location:
-        :param structure_file:
         :param hparams_file:
         :param strict:
-        :param weights_only:
-        :param kwargs:
+        :param weights_only: passed to ``torch.load``. If you use your own class of optimizer, scheduler, or controller,
+            either register it with ``torch.serialization.add_safe_globals`` or set this to False. Only use
+            ``weights_only=False`` with files you trust, because it can run arbitrary code from the loaded file.
+        :param kwargs: arguments of this class, to replace those stored in the checkpoint.
 
-        .. Warning::
-        This function uses ``torch.load`` with ``weights_only=False`` by default,
-        which can run arbitrary code from the loaded file. Only use it with files
-        you trust. You can set ``weights_only=True`` for better security, but
-        it may cause loading of the structure file to fail. 
-
-        :return:
-
+        :return: lightning_module
         """
+        checkpoint = torch.load(checkpoint_path, map_location=map_location, weights_only=weights_only)
+        hparams = checkpoint[cls.CHECKPOINT_HYPER_PARAMS_KEY]
 
-        if structure_file is None:
-            # Assume checkpoint_path is like <model_name>/version_<n>/checkpoints/<something>.chkpt
-            # and that experiment file is stored at <model_name>/version_<n>/experiment_structure.pt
-            structure_file = Path(checkpoint_path)
-            structure_file = structure_file.parent.parent
-            structure_file = structure_file.joinpath(DEFAULT_STRUCTURE_FNAME)
+        if checkpoint["graphs"] is not None:
+            record, tensors, nodes = checkpoint["graphs"]
+            graphs = CONTEXT_CONVERTER.structure_with_context(record, tensor_blob=tensors, node_blob=nodes)
+            kwargs = {name: GraphModule.from_evaluation_order(*g) for name, g in graphs.items()} | kwargs
 
-        structure_args = torch.load(structure_file, weights_only=weights_only)
+        kwargs = checkpoint["training_objects"] | kwargs
+        kwargs.setdefault("metric_tracker", MetricTracker(hparams["eval_names"], hparams["stopping_key"]))
 
-        return super().load_from_checkpoint(
-            checkpoint_path, map_location=map_location, hparams_file=hparams_file, strict=strict, **structure_args, **kwargs
+        module = super().load_from_checkpoint(
+            checkpoint_path,
+            map_location=map_location,
+            hparams_file=hparams_file,
+            strict=strict,
+            weights_only=weights_only,
+            **kwargs,
         )
+
+        parameters = dict(module.named_parameters())
+        for name in checkpoint["frozen_parameters"]:
+            parameters[name].requires_grad_(False)
+
+        for optimizer in module.optimizer_list:
+            for group in optimizer.param_groups:
+                group["params"] = [parameters[name] for name in group["params"]]
+
+        # These are missing if the checkpoint was made with `save_weights_only=True`.
+        for objects, key in (module.optimizer_list, "optimizer_states"), (module.scheduler_list, "lr_schedulers"):
+            for obj, state in zip(objects, checkpoint.get(key, [])):
+                obj.load_state_dict(state)
+
+        return module
 
     def on_load_checkpoint(self, checkpoint) -> None:
         """
@@ -237,6 +269,8 @@ class HippynnLightningModule(pl.LightningModule):
         """
         cstate = checkpoint.pop("controller_state")
         self.controller.load_state_dict(cstate)
+        if "metric_tracker_state" in checkpoint:
+            vars(self.metric_tracker).update(checkpoint["metric_tracker_state"])
         return
 
     def configure_optimizers(self):
@@ -283,6 +317,8 @@ class HippynnLightningModule(pl.LightningModule):
 
         batch_model_outputs = self.model(*batch_inputs)
         batch_train_loss = self.loss(*batch_model_outputs, *batch_targets)[0]
+        if not batch_train_loss.isfinite():
+            diagnose_loss(self.model, self.loss, batch_inputs, batch_model_outputs, batch_targets)
 
         self.log("train_loss", batch_train_loss)
         return batch_train_loss
@@ -390,8 +426,9 @@ class HippynnLightningModule(pl.LightningModule):
             self.trainer.should_stop = True
 
         # Step 3: Logic for changing the batch size without always requiring new dataloaders.
-        # Step 3a: don't do this when not testing.
-        if not self.trainer.training:
+        # Step 3a: only do this during `fit`, and if there is a datamodule to make the new dataloaders.
+        # Dev note: `trainer.training` is False here, because the validation is still running.
+        if self.trainer.state.fn != "fit" or self.trainer.datamodule is None:
             return
 
         controller_batch_size = self.controller.batch_size
@@ -402,7 +439,6 @@ class HippynnLightningModule(pl.LightningModule):
                 # save the original value of this variable to the pl module
                 self._last_reload_dlene = self.trainer.reload_dataloaders_every_n_epochs
 
-            # TODO: Make this run even if there isn't an explicit datamodule?
             self.trainer.datamodule.batch_size = controller_batch_size
             # Tell PL lightning to reload the dataloaders now.
             self.trainer.reload_dataloaders_every_n_epochs = 1

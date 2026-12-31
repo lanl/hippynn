@@ -1,7 +1,7 @@
 import pytest
 
 import hippynn
-from hippynn.graphs import networks, targets, physics
+from hippynn.graphs import excited, networks, targets, physics
 
 
 @pytest.mark.parametrize(
@@ -32,6 +32,7 @@ def test_build_network(net_class, network_parameters):
         targets.HChargeNode,
         targets.AtomizationEnergyNode,
         targets.AtomizationChargeNode,
+        excited.LocalEnergyNode,
     ],
 )
 def test_build_atom_target(target_cls, neural_network_node):
@@ -69,7 +70,7 @@ def test_build_charge_moment(moment_cls, charge_cls, neural_network_node):
 
 def test_build_cheq(neural_network_node):
 
-    cheq = physics.ChEQNode("ChEQ", (neural_network_node,), units={'energy':'kcal/mol', 'length':"Angstrom"}, lower_bound=0.01)
+    cheq = physics.ChEQNode("ChEQ", (neural_network_node,), units={"energy": "kcal/mol", "length": "Angstrom"})
 
     return
 

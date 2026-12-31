@@ -127,7 +127,7 @@ class LocalAtomsEnergy(torch.nn.Module):
         return local_atom_energies, total_local_energy
 
 
-class LocalAtomEnergyNode(AutoModule, ExpandParents, MultiNode):
+class LocalAtomEnergyNode(ExpandParents, AutoModule, MultiNode):
     input_names = "all_atom_energies", "nlocal"
     output_names = "local_atom_energies", "total_local_energy"
     main_output_name = "total_local_energy"
@@ -137,7 +137,3 @@ class LocalAtomEnergyNode(AutoModule, ExpandParents, MultiNode):
     parent_expander.assertlen(2)
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Atoms, IdxType.Scalar)
-
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)

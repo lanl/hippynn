@@ -33,7 +33,7 @@ performance of models far from equilibrium.
 hippynn has also been used directly in application to research.
 :cite:t:`fedik2025challenges` critically examined the performance of this improved
 functional form for transitions states and transition path sampling. 
-A potential for Uranium Nitride was investigated in :cite:t:`alzate2025machine`.
+A potential for Uranium Nitride was investigated in :cite:t:`alzate2025uranium`.
 In :cite:t:`allen2025reactive` hippynn was used as part of an active learning loop
 to collect high-quality coupled-cluster data, including forces.
 

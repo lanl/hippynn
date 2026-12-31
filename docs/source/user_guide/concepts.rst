@@ -21,11 +21,11 @@ The metadata assists in the creation of new nodes and graph structures.
 
 - As new nodes are created, the ``parents`` of that node get linked to their ``children``.
 
-Nodes have an :class:`~hippynn.graphs.indextypes.type_def.IDXType` that specify the form of the data output by the node.
+Nodes have an :class:`~hippynn.graphs.indextypes.type_def.IdxType` that specifies the form of the data output by the node.
 For example:
-`Atom` specifies data on atoms in the system.
-`Molecule` specifies data on an entire system.
-`Pair` specifies data that connects pairs of atoms.
+`Atoms` specifies data on atoms in the system.
+`Systems` specifies data on an entire system.
+`Pairs` specifies data that connects pairs of atoms.
 
 The inclusion of the index types helps determine:
 1. Whether it is possible for nodes to be connected.

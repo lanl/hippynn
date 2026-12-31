@@ -1,4 +1,14 @@
-# NOTE: This script needs revision before it will run
+"""
+Train to singlet and triplet energies and forces, where the excitation energy
+is localized on part of the molecule with a LocalEnergyNode.
+
+The dataset is described in Sifain et al., Chem. Sci. 12, 10207 (2021).
+Download STdata.zip from https://doi.org/10.6084/m9.figshare.14736570 and unzip it in the folder `datasets`
+next to the hippynn repository, so that the .npy files are in `datasets/STdata/train` and `datasets/STdata/test`.
+Then run this script from the top of the repository.
+
+Energies are atomization energies in kcal/mol, and forces are in kcal/mol/Angstrom.
+"""
 
 import torch
 
@@ -12,12 +22,10 @@ import argparse
 
 parser = argparse.ArgumentParser(prog="singlet_triplet_model")
 
-parser.add_argument("-d", "--directory", action="store", type=str)
-parser.add_argument("-n", "--name", action="store", type=str)
+parser.add_argument("-d", "--directory", type=str, default="../../datasets/STdata")
 
 args = parser.parse_args()
 db_path = args.directory
-db_name = args.name
 
 import matplotlib
 
@@ -44,39 +52,38 @@ with hippynn.tools.active_directory(netname, create=True):
         }
 
         # define a model with links to the database names
-        from hippynn.graphs import inputs, networks, targets, physics
+        from hippynn.graphs import inputs, networks, targets, physics, excited
 
-        species = inputs.SpeciesNode(db_name="Z")
-        positions = inputs.PositionsNode(db_name="R")
+        species = inputs.SpeciesNode(db_name="singlet_Z")
+        positions = inputs.PositionsNode(db_name="singlet_R")
 
         network = networks.HipnnVec("HIPNN", (species, positions), module_kwargs=network_params)
 
         henergy = targets.HEnergyNode("HEnergyS", network)
-        singlet_energy = henergy.mol_energy
+        singlet_energy = henergy.system_energy
         hierarchicality = henergy.hierarchicality
 
-        dscf = targets.LocalEnergyNode("DeltaSCF", network, first_is_interacting=False)
+        dscf = excited.LocalEnergyNode("DeltaSCF", network, first_is_interacting=False)
         excitation_energy = dscf.mol_energy
         excitation_energy.db_name = "excitation_energy"
 
         triplet_energy = excitation_energy + singlet_energy
 
-        singlet_energy.set_dbname("singlet_T")
+        singlet_energy.db_name = "singlet_T"
         singlet_energy.name = "singlet energy"
 
-        triplet_energy = triplet_energy
-        triplet_energy.set_dbname("triplet_T")
+        triplet_energy.db_name = "triplet_T"
         triplet_energy.name = "triplet energy"
 
         forces_singlet = physics.GradientNode("gradientsS", (singlet_energy, positions), sign=-1)
-        forces_singlet.set_dbname("singlet_Grad")
+        forces_singlet.db_name = "singlet_Grad"
 
         forces_excitation = physics.GradientNode("gradientsDSCF", (excitation_energy, positions), sign=-1)
-        forces_excitation.set_dbname("excitation_Grad")
+        forces_excitation.db_name = "excitation_Grad"
 
         forces_triplet = forces_singlet + forces_excitation
         forces_triplet.name = "gradientsT"
-        forces_triplet.set_dbname("triplet_Grad")
+        forces_triplet.db_name = "triplet_Grad"
 
         from hippynn.graphs import loss
 
@@ -170,19 +177,35 @@ with hippynn.tools.active_directory(netname, create=True):
         training_modules, db_variable_info = assemble_for_training(train_loss, validation_losses, plot_maker=plot_maker)
         model, loss_module, model_evaluator = training_modules
 
-        db_inputs = {
-            "name": db_name,
-            "directory": db_path,
-            "quiet": False,
-            "split_seed": 8000,
-            "test_size": 0.1,
-            "valid_size": 0.1,
+        from hippynn.databases import Database, DirectoryDatabase
+
+        def load_geometries(split, geometry):
+            """Load the geometries of one split around the singlet or the triplet minima."""
+            database = DirectoryDatabase(
+                name=f"opt-{geometry}_",
+                directory=f"{db_path}/{split}",
+                inputs=["singlet_Z", "singlet_R"],  # The triplet files have the same species and positions.
+                targets=["singlet_T", "triplet_T", "singlet_Grad", "triplet_Grad"],  # "Grad" contains forces.
+                seed=8000,
+            )
+            arrays = database.arr_dict
+            arrays["singlet_Z"] = arrays["singlet_Z"].long()
+            for key in "singlet_T", "triplet_T":
+                arrays[key] = arrays[key].unsqueeze(1)
+            arrays["excitation_energy"] = arrays["triplet_T"] - arrays["singlet_T"]
+            arrays["excitation_Grad"] = arrays["triplet_Grad"] - arrays["singlet_Grad"]
+            return database
+
+        # We train to both sets of geometries in the training split.
+        singlet_arrays, triplet_arrays = [load_geometries("train", g).arr_dict for g in ("singlet", "triplet")]
+        database = Database(
+            {k: torch.cat([v, triplet_arrays[k]]) for k, v in singlet_arrays.items() if k != "indices"},
+            seed=8000,
             **db_variable_info,  # adds inputs and targets into database
-        }
-
-        from hippynn.databases import DirectoryDatabase
-
-        database = DirectoryDatabase(**db_inputs)
+        )
+        # The dataset has its own test split, which we use after training.
+        database.make_random_split("valid", 0.1)
+        database.split_the_rest("train")
 
         # Now that we have a database and a model, we can
         # Fit the non-interacting energies by examining the database.
@@ -210,12 +233,23 @@ with hippynn.tools.active_directory(netname, create=True):
 
         from hippynn.experiment import setup_and_train, SetupParams
 
-        experiment_params = SetupParams(
-            controller=controller, device=torch.device("cuda"), stopping_key=early_stopping_key
-        )
+        experiment_params = SetupParams(controller=controller)
 
         experiment_state = setup_and_train(
             training_modules=training_modules,
             database=database,
             setup_params=experiment_params,
         )
+
+        # Now that training is done, we can make predictions for the test split.
+        predictor = hippynn.graphs.Predictor.from_graph(model)
+
+        for geometry in "singlet", "triplet":
+            test_database = load_geometries("test", geometry)
+            test_database.split_the_rest("test")
+            predictions = predictor.apply_to_database(test_database, batch_size=batch_size)["test"]
+
+            print(f"Test errors (MAE) for geometries around the {geometry} minima:")
+            for key in "singlet_T", "triplet_T", "excitation_energy":
+                error = (predictions[key] - test_database.splits["test"][key]).abs().mean()
+                print(f"    {key}: {error:.3f} kcal/mol")

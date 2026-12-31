@@ -8,7 +8,7 @@ You pass the node associated with energy.
 Example::
 
     from hippynn.interfaces.ase_interface import HippynnCalculator
-    energy_node = model.node_from_name("energy")
+    energy_node = model.unique_node_from_name("energy")
     calc = HippynnCalculator(energy_node,en_unit=units.eV)
     calc.to(torch.float64)
 

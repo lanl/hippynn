@@ -3,6 +3,21 @@ import torch
 from ..._deprecations import _DeprecatedNamesMixin
 
 
+def trimmed_length(nonblank):
+    """
+    Number of columns that a pair finder has to look at so that it includes every real atom.
+
+    Blank atoms can be in any position, so this may be larger than the number of atoms in the largest system.
+    Only arrays inside the pair finders are shortened to this length. The batch and the outputs keep their size.
+    """
+    column_has_atoms = nonblank.any(dim=0)
+    columns_with_atoms = torch.nonzero(column_has_atoms)
+    if len(columns_with_atoms) == 0:
+        return 0
+    last_column = int(columns_with_atoms[-1])
+    return last_column + 1
+
+
 class _PairIndexer(_DeprecatedNamesMixin, torch.nn.Module):
     _DEPRECATED_NAMES = {"hard_dist_cutoff": "dist_hard_max"}
 
@@ -23,8 +38,7 @@ class OpenPairIndexer(_PairIndexer):
             atom_index = torch.reshape(
                 torch.arange(n_systems * n_atoms, dtype=torch.long, device=cur_device), (n_systems, n_atoms)
             )
-            n_atoms_max_batch = int(nonblank.sum(axis=1).max())
-            namax_box = n_atoms_max_batch
+            namax_box = trimmed_length(nonblank)
 
             coordinates_trimmed = coordinates[:, :namax_box]
             atom_index = atom_index[:, :namax_box]
@@ -58,7 +72,7 @@ class OpenPairIndexer(_PairIndexer):
             pair_second = inv_real_atoms[pair_second]
 
         coordflat = coordinates.reshape(n_systems * n_atoms, 3)[real_atoms]
-        paircoord = coordflat[pair_second] - coordflat[pair_first]
+        paircoord = coordflat[pair_first] - coordflat[pair_second]
         distflat2 = paircoord.norm(dim=1)
 
         return distflat2, pair_first, pair_second, paircoord
