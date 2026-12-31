@@ -426,8 +426,9 @@ class HippynnLightningModule(pl.LightningModule):
             self.trainer.should_stop = True
 
         # Step 3: Logic for changing the batch size without always requiring new dataloaders.
-        # Step 3a: don't do this when not testing.
-        if not self.trainer.training:
+        # Step 3a: only do this during `fit`, and if there is a datamodule to make the new dataloaders.
+        # Dev note: `trainer.training` is False here, because the validation is still running.
+        if self.trainer.state.fn != "fit" or self.trainer.datamodule is None:
             return
 
         controller_batch_size = self.controller.batch_size
@@ -438,7 +439,6 @@ class HippynnLightningModule(pl.LightningModule):
                 # save the original value of this variable to the pl module
                 self._last_reload_dlene = self.trainer.reload_dataloaders_every_n_epochs
 
-            # TODO: Make this run even if there isn't an explicit datamodule?
             self.trainer.datamodule.batch_size = controller_batch_size
             # Tell PL lightning to reload the dataloaders now.
             self.trainer.reload_dataloaders_every_n_epochs = 1

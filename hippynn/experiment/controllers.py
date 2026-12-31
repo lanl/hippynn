@@ -216,7 +216,8 @@ class RaiseBatchSizeOnPlateau(ReduceLROnPlateau):
         self.best_metric = float("inf")
         self.boredom = 0
         self.last_epoch = 0
-        warnings.warn("Parameter verbose no longer supported for schedulers. It will be ignored.")
+        if verbose is not None:
+            warnings.warn("Parameter verbose no longer supported for schedulers. It will be ignored.")
 
     @property
     def optimizer(self):

@@ -246,6 +246,9 @@ Bug Fixes:
   ``Scalar``, so ``Predictor`` left out these outputs, and ``HessianNode`` failed for a ``GradientNode`` with ``sign=1``.
 - Fix the unwrapped positions of ``ASELangevinDynamics`` leaving out a part of the random displacement.
 - Fix ``HippynnLightningModule.load_from_checkpoint`` failing because the structure file was never saved.
+- Fix ``RaiseBatchSizeOnPlateau`` with ``HippynnLightningModule``. The batches kept their size, while the learning rate was
+  lowered as if they had grown.
+- ``RaiseBatchSizeOnPlateau`` only warns about ``verbose`` if it is given.
 - Fix ``l1reg``, ``l2reg`` and ``lpreg`` failing in ``savegraph``.
 - Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
 - Load saved models with ``HChargeNode``, ``CombineScreenings``, or ``LocalDampingCosine`` from older versions.
