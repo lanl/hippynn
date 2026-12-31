@@ -54,6 +54,24 @@ def test_cached_pairs_give_same_energy(pair_class, periodic_database, network_pa
     torch.testing.assert_close(predict(model), expected, rtol=1e-4, atol=1e-4)
 
 
+@pytest.mark.slow
+def test_cached_pairs_with_workers(periodic_database, network_parameters):
+    species = inputs.SpeciesNode(db_name="species")
+    positions = inputs.PositionsNode(db_name="coordinates")
+    cell = inputs.CellNode(db_name="cell")
+    network = networks.Hipnn("network", (species, positions, cell), periodic=True, module_kwargs=network_parameters)
+    mse = loss.MSELoss.of_node(targets.HEnergyNode("energy", network, db_name="energy"))
+    model = assemble_for_training(mse, {"MSE": mse})[0].model
+    precompute_pairs(model, periodic_database, device="cpu", n_images=5)
+    periodic_database.inputs = assemble_for_training(mse, {"MSE": mse})[1]["inputs"]
+    periodic_database.pin_memory = False
+
+    expected = list(periodic_database.make_generator("train", "eval", batch_size=2))
+    assert any(array.is_sparse for array in expected[0])
+    periodic_database.num_workers = 2
+    torch.testing.assert_close(list(periodic_database.make_generator("train", "eval", batch_size=2)), expected)
+
+
 def test_too_few_images(periodic_database, network_parameters):
     species = inputs.SpeciesNode(db_name="species")
     positions = inputs.PositionsNode(db_name="coordinates")

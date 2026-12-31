@@ -52,6 +52,8 @@ Breaking changes:
 - ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
   Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
   Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
+- ``precompute_pairs`` no longer has the ``make_dense`` argument. It left out all pairs within one cell, so energies and forces
+  were wrong. The sparse cache now works with ``num_workers`` above zero, so you can leave the argument out.
 - ``log_terminal`` only logs output from the current context, not from other threads.
 - ``load_model_from_cwd`` and ``load_checkpoint_from_cwd`` are renamed to ``load_model_from_active_directory``
   and ``load_checkpoint_from_active_directory``. The old names still work with a deprecation warning.

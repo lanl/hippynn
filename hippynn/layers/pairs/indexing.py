@@ -144,8 +144,6 @@ class PairUncacher(torch.nn.Module):
 
     def forward(self, sparse, coordinates, cell, real_atoms, inv_real_atoms, n_atoms_max, n_systems):
 
-        if not sparse.is_sparse:
-            sparse = sparse.to_sparse(sparse_dim=4)
         sparse = sparse.coalesce()
         index = sparse.indices()
         values = sparse.values()
