@@ -70,15 +70,3 @@ def test_old_attribute_name(neural_network_node):
     module = build(neural_network_node, None).torch_module
     with pytest.warns(DeprecationWarning, match="n_sensitivities"):
         assert module.n_dist == NETWORK_SETTINGS["n_sensitivities"]
-
-
-def test_network_without_settings(neural_network_node):
-    # Such as the networks of other packages.
-    for name in "n_sensitivities", "dist_soft_min", "dist_soft_max":
-        delattr(neural_network_node.torch_module, name)
-
-    with pytest.raises(TypeError, match="n_sensitivities.*dist_soft_min.*dist_soft_max"):
-        build(neural_network_node, None)
-
-    given = {"n_sensitivities": 6, "dist_soft_min": 1.0, "dist_soft_max": 5.0}
-    assert build(neural_network_node, given).torch_module.sensitivity.hard_max_dist == NETWORK_SETTINGS["dist_hard_max"]

@@ -25,10 +25,10 @@ class EnsembleTarget(ExpandParents, AutoModule, MultiNode):
 
     def __init__(self, name, parents, module="auto", **kwargs):
 
-        parents = self.expand_parents(parents)
-
-        index_state = parents[0].index_state
-        db_name = parents[0].db_name  # assumes that all are the same!
+        # Assumes that the index state and the database name are the same for all parents!
+        first_output = parents[0].main_output
+        index_state = first_output.index_state
+        db_name = first_output.db_name
 
         self.output_index_states = (index_state,)*3
         self.input_names = [f"input_{i}" for i in range(len(parents))]

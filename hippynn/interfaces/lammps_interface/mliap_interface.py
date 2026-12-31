@@ -311,18 +311,14 @@ class MLIAPInterface(MLIAPUnified):
         return state
 
     def __setstate__(self, state):
-        self.__dict__.update(state)
+        # Files from older versions don't have the units.
+        self.__dict__.update({"energy_unit": None, "distance_unit": None} | state)
         try:
             torch.ones(0).to(self.model_device)
         except RuntimeError:
             fallback = device_fallback()
             warnings.warn(f"Model device ({self.model_device}) not found, falling back to f{fallback}")
             self.model_device = fallback
-
-        if not hasattr(self, "energy_unit"):
-            self.energy_unit = None
-        if not hasattr(self, "distance_unit"):
-            self.distance_unit = None
 
         self.species_set = self.species_set.to(self.model_device)
         self.graph.to(self.model_device)

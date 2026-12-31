@@ -89,6 +89,8 @@ and the library works out which tensors that needs. New features should keep to 
 - **Comments** explain why, or give the shape of a tensor or the formula of a line: `# Z' = (VSZ) + (WZ) + b`. `# Dev note:` marks an explanation
   for maintainers.
 - `zip` gets `strict=True`.
+- **Avoid `hasattr` and `getattr` for choosing what to do.** Usually there is a better way to identify what information is needed to define a branch. If all else fails, define an attribute with a default value, or a method, but these are last resorts.
+- **Avoid early returns.** Build all outputs in the branches, and return once at the end.
 
 ### Errors and warnings
 

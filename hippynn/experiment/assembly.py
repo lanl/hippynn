@@ -199,7 +199,7 @@ def precompute_pairs(model, database, batch_size=10, device=None, n_images=1):
         nodes_to_compute, lambda node: isinstance(node, tuple(_PAIRCACHE_COMPATIBLE_COMPUTERS))
     )
     dist_hard_max = pair_indexer.dist_hard_max
-    cacher = pairs.PairCacher("PairCacher", pair_indexer, module_kwargs=dict(n_images=n_images))
+    cacher = pairs.PairCacher("PairCacher", pair_indexer, n_images=n_images)
 
     input_nodes = set([x for x in cacher.get_ancestors() if isinstance(x, base.InputNode)])
     pred = Predictor(input_nodes, [cacher], model_device=device, name="Pair Precomputer")

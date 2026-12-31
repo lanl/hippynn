@@ -52,6 +52,22 @@ Breaking changes:
 - ``active_directory`` no longer changes the working directory, unless ``chdir=True`` is passed.
   Instead, it sets the directory where hippynn writes and reads its own files (checkpoints, logs, plots).
   Relative dataset paths are therefore no longer affected by ``active_directory`` (#202).
+- For authors of custom nodes, the parent expansion now runs before the module is built:
+
+  - Put ``ExpandParents`` before ``AutoModule`` in the bases.
+  - Pass settings of the module to ``super().__init__``, as ``module_kwargs`` or through ``auto_module_kwargs``.
+    Values that a node puts in ``self.module_kwargs`` are now ignored.
+  - To find settings in the parents, use ``@parent_expander.modify_kwargs_with_match(...)``, or ``@parent_expander.modify_kwargs``
+    for any parents. List settings of the module in ``auto_module_kwargs``.
+  - Methods for the parent expansion get all keyword arguments of the node, so they need ``**kwargs``.
+  - ``self.expand_parents`` returns the parents and the keyword arguments, not only the parents. Nodes don't need to call it
+    anymore, since ``ExpandParents.__init__`` does.
+  - ``parent_expansion_kwargs`` is a tuple of names, and can't be a dictionary that renames them. The ``expansion_kwargs``
+    argument of nodes is removed. Pass these keyword arguments to the node directly.
+
+- Networks take ``possible_species`` and ``dist_hard_max`` for finding their parents only from ``module_kwargs``, even if they are
+  given their own ``module``.
+- If a setting of an ``AutoModule`` node is given both directly and in ``module_kwargs``, the value in ``module_kwargs`` is used.
 - ``precompute_pairs`` no longer has the ``make_dense`` argument. It left out all pairs within one cell, so energies and forces
   were wrong. The sparse cache now works with ``num_workers`` above zero, so you can leave the argument out.
 - ``log_terminal`` only logs output from the current context, not from other threads.
@@ -230,15 +246,15 @@ Improvements:
   the number of tensor components, ``n_alpha``, separately from the number of sensitivities.
 - ``ani1x_training.py`` can run on MPS devices, adds L2 regularization (``--l2_weight``, default ``1e-6``),
   and now defaults to ``--tensor_order 3`` (HIP-HOP-NN) and ``--init_lr 1e-4``.
-- ``HBondNode`` takes the number of sensitivity functions and the distances from the network, if they are not given
-  in ``module_kwargs``.
+- ``HBondNode`` takes the number of sensitivity functions and the distances from a HIP-NN network, if they are not given
+  in ``module_kwargs``. For other networks, they have to be given.
 - Training now stops with an error if the training loss is NaN or infinite, before the optimizer uses its
   gradient. The error names the epoch, the batch, and where in the loss the value first appears.
 
 - The outputs of ``PairFilter`` have the same names as those of the pair finders, such as ``pair_dist``.
   The old names, such as ``out_pair_dist``, are deprecated.
-- ``AutoModule`` builds the module after the parents are expanded, so nodes don't need code for settings which are found in the
-  parents. ``savegraph`` now raises an error for nodes which were given their own module.
+- There is only one ``IndexNode`` for each output of a node. Making another one returns the existing node.
+- ``savegraph`` raises an error for nodes which were given their own module.
 
 Bug Fixes:
 ----------

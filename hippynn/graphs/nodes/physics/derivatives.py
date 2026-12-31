@@ -121,12 +121,6 @@ class HessianNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.require_idx_states(IdxType.MolAtom, IdxType.MolAtom, None)
 
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        self._index_state = IdxType.Molecules
-        self.module_kwargs = {}
-        super().__init__(name, parents, module=module, **kwargs)
-
 
 class HVPVectorNode(ExpandParents, AutoModule, SingleNode):
     """
@@ -135,6 +129,7 @@ class HVPVectorNode(ExpandParents, AutoModule, SingleNode):
     input_names = "coordinates", "nonblank"
     index_state = IdxType.MolAtom
     auto_module_class = physics_layers.HVPVector
+    auto_module_kwargs = "vector_type",
 
     @parent_expander.match(PositionsNode)
     def expand_from_positions(self, positions, *, purpose=None, **kwargs):
@@ -144,11 +139,6 @@ class HVPVectorNode(ExpandParents, AutoModule, SingleNode):
     parent_expander.assertlen(2)
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.MolAtom, IdxType.MolAtom)
-
-    def __init__(self, name, parents,  module="auto", vector_type="random", **kwargs):
-        self.module_kwargs = {"vector_type": vector_type}
-        parents = self.expand_parents(parents)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 class HVPNode(ExpandParents, AutoModule, MultiNode):
@@ -204,12 +194,6 @@ class HVPNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.MolAtom, IdxType.MolAtom, IdxType.MolAtom, None)
 
-    def __init__(self, name, parents, module="auto", **kwargs):
-        parents = self.expand_parents(parents)
-        self._index_state = IdxType.Molecules
-        self.module_kwargs = {}
-        super().__init__(name, parents, module=module, **kwargs)
-
 
 class TrueHVPNode(ExpandParents, AutoModule, SingleNode):
     """
@@ -221,17 +205,12 @@ class TrueHVPNode(ExpandParents, AutoModule, SingleNode):
 
     @parent_expander.match(Node, HVPVectorNode)
     def expand_from_hessian_and_vector(self, hessian, vector, **kwargs):
-        if hessian._index_state != IdxType.Molecules:
-            raise TypeError(f"Expected Molecules-indexed Hessian, got {hessian._index_state}")
+        if hessian.index_state != IdxType.Molecules:
+            raise TypeError(f"Expected Molecules-indexed Hessian, got {hessian.index_state}")
         return hessian, vector
 
     parent_expander.get_main_outputs()
     parent_expander.require_idx_states(IdxType.Molecules, IdxType.MolAtom)
-
-    def __init__(self, name, parents=None, module="auto", **kwargs):
-        self.module_kwargs = {}
-        parents = self.expand_parents(parents, **kwargs)
-        super().__init__(name, parents, module=module, **kwargs)
 
 
 class StressForceNode(AutoModule, MultiNode):

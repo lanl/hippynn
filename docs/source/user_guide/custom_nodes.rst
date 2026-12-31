@@ -107,17 +107,18 @@ The parent classes ``Energies`` and ``HAtomRegressor`` do not add any methods, t
 are simply mixin tags so that it is easy to find nodes based on their type. The key
 additional superclass is ``ExpandParents``, which automatically provides the class with
 a ``parent_expander`` attribute that is an instance of a parent expander.
-We then define a method called (arbitrarily) ``expansion0`` which is decorated by the parent
+We then define two methods, with arbitrary names, which are decorated by the parent
 expander to be run when the form of the parents matches the given one, in this case,
-a single parent with node type ``Network``. The function does two things.
+a single parent with node type ``Network``. They run in the order in which they are defined.
 
-1. It sets the value of the feature sizes for the underlying torch module based on those found
-   in the network, if they have not already been defined. The settings are in ``self.module_kwargs``.
-   This works because ``AutoModule`` comes before ``ExpandParents`` in the list of parent classes: it collects
-   the settings, lets the parent expansion add to them, and then builds the module.
+1. ``find_feature_sizes`` is decorated with ``modify_kwargs_with_match`` instead of ``match``, so it returns
+   keyword arguments, and not parents. It takes the feature sizes for the underlying torch module from the network,
+   and ``setdefault`` keeps them if the user gave their own.
+   They reach the module because ``feature_sizes`` is in ``auto_module_kwargs``, and because ``ExpandParents`` comes before
+   ``AutoModule`` in the list of parent classes: it finds the settings, and then ``AutoModule`` builds the module with them.
 
-2. It attempts to find a unique ``AtomIndexer`` object which is connected to the network node,
-   and gets the outputs ``system_index`` and ``n_systems`` from that object.
+2. ``expansion0`` returns the new parents. It attempts to find a unique ``AtomIndexer`` object which is connected to
+   the network node, and gets the outputs ``system_index`` and ``n_systems`` from that object.
 
 A key aspect is that ``expansion0`` is only run if the parents match this form. If
 a different form is found, the function is skipped. This way if we arise at a complex

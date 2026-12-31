@@ -23,6 +23,8 @@ from .. import settings
 
 
 class GraphModule(torch.nn.Module):
+    forward_output_list = None  # Set by _set_evaluation_order.
+
     def __init__(self, required_inputs, nodes_to_compute):
         """
 
@@ -87,7 +89,7 @@ class GraphModule(torch.nn.Module):
         """
         new_order = list(new_order)
 
-        previous = getattr(self, "forward_output_list", None)
+        previous = self.forward_output_list
         if previous is not None and (len(new_order) != len(previous) or set(new_order) != set(previous)):
             raise GraphInconsistency("New evaluation order does not contain the same nodes as the current one.")
 

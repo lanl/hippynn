@@ -7,6 +7,7 @@ from typing import Optional, Tuple
 
 import torch
 from .. import _debprint
+from ...indextypes.type_def import IdxType
 from ...._deprecations import _DeprecatedNamesMixin
 
 DEFAULT_WHY_DESC = "<purpose not specified>"
@@ -23,6 +24,11 @@ class _NodeFunctions(_DeprecatedNamesMixin):
     """
     input_names = NotImplemented
     torch_module: Optional[torch.nn.Module] = None
+    index_state = IdxType.Unlabeled
+
+    # Empty until __init__ connects the node to the graph.
+    parents = ()
+    children = ()
 
     _DEPRECATED_NAMES = {
         "_input_names" : "input_names",

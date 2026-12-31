@@ -98,8 +98,8 @@ class MLSEQM_Node(AutoModule, MultiNode):
     main_output_name = "mol_energy"
     output_index_states = (IdxType.Systems,) * len(output_names)
     auto_module_class = MLSEQM
+    auto_module_kwargs = "seqm_parameters",
 
     def __init__(self, name, parents, seqm_parameters, module="auto", **kwargs):
-        self.module_kwargs = dict(seqm_parameters=seqm_parameters)
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, seqm_parameters=seqm_parameters, module=module, **kwargs)
 

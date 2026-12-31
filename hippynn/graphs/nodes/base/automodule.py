@@ -10,16 +10,16 @@ class AutoModule(SerializableNode):
 
     Keyword Argument sources (lower precedence first):
 
-        - module_kwargs argument to init.
         - kwarg-source pairs from self.auto_module_kwargs,
           where the value for the source is popped from the kwargs to the node.
-        - self.module_kwargs.
+          The parent expansion can add these, see ParentExpander.modify_kwargs.
+        - module_kwargs argument to init.
 
     Note: If self.auto_module_kwargs is not a dict, it will then be interpreted
       as a list of keys for a dictionary with the identity for key-value mapping.
 
-    After constructing the kwargs, they are saved as self.module_kwargs. The module is built after the rest of the
-    initialization, so if this class comes before ExpandParents, the parent expansion can add to self.module_kwargs.
+    After constructing the kwargs, they are saved as self.module_kwargs, and the module is built from them. So put this
+    class after ExpandParents, which passes on the settings that it finds.
 
     """
     # developer note: dictionary form is a bit sensitive for node serialization, handle with care.
@@ -47,22 +47,15 @@ class AutoModule(SerializableNode):
         # into module creation kwargs
         for k, v in auto_module_kwargs.items():
             if v in kwargs:
-                module_kwargs[k] = kwargs.pop(v)
+                module_kwargs.setdefault(k, kwargs.pop(v))
 
-        # Add any that have been saved via self.module_kwargs
-        self.module_kwargs = module_kwargs | getattr(self, "module_kwargs", {})
+        self.module_kwargs = module_kwargs
 
         self._auto_module_captured = module == "auto"
-        super().__init__(*args, module=None, **kwargs)
-
         if self._auto_module_captured:
-            try:
-                self.torch_module = self.auto_module_class(**self.module_kwargs)
-            except Exception:
-                self.disconnect()  # Don't leave an unfinished node in the graph.
-                raise
-        else:
-            self.torch_module = module
+            module = self.auto_module_class(**self.module_kwargs)
+
+        super().__init__(*args, module=module, **kwargs)
 
     # @classmethod
     # def translation_map(cls):

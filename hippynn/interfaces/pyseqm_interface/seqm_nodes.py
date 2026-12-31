@@ -17,11 +17,11 @@ from hippynn.graphs.nodes.inputs import PositionsNode, SpeciesNode
 class ScaleNode(AutoModule, SingleNode):
     input_names = "notconverged"
     auto_module_class = Scale
+    auto_module_kwargs = "func",
     index_state = IdxType.Scalar
 
     def __init__(self, name, parents, func=torch.sqrt, module="auto", **kwargs):
-        self.module_kwargs = {"func": func}
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, func=func, module=module, **kwargs)
 
 
 class SEQM_MolMaskNode(AutoModule, SingleNode):
@@ -31,7 +31,6 @@ class SEQM_MolMaskNode(AutoModule, SingleNode):
 
     def __init__(self, name, parents, module="auto", **kwargs):
         parents = (parents,)
-        self.module_kwargs = {}
         super().__init__(name, parents, module=module, **kwargs)
 
 
@@ -42,19 +41,18 @@ class AtomMaskNode(AutoModule, SingleNode):
 
     def __init__(self, name, parents, module="auto", **kwargs):
         parents = (parents,)
-        self.module_kwargs = {}
         super().__init__(name, parents, module=module, **kwargs)
 
 
 class SEQM_OrbitalMaskNode(AutoModule, SingleNode):
     input_names = "species"
     auto_module_class = SEQM_OrbitalMask
+    auto_module_kwargs = "target_method", "nOccVirt"
     index_state = IdxType.Systems
 
     def __init__(self, name, parents, target_method, nOccVirt=None, module="auto", **kwargs):
         parents = (parents,)
-        self.module_kwargs = {"target_method": target_method, "nOccVirt": nOccVirt}
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, target_method=target_method, nOccVirt=nOccVirt, module=module, **kwargs)
 
 
 class SEQM_MaskOnMolNode(AutoModule, SingleNode):
@@ -68,7 +66,6 @@ class SEQM_MaskOnMolNode(AutoModule, SingleNode):
     index_state = IdxType.Unlabeled
 
     def __init__(self, name, parents, module="auto", **kwargs):
-        self.module_kwargs = {}
         super().__init__(name, parents, module=module, **kwargs)
 
 
@@ -83,7 +80,6 @@ class SEQM_MaskOnMolAtomNode(AutoModule, SingleNode):
     index_state = IdxType.Unlabeled
 
     def __init__(self, name, parents, module="auto", **kwargs):
-        self.module_kwargs = {}
         super().__init__(name, parents, module=module, **kwargs)
 
 
@@ -98,7 +94,6 @@ class SEQM_MaskOnMolOrbitalNode(AutoModule, SingleNode):
     index_state = IdxType.Unlabeled
 
     def __init__(self, name, parents, module="auto", **kwargs):
-        self.module_kwargs = {}
         super().__init__(name, parents, module=module, **kwargs)
 
 
@@ -113,7 +108,6 @@ class SEQM_MaskOnMolOrbitalAtomNode(AutoModule, SingleNode):
     index_state = IdxType.Unlabeled
 
     def __init__(self, name, parents, module="auto", **kwargs):
-        self.module_kwargs = {}
         super().__init__(name, parents, module=module, **kwargs)
 
 
@@ -123,6 +117,8 @@ class SEQM_EnergyNode(ExpandParents, AutoModule, MultiNode):
     main_output_name = "mol_energy"
     output_index_states = (IdxType.Systems,) * len(output_names)
     auto_module_class = SEQM_Energy
+    auto_module_kwargs = "seqm_parameters",
+    parent_expansion_kwargs = "decay_factor",
 
     @parent_expander.match(Network)
     def expand0(self, network, seqm_parameters, decay_factor=1.0e-2, **kwargs):
@@ -148,9 +144,7 @@ class SEQM_EnergyNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.require_idx_states(IdxType.Atoms, None, None)
 
     def __init__(self, name, parents, seqm_parameters, decay_factor=1.0e-2, module="auto", **kwargs):
-        parents = self.expand_parents(parents, seqm_parameters=seqm_parameters, decay_factor=decay_factor, **kwargs)
-        self.module_kwargs = dict(seqm_parameters=seqm_parameters)
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, seqm_parameters=seqm_parameters, decay_factor=decay_factor, module=module, **kwargs)
 
 
 class SEQM_AllNode(SEQM_EnergyNode):

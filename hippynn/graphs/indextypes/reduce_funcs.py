@@ -95,7 +95,7 @@ def get_reduced_index_state(*nodes_to_reduce):
     :param nodes_to_reduce:
     :return:
     """
-    typeset = frozenset(getattr(n,"index_state",IdxType.Unlabeled) for n in nodes_to_reduce)
+    typeset = frozenset(n.index_state for n in nodes_to_reduce)
     _debprint("Finding index comparison for for :", [n.name for n in nodes_to_reduce])
     if typeset not in elementwise_compare_rules:
         _debprint("index rules:", elementwise_compare_rules)

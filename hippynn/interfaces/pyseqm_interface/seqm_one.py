@@ -134,6 +134,8 @@ class SEQM_One_EnergyNode(ExpandParents, AutoModule, MultiNode):
     main_output_name = "Etot_m_Eiso"
     output_index_states = (IdxType.Systems,) * len(output_names)
     auto_module_class = SEQM_One_Energy
+    auto_module_kwargs = "seqm_parameters",
+    parent_expansion_kwargs = "decay_factor",
 
     @parent_expander.match(Network, DensityMatrixNode)
     def expand0(self, network, single_particle_density_matrix, seqm_parameters, decay_factor=1.0e-2, **kwargs):
@@ -159,9 +161,7 @@ class SEQM_One_EnergyNode(ExpandParents, AutoModule, MultiNode):
     parent_expander.require_idx_states(IdxType.Atoms, None, None, None)
 
     def __init__(self, name, parents, seqm_parameters, decay_factor=1.0e-2, module="auto", **kwargs):
-        parents = self.expand_parents(parents, seqm_parameters=seqm_parameters, decay_factor=decay_factor, **kwargs)
-        self.module_kwargs = dict(seqm_parameters=seqm_parameters)
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, seqm_parameters=seqm_parameters, decay_factor=decay_factor, module=module, **kwargs)
 
 
 class SEQM_One_AllNode(SEQM_One_EnergyNode):

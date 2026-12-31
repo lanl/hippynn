@@ -36,9 +36,6 @@ class NACRNode(AutoModule, SingleNode):
         :type module_kwargs: dict, optional
         """
 
-        self.module_kwargs = {}
-        if module_kwargs is not None:
-            self.module_kwargs.update(module_kwargs)
         charges1, charges2, positions, energy1, energy2 = parents
         positions.requires_grad = True
         self.index_state = IdxType.Systems
@@ -50,7 +47,7 @@ class NACRNode(AutoModule, SingleNode):
             energy1.main_output,
             energy2.main_output,
         )
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, module=module, module_kwargs=module_kwargs, **kwargs)
 
 
 class NACRMultiStateNode(AutoModule, SingleNode):
@@ -78,9 +75,6 @@ class NACRMultiStateNode(AutoModule, SingleNode):
         :type module_kwargs: dict, optional
         """
 
-        self.module_kwargs = {}
-        if module_kwargs is not None:
-            self.module_kwargs.update(module_kwargs)
         charges, positions, energies = parents
         positions.requires_grad = True
         self.index_state = IdxType.Systems
@@ -90,10 +84,10 @@ class NACRMultiStateNode(AutoModule, SingleNode):
             positions,
             energies.main_output,
         )
-        super().__init__(name, parents, module=module, **kwargs)
+        super().__init__(name, parents, module=module, module_kwargs=module_kwargs, **kwargs)
 
 
-class LocalEnergyNode(Energies, HAtomRegressor, AutoModule, ExpandParents, MultiNode):
+class LocalEnergyNode(Energies, HAtomRegressor, ExpandParents, AutoModule, MultiNode):
     """
     Predict a localized energy, with contributions from implicitly computed atoms.
     """
@@ -110,10 +104,13 @@ class LocalEnergyNode(Energies, HAtomRegressor, AutoModule, ExpandParents, Multi
         pdindexer = find_unique_relative(net, AtomIndexer, why_desc=purpose)
         return net, pdindexer
 
+    @parent_expander.modify_kwargs_with_match(Network, AtomIndexer)
+    def find_feature_sizes(self, net, pdindexer, **kwargs):
+        kwargs.setdefault("feature_sizes", net.torch_module.feature_sizes)
+        return kwargs
+
     @parent_expander.match(Network, AtomIndexer)
     def expansion1(self, net, pdindexer, **kwargs):
-        if "feature_sizes" not in self.module_kwargs:
-            self.module_kwargs["feature_sizes"] = net.torch_module.feature_sizes
         return net, pdindexer.system_index, pdindexer.atom_index, pdindexer.n_systems, pdindexer.n_atoms_max
 
     parent_expander.assertlen(5)

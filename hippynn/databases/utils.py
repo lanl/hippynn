@@ -241,7 +241,7 @@ def write_extxyz(
     if split is True:
         # Write the entire dataset as it would be written to NPZ, but in-memory
         arr = database.write_npz("", record_split_masks=True, return_only=True)
-    elif isinstance(split, str) and hasattr(database, "splits") and split in database.splits:
+    elif isinstance(split, str) and split in database.splits:
         # Specific split subset
         subset = database.splits[split]
         arr = {k: (v.detach().cpu().numpy() if isinstance(v, torch.Tensor) else np.asarray(v))
