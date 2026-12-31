@@ -19,8 +19,10 @@ AI assistants write tests quickly, and in many cases test in extreme detail with
 
 ## Tests that don't run by default
 
-`pytest` runs the main suite alone. This option runs only its own tests, without the main suite:
+`pytest` runs the main suite alone. Each of these options runs only its own tests, without the main suite:
 
 - `pytest --slop` runs `tests/slop/`.
+- `pytest --backwards-compatibility` runs `tests/test_backwards_compatibility.py`, which makes models with older versions and loads them.
+  The table `KNOWN_FAILURES` in that file lists the failures that we accept. Ask the user before you add one.
 
-Tests also run if you name their file or folder, such as `pytest tests/slop/test_pair_filter.py`. The option is in `conftest.py`.
+Tests also run if you name their file or folder, such as `pytest tests/slop/test_pair_filter.py`. The options are in `conftest.py`.

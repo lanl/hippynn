@@ -254,7 +254,7 @@ Bug Fixes:
 - Fix ``l1reg``, ``l2reg`` and ``lpreg`` failing in ``savegraph``.
 - Fix ``l1reg`` computing L2 regularization. The order was not passed to the regularization module.
 - Load saved models with ``HChargeNode``, ``CombineScreenings``, or ``LocalDampingCosine`` from older versions.
-  The test ``tests/slop/test_saved_models.py`` compares models from older versions, made by ``make_saved_models.py``.
+  The tests in ``tests/test_backwards_compatibility.py`` make models with older versions, and compare their outputs.
 - Errors while building a graph now say which node was being built, its parents, and the step of the parent expansion.
   A ``NodeNotFound`` error also names the type of node that is missing.
 - Fix ``HChargeNode`` and other targets changing the ``module_kwargs`` of the user, so that a second node

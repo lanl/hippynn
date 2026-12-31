@@ -28,11 +28,13 @@ ignore_registry_mismatch_warning = pytest.mark.filterwarnings("ignore:Registry r
 # Tests which don't run by default. Each option runs only its own tests.
 OPTIONAL_TESTS = {
     "slop": "--slop",
+    "test_backwards_compatibility.py": "--backwards-compatibility",
 }
 
 
 def pytest_addoption(parser):
     parser.addoption("--slop", action="store_true", help="only run the tests in tests/slop, written by AI assistants")
+    parser.addoption("--backwards-compatibility", action="store_true", help="only test models from older versions")
 
 
 def pytest_ignore_collect(collection_path, config):

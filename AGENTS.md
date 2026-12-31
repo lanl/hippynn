@@ -17,6 +17,7 @@ pip install torch                                 # or a build for your GPU, see
 pip install -e ".[tests]"                         # or ".[full]" for all optional packages
 pytest                                            # the main suite
 pytest --slop                                     # only the tests written by AI assistants, in tests/slop
+pytest --backwards-compatibility                  # only the tests that load models from older versions
 pytest tests/test_run_nodes.py -k predictor       # one file, some tests
 pytest -m "not slow"                              # without the slow ones
 pip install ".[docs]" && cd docs && make html_all # documentation
@@ -37,6 +38,9 @@ Then run the checks of the CI, from `.github/workflows/build.yml`:
 3. The documentation builds, if you changed it or a docstring.
 4. `pytest tests/test_lammps_interface.py -rs`, if you changed pairs, forces or the LAMMPS interface.
 5. `HIPPYNN_USE_CUSTOM_KERNELS=false pytest --slop`
+
+The CI doesn't load models from older versions. If you changed something that saved models depend on, such as a node, a layer or a
+controller, also run `pytest --backwards-compatibility`.
 
 For a quick check from end to end, train on QM7 with `examples/QM7_example.py`. It loads data, trains, saves, plots and predicts:
 
